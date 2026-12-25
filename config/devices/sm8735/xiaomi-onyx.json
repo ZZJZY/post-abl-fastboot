@@ -48,8 +48,8 @@
  },
  "verify": {
   "expected_resolution": [
-   1236,
-   2750
+   1280,
+   2772
   ],
   "smbios_tokens": [
    "Xiaomi",
@@ -66,8 +66,7 @@
    "EXFG": "0a6063f5-8fea-4c48-9143-911c2a8e7eb6"
   },
   "required_raw_files": [
-   "Panel_O9_42_02_0a_amoled_dsc_cmd.xml",
-   "sprconfig_O9_42_02_0a_amoled_dsc_cmd.xml"
+   "Panel_O10U_42_02_0a_amoled_dsc_vid.xml"
   ],
   "apriori_order": [
    [
