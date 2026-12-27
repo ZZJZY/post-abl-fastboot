@@ -10,8 +10,8 @@
 > 本分支适配尚未经过完整测试，刷机存在变砖、数据丢失、硬件损坏等风险，因使用本分支代码或镜像造成的一切直接或间接后果均由使用者自行承担，作者不承担任何责任。
 
 - 设备档案基于 HyperOS 4 `OS4.0.4.0.XOLCNXM`（Android 17）单一固件基线构建，NO_AVB 所需的旧版 `abl` 取自 HyperOS 3 `OS3.0.11.0.WOLCNXM`（Android 16）。
-- 已验证：`extract_dxe.py` 提取与严格哈希校验通过（64 个原厂 DXE、8 个补丁驱动、73 个 RawFiles 与 Android DTB），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`，真机 PABL-FB 菜单启动、尾随内核刷写及尾随引导进入内核正常。
-- 待补测：清除旧数据（`fastboot -w`）后的 Android 首次完整进系统记录，以及 `android_ota` OTA Bridge 模块在本机上的行为。
+- 已验证：`extract_dxe.py` 提取与严格哈希校验通过（64 个原厂 DXE、8 个补丁驱动、73 个 RawFiles 与 Android DTB），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`，真机 PABL-FB 菜单启动、尾随内核刷写及尾随引导进入内核正常；`noavb-orange` 模式下可免清数据解密原 `/data` 并完整开机，配套 `pabl_ota_bridge` 模块（预构建文件 `modules/pabl_ota_bridge_onyx.zip`）在真机上运行正常。
+- 待补测：清除旧数据（`fastboot -w`）后的默认 GREEN 模式首次进系统，以及完整 OTA 流程。
 
 ## 硬件与固件基线
 
@@ -117,7 +117,7 @@ python3 scripts/gpt_tool.py patch <OS4.0.4.0.XOLCNXM>/images/gpt_main4.bin \
 3. 刷入 PABL-FB：将 `uefi_onyx_nosb_v4.img` 写入 `boot_a`（`fastboot flash boot <uefi_onyx_nosb_v4.img>` 或 EDL）。
 4. 刷入尾随内核：重启进入 PABL-FB 菜单并接受首次许可协议，在 PABL-FB 的 fastboot 下执行 `fastboot flash boot <boot.img>`（等价 `kernel_boot`，自动解析活动槽位）。更新 PABL-FB 前段使用 `fastboot flash pabl_fb <uefi_onyx_nosb_v4.img>`，不会触碰尾随内核。
 5. 切换默认启动目标：`fastboot oem set-primary-boot <android|esp|pabl>`，或菜单 `Toggle Primary Boot OS`（循环顺序 `Post-ABL Fastboot -> UEFI ESP -> Android (Trailing Boot)`）。立即引导 Android 使用 `fastboot oem boot-android`。
-6. 默认 NO_AVB 模式下，PABL-FB 向 KeyMint 传入 `GREEN / Locked` 与原厂 VBH 链上下文，并向 bootconfig 写入 `verifiedbootstate=green`、`vbmeta.device_state=locked` 等属性；硬件实际解锁状态不变。若原 `/data` 是在解锁态（ORANGE）下初始化的，首次进 Android 会在解密阶段失败并重启进入 recovery，此时执行 `fastboot -w` 清除 `metadata` / `userdata` 后重新 `fastboot oem boot-android` 即可。需要如实上报 ORANGE 状态时可使用 `fastboot oem noavb-orange 1`（需解锁且 DeviceInfo 有效，并在设备端确认）。
+6. 默认 NO_AVB 模式下，PABL-FB 向 KeyMint 传入 `GREEN / Locked` 与原厂 VBH 链上下文，并向 bootconfig 写入 `verifiedbootstate=green`、`vbmeta.device_state=locked` 等属性；硬件实际解锁状态不变。若原 `/data` 是在解锁态（ORANGE）下初始化的，默认模式会在解密阶段失败并重启进入 recovery；此时可开启 `fastboot oem noavb-orange 1`（需解锁且 DeviceInfo 有效，并在设备端确认）以 ORANGE 上下文引导，实测可免清数据直接进系统；也可以 `fastboot -w` 清除 `metadata` / `userdata` 后重新 `fastboot oem boot-android`。当活动槽顶层 vbmeta（`xbmeta_a`）带 `VERIFICATION_DISABLED` 标志时，bootconfig 按 AOSP libavb 规范仅写入 `verifiedbootstate` 与 `keymaster`，不写入 `vbmeta.*` / `veritymode*`。
 7. 默认目标为 Android 时重新进入 PABL-FB：开机过程中同时按住音量加 + 音量减。已安装 `pabl_ota_bridge` 时也可在 Android 内执行 `adb reboot pabl`。
 
 ## 验证记录
@@ -125,4 +125,4 @@ python3 scripts/gpt_tool.py patch <OS4.0.4.0.XOLCNXM>/images/gpt_main4.bin \
 - 提取：`Extracted 64 stock DXEs (8 patched strictly by config) + 73 RawFiles + verified DTB`。
 - 构建：WSL2（Ubuntu 26.04，LLVM 14.0.6，Python 3.11.18，`build.sh --device sm8735/xiaomi-onyx`）干净构建成功，`update.json` 版本 `v3.0.0 #236`；构建输出的镜像 BootImg v4 头 cmdline 含 `pabl_fb.device=sm8735/xiaomi-onyx` 与别名列表。
 - 静态校验：`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`（含 EXFG / FontDxe / PmicDxe / QcomChargerDxeLA 必需项、Panel RawFiles、8 个补丁后哈希、9 个内存映射区域与 SMBIOS 断言）；`init_boot` 的 `/init` 中已核对存在 `InjectMiProductMountEntries` 与 `0x0004D401` 指令对。
-- 真机：按安装步骤先切到槽位 A，刷入修补后的分区表与旧版 `abl`，再刷入 PABL-FB 后成功启动菜单；尾随内核刷入成功并引导进入内核；进入 Android 时因旧 `/data` 为解锁态加密而落回 recovery，按上文执行清除数据后继续验证。
+- 真机：按安装步骤先切到槽位 A，刷入修补后的分区表与旧版 `abl`，再刷入 PABL-FB 后成功启动菜单；尾随内核刷入成功并引导进入内核；默认 GREEN 模式下解锁态加密的 `/data` 解密失败落回 recovery；改用 `noavb-orange` 后无需清除数据，`vold` 正常解密并挂载 `/data`、`boot_completed` 约 20s 完成。`pabl_ota_bridge` 模块在真机运行正常：更名分区别名（`xbmeta_a` / `qvmfw_a` / `qvmfw_b`）建立、`update_engine` 瞬态 hook 成功、VBH 记录 `live_match=YES`、`boot_a` / `init_boot_a` RO shadow 就绪；`stock/slot_a/abl` 与 `xbl` 基线缺失，增量 OTA 待补基线。

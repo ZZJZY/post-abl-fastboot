@@ -75,15 +75,23 @@ fastboot oem boot-android
 ```
 
 - 第 2、3 步也可通过 EDL 写入对应分区；第 4 步的 `fastboot flash boot` / `kernel_boot` 只写 `boot_a` 尾随区（保留前段 PABL-FB）；后续更新 PABL-FB 使用 `fastboot flash pabl_fb <uefi_onyx_nosb_v4.img>`。
-- 默认 NO_AVB 模式会向 Android 与 TEE 呈现 GREEN / Locked 引导状态（硬件实际仍为解锁）。若原 `/data` 是在解锁态下加密的，首次进入 Android 前需执行 `fastboot -w` 清除一次数据；清除后同版本系统可正常解密。
+- 默认 NO_AVB 模式会向 Android 与 TEE 呈现 GREEN / Locked 引导状态（硬件实际仍为解锁）。若原 `/data` 是在解锁态下加密的，默认模式会因加密上下文不匹配落入 recovery；此时可先执行 `fastboot oem noavb-orange 1`（需解锁且 DeviceInfo 有效，并在设备端确认）以 ORANGE 上下文引导，实测可免清数据直接进入系统；也可以 `fastboot -w` 清除一次数据后以默认模式启动。
 - 重新进入 PABL-FB 菜单：开机时同时按住音量加 + 音量减；将默认启动目标切回 PABL-FB 使用 `fastboot oem set-primary-boot pabl` 或菜单 `Toggle Primary Boot OS`。
+
+## 配套 Magisk 模块
+
+PABL-FB 的配套 OTA Bridge 模块已预构建并随本分支提供：[modules/pabl_ota_bridge_onyx.zip](modules/pabl_ota_bridge_onyx.zip)（`id=pabl_ota_bridge`，`version=v3.0.0`，`versionCode=239`，282,802 字节，sha256 `7cef54fd4aaf8a592fd73cbf13ece45ee5b4bd57e5afee70bf36c67152b7caae`）。
+
+- 用途：在 NO_AVB + 尾随内核布局下保留全量 / 增量 OTA 能力（更名分区 `xbmeta_a` / `qvmfw_*` 透明映射、尾随内核与 `init_boot` 保护、`pinned_partitions` 钉住 `abl`/`xbl`、`adb reboot pabl` 直达 PABL-FB 菜单等）。
+- 安装：在 Magisk / KernelSU 管理器中直接刷入该 ZIP；首次开机会自动捕获现役 `abl`/`xbl` 到 `/data/adb/pabl_ota/pinned/`。
+- 用法、配置与限制见 [Android OTA Bridge](docs/android_ota/android-ota-bridge.md) 与 [pabld 命令手册](docs/android_ota/pabld-cli.md)；构建方式为 `bash android_ota/build_module.sh`（需 Android NDK r29），产物与源码重建结果一致。
 
 ## 验证状态
 
-本分支尚未经过完整测试，以下为当前已有的验证记录，其余项目（含清除数据后的完整进系统、OTA Bridge 等）仍待补测，使用风险自负。
+本分支尚未经过完整测试，以下为当前已有的验证记录，其余项目（如完整 OTA 流程、清除数据后的默认 GREEN 模式启动）仍待补测，使用风险自负。
 
 - 静态校验：`extract_dxe.py` 提取与补丁哈希校验通过（64 个原厂 DXE、8 个补丁、73 个 RawFiles），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`。
-- 真机：PABL-FB 已启动成功，尾随内核刷入与尾随引导进入内核正常；Android 首次启动需按上文说明清除旧的解锁态加密数据（待补测清除数据后的完整进系统记录）。
+- 真机：PABL-FB 菜单启动、尾随内核刷入与尾随引导进入内核正常；在 `noavb-orange` 模式下无需清除数据即可正常解密原 `/data` 并完成开机（20s 左右 `boot_completed`），配套 `pabl_ota_bridge` 模块可正常运行（别名映射、`update_engine` hook、VBH 同步）；默认 GREEN 模式启动原解锁态加密数据会落入 recovery，需清除数据或改用 orange 模式。
 
 ## 文档导航
 
