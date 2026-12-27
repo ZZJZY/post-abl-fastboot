@@ -1,0 +1,273 @@
+{
+  "soc": "sm8735",
+  "silicon": "Sm8750",
+  "device": "xiaomi-onyx",
+  "product_tag": "ONYX",
+  "aliases": [
+    "onyx",
+    "25053RT47C",
+    "Redmi Turbo 4 Pro",
+    "xiaomi-onyx"
+  ],
+  "package": "PakalaPkg",
+  "platform_build_script": "Platforms/PakalaPkg/PlatformBuildNoSb.py",
+  "fd_filename": "SM8750_EFI.fd",
+  "silicon_seed_from": "Silicon/QC/Sm8850/QcomPkg",
+  "extra_submodules": [],
+  "bootshim": {
+    "mode": "default",
+    "uefi_base": "0xFF300000",
+    "uefi_size": "0x00400000",
+    "custom_src": null
+  },
+  "bootimg": {
+    "header_version": 4,
+    "pagesize": 4096,
+    "os_version": "15.0.0",
+    "os_patch_level": "2026-10-01",
+    "payload_mode": "postbuild_bootpayload",
+    "append_dtb": null,
+    "output_image_name": "uefi_onyx_nosb_v4.img",
+    "intermediate_fd_name": "SM8750_EFI_ONYX_NOSB.fd",
+    "intermediate_dtb": {
+      "src": "Platforms/PakalaPkg/Device/xiaomi-onyx/DeviceTreeBlob/Android/android-onyx.dtb",
+      "dst": "onyx_sm8735.dtb"
+    }
+  },
+  "oem_profile": {
+    "library": "xiaomi",
+    "has_oemowninfo": false,
+    "has_rpmb_region": false,
+    "has_boardid_dxe": false,
+    "has_bl_unlock_sn": false,
+    "wifi_only_no_imei": false,
+    "has_xiaomi_miproduct_noavb_patch": true,
+    "fastboot_hotkey": "vol_up_down",
+    "boot_hw_wdog_guard": true,
+    "supports_no_avb": true
+  },
+  "no_avb_vbh": {
+    "digest_sha256": "c20cd664c5ac8c7724b476ffe692c5afc8393fc15cfc77f85c4ebc630bc420db",
+    "vbmeta_chain_size": 18432,
+    "os_version": 245760,
+    "security_patch": 2474,
+    "source": "First-install-only static fallback for OS 4.0.4.0.XOLCNXM (2026-10 patch): stock onyx chain vbmeta(10176) + boot(2368) + recovery(2240) + vbmeta_system(3648). OTA migration captures the target stock chain into pabl_noavb_vbh (misc+0x3000); after a manual firmware change run 'pabld capture-vbh' with the new unmodified stock images."
+  },
+  "firmware_extract": {
+    "baseline_version": "OS4.0.4.0.XOLCNXM",
+    "seed_asset": "sm8735-xiaomi-onyx.tar.xz",
+    "uefi_elf_sha256": "9421d88d633a50353e88537cc4f5404d5b96b01ba1867b90a8c5e44f4bb07498",
+    "vendor_boot_sha256": "f95107c4b01912bd3921ec4224ee4fca90c7fd3d042bc7b31e046917557d154a",
+    "android_dtb_model": "Qualcomm Technologies, Inc. Tuna SoC",
+    "android_dtb_sha256": "1fa1615fe6cfa40c99473cad9ff562a5a6eea7b30836e48a4cb75a1494e0bd35",
+    "expected_raw_files_count": 73,
+    "dxe_guids": {
+      "EXFG": "0a6063f5-8fea-4c48-9143-911c2a8e7eb6"
+    },
+    "patched_dxe_sha256": {
+      "SPMIDxe": "8bdb15a876a4bc77c1b69de5006c1ed65e997f8da4af9bc622b6c943f9aa7655",
+      "QcomWDogDxe": "a050df86d73994c3e1fae340f226aa67aa0d7f1a325d544bad5e3723e572e378",
+      "ClockDxe": "84228a99125d5a9965ce1adbcaf1737e03c9349d6b5eee33b76661a72daf0be1",
+      "UFSDxe": "91d678a7d869f907fe63fb46d9494f5f37237dc47dbff12a23ad64ff617d3a23",
+      "UsbConfigDxe": "0d7f4cd3ee69bfcd4d4f0cebc5faaba583f8571c034d51906410118ed89507a9",
+      "EXFG": "1e0514e37e97041041c127aa24eec10f05ce2d766b7fd05f428087c9da383e9f",
+      "PmicDxe": "bc11c361711f0e70c95811bacb995d5659198fd7186a42678a457ffe981b9ece",
+      "QcomChargerDxeLA": "966d1b08f43463fd87d6b8b29797adb05e592052f735f5e5c01e0cb9d45baac6"
+    }
+  },
+  "verify": {
+    "expected_resolution": [
+      1280,
+      2772
+    ],
+    "smbios_tokens": [
+      "Xiaomi",
+      "Redmi Turbo 4 Pro",
+      "onyx"
+    ],
+    "abl_product": "onyx",
+    "banner_model": "Redmi Turbo 4 Pro",
+    "local_extracted_dir": null,
+    "omitted_dxe_guids": [
+      "7942a7eb-b7d5-4e2e-b908-831e4de55b58"
+    ],
+    "required_dxe_guids": {
+      "EXFG": "0a6063f5-8fea-4c48-9143-911c2a8e7eb6",
+      "FontDxe": "4f8b9c12-7a3e-4d56-9b21-6c4e8a10f3d5",
+      "PmicDxe": "5776232e-082d-4b75-9a0e-fe1d13f7a5d9",
+      "QcomChargerDxeLA": "4bce7f36-428e-4393-99e3-7e0844404dba"
+    },
+    "required_raw_files": [
+      "Panel_O10U_42_02_0a_amoled_dsc_vid.xml",
+      "Panel_O10U_36_02_0b_amoled_dsc_vid.xml"
+    ],
+    "apriori_order": [
+      [
+        "I2CDxe",
+        "04de8591-d2b3-4077-bbbe-b12070094eb6"
+      ],
+      [
+        "EXFG",
+        "0a6063f5-8fea-4c48-9143-911c2a8e7eb6"
+      ],
+      [
+        "SPMIDxe",
+        "2a7b4bef-80cd-49e1-b473-374ba4d673fc"
+      ],
+      [
+        "PmicDxe",
+        "5776232e-082d-4b75-9a0e-fe1d13f7a5d9"
+      ],
+      [
+        "UsbPwrCtrlDxe",
+        "11faed4c-b21f-4d88-8e48-c4c28a1e50df"
+      ],
+      [
+        "QcomChargerDxeLA",
+        "4bce7f36-428e-4393-99e3-7e0844404dba"
+      ],
+      [
+        "ChargerExDxe",
+        "2e3042f3-2bb9-463f-8866-56d75b7c4ab0"
+      ],
+      [
+        "UsbfnDwc3Dxe",
+        "94f8a6a7-dc34-4101-88c1-99179cceae83"
+      ]
+    ],
+    "dxe_binary_patches": {
+      "SPMIDxe": [
+        [
+          "0x0157C",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x02DC0",
+          "00008052c0035fd6"
+        ]
+      ],
+      "QcomWDogDxe": [
+        [
+          "0x02450",
+          "00008052c0035fd6"
+        ]
+      ],
+      "ClockDxe": [
+        [
+          "0x04200",
+          "13000014"
+        ]
+      ],
+      "UFSDxe": [
+        [
+          "0x0AFA8",
+          "210080d2fe050094"
+        ],
+        [
+          "0x12050",
+          "e00313aa0100805254fcff9703000014"
+        ],
+        [
+          "0x1BCCC",
+          "00008052c0035fd6"
+        ]
+      ],
+      "UsbConfigDxe": [
+        [
+          "0x03FE4",
+          "6e000014"
+        ],
+        [
+          "0x04BF8",
+          "09000014"
+        ]
+      ],
+      "EXFG": [
+        [
+          "0x01828",
+          "0b000014"
+        ]
+      ],
+      "PmicDxe": [
+        [
+          "0x16B34",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x207DC",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x18110",
+          "410500b4fd7bbea9f35301a9fd030091f30301aa1f2003d594761410880240f9a80100b52801009008a143f9680300b41f2003d520090f10e1031faae20314aa08a140f900013fd6800200b5880240f9480200b4090d40f9e00313aa20013fd6800100b4880240f9090540f9e0031f2a20013fd6880240f9090d40f9e00313aa20013fd61f0000f1e0079f1a04000014e0031f2a0200001420008052f35341a9fd7bc2a8c0035fd640008052c0035fd6"
+        ]
+      ],
+      "QcomChargerDxeLA": [
+        [
+          "0x0DD00",
+          "e0031faa"
+        ],
+        [
+          "0x0DD08",
+          "22038052"
+        ]
+      ]
+    },
+    "memory_map_checks": [
+      {
+        "name": "Global SYNC",
+        "addr": "0x82600000",
+        "length": "0x00100000"
+      },
+      {
+        "name": "Qcom Ramoops",
+        "addr": "0xA3500000",
+        "length": "0x00400000"
+      },
+      {
+        "name": "FD Reserved I",
+        "addr": "0xA7000000",
+        "length": "0x00400000"
+      },
+      {
+        "name": "UEFI Stack",
+        "addr": "0xA760D000",
+        "length": "0x00040000"
+      },
+      {
+        "name": "Display Demura",
+        "addr": "0xB81C0000",
+        "length": "0x02C80000"
+      },
+      {
+        "name": "DXE Heap",
+        "addr": "0xBAE40000",
+        "length": "0x1D1C0000"
+      },
+      {
+        "name": "Kernel Log",
+        "addr": "0xF3000000",
+        "length": "0x00200000"
+      },
+      {
+        "name": "Display Reserved",
+        "addr": "0xFC800000",
+        "length": "0x02B00000"
+      },
+      {
+        "name": "UEFI FD",
+        "addr": "0xFF300000",
+        "length": "0x00400000"
+      }
+    ],
+    "sec_finder_token": "PakalaSecFinder",
+    "dload_cookie_addr": "0x01FD9000",
+    "check_bds_linuxloader_only": true,
+    "check_sec_finder_unit": false,
+    "check_gpt4_templates": false
+  },
+  "release": {
+    "include_gpt_tool": false,
+    "generate_update_json": true
+  }
+}
