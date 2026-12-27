@@ -6,7 +6,7 @@
 
 ## 状态概览
 
-- 设备档案基于 HyperOS 4 `OS4.0.4.0.XOLCNXM`（Android 17）单一固件基线构建，NO_AVB 所需的旧版 `abl` / `xbl` 取自 HyperOS 3 `OS3.0.11.0.WOLCNXM`（Android 16）。
+- 设备档案基于 HyperOS 4 `OS4.0.4.0.XOLCNXM`（Android 17）单一固件基线构建，NO_AVB 所需的旧版 `abl` 取自 HyperOS 3 `OS3.0.11.0.WOLCNXM`（Android 16）。
 - 已验证：`extract_dxe.py` 提取与严格哈希校验通过（64 个原厂 DXE、8 个补丁驱动、73 个 RawFiles 与 Android DTB），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`，真机 PABL-FB 菜单启动、尾随内核刷写及尾随引导进入内核正常。
 - 待补测：清除旧数据（`fastboot -w`）后的 Android 首次完整进系统记录，以及 `android_ota` OTA Bridge 模块在本机上的行为。
 
@@ -88,12 +88,11 @@
 
 ## GPT 与旧版引导组件
 
-旧版 `abl` / `xbl`（取自 `OS3.0.11.0.WOLCNXM`，用于让原厂 ABL 进入 NO_AVB 分支）：
+旧版 `abl`（取自 `OS3.0.11.0.WOLCNXM`，用于让原厂 ABL 进入 NO_AVB 分支；仅需刷入 `abl`，无需刷 `xbl`）：
 
 | 文件 | SHA-256 |
 | --- | --- |
 | `abl.elf` | `f73791ec0d8c1c1207e7cb4284ed3f8cb20744b4f95d066efd6c72b4d652a18d` |
-| `xbl_s.melf` | `fca9c999886fac092473844299dfc63ea14aa3207e17e4ab1772183a06d4d20c` |
 
 槽位 `a` 的零空洞更名 GPT（由 `OS4.0.4.0.XOLCNXM` 的 `gpt_main4.bin` 生成）：
 
@@ -110,16 +109,17 @@ python3 scripts/gpt_tool.py patch <OS4.0.4.0.XOLCNXM>/images/gpt_main4.bin \
 
 ## 刷入与启动流程要点
 
-1. 活动槽位必须为槽位 `a`（与旧版 `abl` / `xbl` 写入的 LUN 及 GPT 更名目标一致）；如使用槽位 `b` 需以 `--slot b` 重新生成 GPT，并将旧版 `abl` / `xbl` 写入槽位 `b` 对应引导 LUN。
-2. EDL 写入活动槽位 `a` 的 `abl`、`xbl` 与修补后的 `Fastboot_GPT_both4_A.bin`，再将 `uefi_onyx_nosb_v4.img` 写入 `boot_a`。
-3. PABL-FB 下刷入尾随内核：`fastboot flash boot <boot.img>`（等价 `kernel_boot`，自动解析活动槽位）。更新 PABL-FB 前段使用 `fastboot flash pabl_fb <uefi_onyx_nosb_v4.img>`，不会触碰尾随内核。
-4. 切换默认启动目标：`fastboot oem set-primary-boot <android|esp|pabl>`，或菜单 `Toggle Primary Boot OS`（循环顺序 `Post-ABL Fastboot -> UEFI ESP -> Android (Trailing Boot)`）。立即引导 Android 使用 `fastboot oem boot-android`。
-5. 默认 NO_AVB 模式下，PABL-FB 向 KeyMint 传入 `GREEN / Locked` 与原厂 VBH 链上下文，并向 bootconfig 写入 `verifiedbootstate=green`、`vbmeta.device_state=locked` 等属性；硬件实际解锁状态不变。若原 `/data` 是在解锁态（ORANGE）下初始化的，首次进 Android 会在解密阶段失败并重启进入 recovery，此时执行 `fastboot -w` 清除 `metadata` / `userdata` 后重新 `fastboot oem boot-android` 即可。需要如实上报 ORANGE 状态时可使用 `fastboot oem noavb-orange 1`（需解锁且 DeviceInfo 有效，并在设备端确认）。
-6. 默认目标为 Android 时重新进入 PABL-FB：开机过程中同时按住音量加 + 音量减。已安装 `pabl_ota_bridge` 时也可在 Android 内执行 `adb reboot pabl`。
+1. 确保当前活动槽位为槽位 A：原厂 Fastboot 下 `fastboot getvar current-slot` 应为 `a`，否则先执行 `fastboot --set-active=a`；本分支的 GPT 更名与旧版 `abl` 流程均按槽位 `a` 适配（如使用槽位 `b` 需以 `--slot b` 重新生成 GPT 并相应刷入）。
+2. 刷入旧版 `abl`（`OS3.0.11.0.WOLCNXM` 的 `abl.elf`）与修补后的分区表 `Fastboot_GPT_both4_A.bin`（原厂 Fastboot 的 `fastboot flash abl` / `fastboot flash partition:4`，或 EDL 写入对应分区），无需刷 `xbl`。
+3. 刷入 PABL-FB：将 `uefi_onyx_nosb_v4.img` 写入 `boot_a`（`fastboot flash boot <uefi_onyx_nosb_v4.img>` 或 EDL）。
+4. 刷入尾随内核：重启进入 PABL-FB 菜单并接受首次许可协议，在 PABL-FB 的 fastboot 下执行 `fastboot flash boot <boot.img>`（等价 `kernel_boot`，自动解析活动槽位）。更新 PABL-FB 前段使用 `fastboot flash pabl_fb <uefi_onyx_nosb_v4.img>`，不会触碰尾随内核。
+5. 切换默认启动目标：`fastboot oem set-primary-boot <android|esp|pabl>`，或菜单 `Toggle Primary Boot OS`（循环顺序 `Post-ABL Fastboot -> UEFI ESP -> Android (Trailing Boot)`）。立即引导 Android 使用 `fastboot oem boot-android`。
+6. 默认 NO_AVB 模式下，PABL-FB 向 KeyMint 传入 `GREEN / Locked` 与原厂 VBH 链上下文，并向 bootconfig 写入 `verifiedbootstate=green`、`vbmeta.device_state=locked` 等属性；硬件实际解锁状态不变。若原 `/data` 是在解锁态（ORANGE）下初始化的，首次进 Android 会在解密阶段失败并重启进入 recovery，此时执行 `fastboot -w` 清除 `metadata` / `userdata` 后重新 `fastboot oem boot-android` 即可。需要如实上报 ORANGE 状态时可使用 `fastboot oem noavb-orange 1`（需解锁且 DeviceInfo 有效，并在设备端确认）。
+7. 默认目标为 Android 时重新进入 PABL-FB：开机过程中同时按住音量加 + 音量减。已安装 `pabl_ota_bridge` 时也可在 Android 内执行 `adb reboot pabl`。
 
 ## 验证记录
 
 - 提取：`Extracted 64 stock DXEs (8 patched strictly by config) + 73 RawFiles + verified DTB`。
 - 构建：WSL2（Ubuntu 26.04，LLVM 14.0.6，Python 3.11.18，`build.sh --device sm8735/xiaomi-onyx`）干净构建成功，`update.json` 版本 `v3.0.0 #236`；构建输出的镜像 BootImg v4 头 cmdline 含 `pabl_fb.device=sm8735/xiaomi-onyx` 与别名列表。
 - 静态校验：`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`（含 EXFG / FontDxe / PmicDxe / QcomChargerDxeLA 必需项、Panel RawFiles、8 个补丁后哈希、9 个内存映射区域与 SMBIOS 断言）；`init_boot` 的 `/init` 中已核对存在 `InjectMiProductMountEntries` 与 `0x0004D401` 指令对。
-- 真机：刷入修补 GPT、旧版 `abl` / `xbl` 与 PABL-FB 后成功启动菜单；尾随内核刷入成功并引导进入内核；进入 Android 时因旧 `/data` 为解锁态加密而落回 recovery，按上文执行清除数据后继续验证。
+- 真机：按安装步骤先切到槽位 A，刷入修补后的分区表与旧版 `abl`，再刷入 PABL-FB 后成功启动菜单；尾随内核刷入成功并引导进入内核；进入 Android 时因旧 `/data` 为解锁态加密而落回 recovery，按上文执行清除数据后继续验证。
