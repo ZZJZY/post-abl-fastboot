@@ -112,7 +112,7 @@ python3 scripts/gpt_tool.py patch <OS4.0.4.0.XOLCNXM>/images/gpt_main4.bin \
 
 ## 刷入与启动流程要点
 
-1. 确保当前活动槽位为槽位 A：原厂 Fastboot 下 `fastboot getvar current-slot` 应为 `a`，否则先执行 `fastboot --set-active=a`；本分支的 GPT 更名与旧版 `abl` 流程均按槽位 `a` 适配（如使用槽位 `b` 需以 `--slot b` 重新生成 GPT 并相应刷入）。
+1. 确认当前活动槽位为槽位 A：原厂 Fastboot 下 `fastboot getvar current-slot` 应为 `a`；若为 `b`，不要在原厂 Fastboot 下直接 `fastboot --set-active=a` 切槽（小米平台直接切槽容易黑砖），请通过系统 OTA 或完整线刷官方固件把设备刷成 A 槽（官方线刷脚本末尾自带 `set_active a`）。本分支的 GPT 更名与旧版 `abl` 流程均按槽位 `a` 适配（如使用槽位 `b` 需以 `--slot b` 重新生成 GPT 并相应刷入）。
 2. 刷入旧版 `abl`（`OS3.0.11.0.WOLCNXM` 的 `abl.elf`）与修补后的分区表 `Fastboot_GPT_both4_A.bin`（原厂 Fastboot 的 `fastboot flash abl` / `fastboot flash partition:4`，或 EDL 写入对应分区），无需刷 `xbl`。
 3. 刷入 PABL-FB：将 `uefi_onyx_nosb_v4.img` 写入 `boot_a`（`fastboot flash boot <uefi_onyx_nosb_v4.img>` 或 EDL）。
 4. 刷入尾随内核：重启进入 PABL-FB 菜单并接受首次许可协议，在 PABL-FB 的 fastboot 下执行 `fastboot flash boot <boot.img>`（等价 `kernel_boot`，自动解析活动槽位）。更新 PABL-FB 前段使用 `fastboot flash pabl_fb <uefi_onyx_nosb_v4.img>`，不会触碰尾随内核。

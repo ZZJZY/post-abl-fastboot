@@ -45,7 +45,7 @@ python3 scripts/verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx
 
 ## 安装步骤
 
-1. 确保当前活动槽位为 A 槽：在原厂 Fastboot 下执行 `fastboot getvar current-slot`，结果应为 `a`；若为 `b`，先执行 `fastboot --set-active=a` 切回 A 槽。
+1. 确认当前活动槽位为 A 槽：在原厂 Fastboot 下执行 `fastboot getvar current-slot`，结果应为 `a`。若为 `b`，不要在原厂 Fastboot 里用 `fastboot --set-active=a` 直接切槽（小米平台直接切槽容易黑砖），请通过系统 OTA 或完整线刷官方固件把设备刷成 A 槽（官方线刷脚本末尾自带 `set_active a`）后再继续。
 2. 刷入旧版 `abl` 与修补后的分区表（无需刷 `xbl`）。先用 `scripts/gpt_tool.py` 将 `OS4.0.4.0.XOLCNXM` 原厂 `gpt_main4.bin` 修补为槽位 A 的零空洞更名布局（`vbmeta_a` 改名为 `xbmeta_a`，`pvmfw_a` / `pvmfw_b` 改名为 `qvmfw_a` / `qvmfw_b`，`vbmeta_b` 保持不变）：
 
 ```bash
