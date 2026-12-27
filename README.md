@@ -7,6 +7,8 @@
 本仓库的 `onyx-support` 分支基于上游 [WASDDestroy/post-abl-fastboot](https://github.com/WASDDestroy/post-abl-fastboot) v3.0.0，沿用其 v3 声明式设备档案体系，为 Redmi Turbo 4 Pro（`onyx`）新增 `sm8735/xiaomi-onyx` 设备档案与覆盖层，可直接构建并刷入 NO_AVB PABL-FB 镜像。上游通用功能（Fastboot 扩展命令、尾随内核、OTA Bridge、重启矩阵等）与底层机制文档在本分支同样适用。
 
 > [!CAUTION]
+> 本分支为个人适配分支，尚未经过完整测试。刷机存在变砖、数据丢失、硬件损坏等风险，因使用本分支代码或镜像造成的一切直接或间接后果均由使用者自行承担，作者不承担任何责任，请仅在自行备份并确认可恢复的前提下用于个人设备。
+>
 > 本项目仍处于早期实验阶段（Alpha）。电池安全警告：不充分的温控和充电设置可能导致意外伤害或者设备掉电，请勿在无人看管时长期令设备处于 PABL-FB 或在 PABL-FB 充电。在未完成原厂关键分区备份、且未确认可恢复原厂引导前，切勿回锁 Bootloader 或执行 `fastboot oem lock`。
 
 ## 设备档案
@@ -77,6 +79,8 @@ fastboot oem boot-android
 - 重新进入 PABL-FB 菜单：开机时同时按住音量加 + 音量减；将默认启动目标切回 PABL-FB 使用 `fastboot oem set-primary-boot pabl` 或菜单 `Toggle Primary Boot OS`。
 
 ## 验证状态
+
+本分支尚未经过完整测试，以下为当前已有的验证记录，其余项目（含清除数据后的完整进系统、OTA Bridge 等）仍待补测，使用风险自负。
 
 - 静态校验：`extract_dxe.py` 提取与补丁哈希校验通过（64 个原厂 DXE、8 个补丁、73 个 RawFiles），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`。
 - 真机：PABL-FB 已启动成功，尾随内核刷入与尾随引导进入内核正常；Android 首次启动需按上文说明清除旧的解锁态加密数据（待补测清除数据后的完整进系统记录）。

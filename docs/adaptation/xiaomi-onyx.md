@@ -6,6 +6,9 @@
 
 ## 状态概览
 
+> [!CAUTION]
+> 本分支适配尚未经过完整测试，刷机存在变砖、数据丢失、硬件损坏等风险，因使用本分支代码或镜像造成的一切直接或间接后果均由使用者自行承担，作者不承担任何责任。
+
 - 设备档案基于 HyperOS 4 `OS4.0.4.0.XOLCNXM`（Android 17）单一固件基线构建，NO_AVB 所需的旧版 `abl` 取自 HyperOS 3 `OS3.0.11.0.WOLCNXM`（Android 16）。
 - 已验证：`extract_dxe.py` 提取与严格哈希校验通过（64 个原厂 DXE、8 个补丁驱动、73 个 RawFiles 与 Android DTB），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`，真机 PABL-FB 菜单启动、尾随内核刷写及尾随引导进入内核正常。
 - 待补测：清除旧数据（`fastboot -w`）后的 Android 首次完整进系统记录，以及 `android_ota` OTA Bridge 模块在本机上的行为。
