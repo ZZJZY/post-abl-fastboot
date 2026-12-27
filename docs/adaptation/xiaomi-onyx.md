@@ -10,8 +10,8 @@
 > 本分支适配尚未经过完整测试，刷机存在变砖、数据丢失、硬件损坏等风险，因使用本分支代码或镜像造成的一切直接或间接后果均由使用者自行承担，作者不承担任何责任。
 
 - 设备档案基于 HyperOS 4 `OS4.0.4.0.XOLCNXM`（Android 17）单一固件基线构建，NO_AVB 所需的旧版 `abl` 取自 HyperOS 3 `OS3.0.11.0.WOLCNXM`（Android 16）。
-- 已验证：`extract_dxe.py` 提取与严格哈希校验通过（64 个原厂 DXE、8 个补丁驱动、73 个 RawFiles 与 Android DTB），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`，真机 PABL-FB 菜单启动、尾随内核刷写及尾随引导进入内核正常；`noavb-orange` 模式下可免清数据解密原 `/data` 并完整开机，配套 `pabl_ota_bridge` 模块（预构建文件 `modules/pabl_ota_bridge_onyx.zip`）在真机上运行正常。
-- 待补测：清除旧数据（`fastboot -w`）后的默认 GREEN 模式首次进系统，以及完整 OTA 流程。
+- 已验证：`extract_dxe.py` 提取与严格哈希校验通过（64 个原厂 DXE、8 个补丁驱动、73 个 RawFiles 与 Android DTB），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`，真机 PABL-FB 菜单启动、尾随内核刷写及尾随引导进入内核正常；清除数据后默认 GREEN 模式首次进系统正常（`/data` 解密、KeyMint、多次重启）；`noavb-orange` 模式下可免清数据解密原 `/data` 并完整开机，配套 `pabl_ota_bridge` 模块（预构建文件 `modules/pabl_ota_bridge_onyx.zip`）在真机上运行正常。
+- 待补测：完整 OTA 流程（全量 A→B / B→A 迁移与切槽、增量 OTA）。
 
 ## 硬件与固件基线
 
@@ -126,3 +126,4 @@ python3 scripts/gpt_tool.py patch <OS4.0.4.0.XOLCNXM>/images/gpt_main4.bin \
 - 构建：WSL2（Ubuntu 26.04，LLVM 14.0.6，Python 3.11.18，`build.sh --device sm8735/xiaomi-onyx`）干净构建成功，`update.json` 版本 `v3.0.0 #236`；构建输出的镜像 BootImg v4 头 cmdline 含 `pabl_fb.device=sm8735/xiaomi-onyx` 与别名列表。
 - 静态校验：`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`（含 EXFG / FontDxe / PmicDxe / QcomChargerDxeLA 必需项、Panel RawFiles、8 个补丁后哈希、9 个内存映射区域与 SMBIOS 断言）；`init_boot` 的 `/init` 中已核对存在 `InjectMiProductMountEntries` 与 `0x0004D401` 指令对。
 - 真机：按安装步骤先切到槽位 A，刷入修补后的分区表与旧版 `abl`，再刷入 PABL-FB 后成功启动菜单；尾随内核刷入成功并引导进入内核；默认 GREEN 模式下解锁态加密的 `/data` 解密失败落回 recovery；改用 `noavb-orange` 后无需清除数据，`vold` 正常解密并挂载 `/data`、`boot_completed` 约 20s 完成。`pabl_ota_bridge` 模块在真机运行正常：更名分区别名（`xbmeta_a` / `qvmfw_a` / `qvmfw_b`）建立、`update_engine` 瞬态 hook 成功、VBH 记录 `live_match=YES`、`boot_a` / `init_boot_a` RO shadow 就绪；`stock/slot_a/abl` 与 `xbl` 基线缺失，增量 OTA 待补基线。
+- 真机（默认 GREEN 清数据首次启动）：清除 `metadata` / `userdata` 后默认模式首次开机成功，`/proc/bootconfig` 为 `verifiedbootstate=green`、`keymaster=1`（无 `vbmeta.*` / `veritymode` 行），`/data` 正常解密挂载，KeyMint / 锁屏正常，多次重启稳定；重刷后的新系统中 `pabl_ota_bridge` 模块运行正常（`alias-map(3)`、`UpdateEngine Hook ACTIVE`、`Full OTA Ready: READY`），`Incr OTA Ready` 待导入原厂 `abl` / `xbl` 基线；完整 OTA 流程尚未实测。

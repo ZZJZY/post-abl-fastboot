@@ -30,6 +30,12 @@
 
 技术细节（DXE 补丁偏移、内存映射、GPT 与固件哈希、验证记录）见 [onyx 适配说明](docs/adaptation/xiaomi-onyx.md)。
 
+## 运行截图
+
+![onyx 运行 HyperOS 4.0.100.2 关于本机页面](docs/assets/xiaomi-onyx-about.jpg)
+
+Redmi Turbo 4 Pro（onyx）在默认 NO_AVB GREEN 模式下运行 HyperOS 4.0.100.2（移植包），PABL-FB v3.0.0 与配套 `pabl_ota_bridge` 模块正常工作。
+
 ## 构建与校验
 
 构建环境与通用说明见 [构建、校验、目录结构与刷入指南](docs/build-and-flashing.md)。首次使用先初始化 WSL2 环境（`bash scripts/setup_wsl_env.sh`），然后：
@@ -88,10 +94,15 @@ PABL-FB 的配套 OTA Bridge 模块已预构建并随本分支提供：[modules/
 
 ## 验证状态
 
-本分支尚未经过完整测试，以下为当前已有的验证记录，其余项目（如完整 OTA 流程、清除数据后的默认 GREEN 模式启动）仍待补测，使用风险自负。
+本分支尚未经过完整测试，以下为当前已有的验证记录；完整 OTA 流程等项目仍待补测，使用风险自负。
 
 - 静态校验：`extract_dxe.py` 提取与补丁哈希校验通过（64 个原厂 DXE、8 个补丁、73 个 RawFiles），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`。
-- 真机：PABL-FB 菜单启动、尾随内核刷入与尾随引导进入内核正常；在 `noavb-orange` 模式下无需清除数据即可正常解密原 `/data` 并完成开机（20s 左右 `boot_completed`），配套 `pabl_ota_bridge` 模块可正常运行（别名映射、`update_engine` hook、VBH 同步）；默认 GREEN 模式启动原解锁态加密数据会落入 recovery，需清除数据或改用 orange 模式。
+- 真机（PABL-FB 与 NO_AVB）：
+  - PABL-FB 菜单启动、尾随内核刷入与尾随引导进入内核正常。
+  - 默认 GREEN 模式：清除 `metadata` / `userdata` 后首次开机成功，`/proc/bootconfig` 为 `verifiedbootstate = "green"`、`keymaster = "1"`（`xbmeta_a` 带 `VERIFICATION_DISABLED`，不输出 `vbmeta.*` / `veritymode` 行属正常），`/data` 正常解密挂载，KeyMint 与锁屏可用，多次重启正常。
+  - `noavb-orange` 模式：无需清除数据即可解密原 `/data` 并完成开机（20s 左右 `boot_completed`）；默认 GREEN 模式启动原解锁态加密数据会落入 recovery，需清除数据或改用 orange 模式。
+- 真机（`pabl_ota_bridge` 模块）：更名分区别名（`xbmeta_a` / `qvmfw_a` / `qvmfw_b`）、`update_engine` hook、VBH 同步（`VALID`）、`ksud_init_boot` 插件与 `Full OTA Ready: READY` 已确认正常；`Incr OTA Ready` 需导入原厂 `abl` / `xbl` 基线后可用。
+- 待补测：完整 OTA 流程（全量 A→B / B→A 迁移与切槽、增量 OTA）及部分维护命令（`pabl_fb` 前段更新等）。
 
 ## 文档导航
 
