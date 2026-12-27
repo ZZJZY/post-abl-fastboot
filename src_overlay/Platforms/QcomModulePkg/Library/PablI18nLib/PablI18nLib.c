@@ -62,24 +62,49 @@ PablStr (
   return PablStrForLang (mCurrentUiLang, Id);
 }
 
-CONST UINT8 *
-PablFont24LookupGlyph (
-  IN UINT32 CodePoint
+CONST PABL_AA_GLYPH *
+PablAaLookupGlyph (
+  IN  UINT32        CodePoint,
+  IN  BOOLEAN       Bold,
+  OUT CONST UINT8 **OutAlphaData
   )
 {
-  UINTN Lo = 0U;
-  UINTN Hi = ARRAY_SIZE (mPablFont24Glyphs);
+  CONST PABL_AA_GLYPH *Glyph = NULL;
 
-  while (Lo < Hi) {
-    UINTN Mid = Lo + ((Hi - Lo) / 2U);
-    UINT32 MidCp = mPablFont24Glyphs[Mid].CodePoint;
-    if (MidCp == CodePoint) {
-      return mPablFont24Glyphs[Mid].Bitmap;
+  if (OutAlphaData != NULL) {
+    *OutAlphaData = NULL;
+  }
+
+  if ((CodePoint >= PABL_AA_ASCII_START) && (CodePoint <= PABL_AA_ASCII_END)) {
+    UINTN Idx = (UINTN)(CodePoint - PABL_AA_ASCII_START);
+    if (Idx < PABL_AA_ASCII_COUNT) {
+      Glyph = Bold ? &mPablAaAsciiBold[Idx] : &mPablAaAsciiRegular[Idx];
+      if ((OutAlphaData != NULL) && (Glyph->DataOffset < PABL_AA_POOL_BYTES)) {
+        *OutAlphaData = &mPablAaGlyphAlphaPool[Glyph->DataOffset];
+      }
+      return Glyph;
     }
-    if (MidCp < CodePoint) {
-      Lo = Mid + 1U;
-    } else {
-      Hi = Mid;
+  }
+
+  if ((CodePoint >= 0x80U) && (PABL_AA_CJK_COUNT > 0U)) {
+    UINTN Lo = 0U;
+    UINTN Hi = PABL_AA_CJK_COUNT;
+
+    while (Lo < Hi) {
+      UINTN Mid = Lo + ((Hi - Lo) / 2U);
+      UINT32 MidCp = mPablAaCjkGlyphs[Mid].CodePoint;
+      if (MidCp == CodePoint) {
+        Glyph = &mPablAaCjkGlyphs[Mid];
+        if ((OutAlphaData != NULL) && (Glyph->DataOffset < PABL_AA_POOL_BYTES)) {
+          *OutAlphaData = &mPablAaGlyphAlphaPool[Glyph->DataOffset];
+        }
+        return Glyph;
+      }
+      if (MidCp < CodePoint) {
+        Lo = Mid + 1U;
+      } else {
+        Hi = Mid;
+      }
     }
   }
 
@@ -87,9 +112,9 @@ PablFont24LookupGlyph (
 }
 
 UINTN
-PablFont24GetGlyphCount (
+PablAaGetCjkGlyphCount (
   VOID
   )
 {
-  return ARRAY_SIZE (mPablFont24Glyphs);
+  return (UINTN)PABL_AA_CJK_COUNT;
 }

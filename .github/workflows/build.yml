@@ -263,6 +263,7 @@ jobs:
             git \
             xz-utils \
             ca-certificates \
+            fonts-dejavu-core \
             fonts-droid-fallback \
             libfreetype6
           /usr/lib/llvm-14/bin/clang --version | grep -q "14\."
@@ -272,6 +273,7 @@ jobs:
           test -f /usr/aarch64-linux-gnu/include/fcntl.h
           test -f /usr/aarch64-linux-gnu/include/bits/wordsize.h
           test -f /usr/aarch64-linux-gnu/include/linux/loop.h
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
           test -f /usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf
           ldconfig -p | grep -q "libfreetype.so.6"
           python3.11 --version

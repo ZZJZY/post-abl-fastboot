@@ -787,6 +787,18 @@ def verify_universal_core(
         b"Terms declined: stock restore commands only.\x00",
         b"oem help [topic|keyword]\x00",
         b"No matching help; try 'oem help' or 'oem help all'\x00",
+        b"PABL-FB > Main Menu\x00",
+        "PABL-FB > 主菜单".encode("utf-8") + b"\x00",
+        b"PABL-FB > Reboot Options\x00",
+        b"PABL-FB > Device Info\x00",
+        "PABL-FB > 设备信息".encode("utf-8") + b"\x00",
+        b"PABL-FB > PABL Settings\x00",
+        "PABL-FB > PABL 设置".encode("utf-8") + b"\x00",
+        b"Boot to target system (Current: %a)\x00",
+        b"User Agreement\x00",
+        b"Color Mode\x00",
+        b"Auto: Light [STUB]\x00",
+        b"Auto: Dark [STUB]\x00",
     ]
     discovered_fb_cmds = gen_fastboot_oem_help.discover_registered_commands(
         gen_fastboot_oem_help.DEFAULT_FASTBOOT_CMDS_PATH,

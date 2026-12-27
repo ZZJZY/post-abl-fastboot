@@ -67,4 +67,8 @@ BOOLEAN
 IsLicenseTermsDelayElapsed (VOID);
 BOOLEAN
 IsLicenseTermsLaunchedFromFastboot (VOID);
+EFI_STATUS
+RefreshUnlockConfirmSelection (IN OPTION_MENU_INFO *OptionMenuInfo);
+EFI_STATUS
+RefreshVerifiedBootOptionSelection (IN OPTION_MENU_INFO *OptionMenuInfo);
 #endif

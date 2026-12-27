@@ -65,314 +65,60 @@
 #include "AutoGen.h"
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
-#include <Library/DebugLib.h>
+#include <Library/BootLinux.h>
 #include <Library/Debug.h>
+#include <Library/DebugLib.h>
 #include <Library/DeviceInfo.h>
 #include <Library/DrawUI.h>
 #include <Library/FastbootMenu.h>
 #include <Library/LinuxLoaderLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/MenuKeysDetection.h>
+#include <Library/PablCanvas.h>
 #include <Library/PablI18n.h>
 #include <Library/PrintLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UnlockMenu.h>
 #include <Library/UpdateDeviceTree.h>
-#include <Library/BootLinux.h>
 #include <Uefi.h>
 
-#define UNLOCK_OPTION_NUM 2
+#define CONFIRM_MAX_PARAGRAPHS 4U
+#define CONFIRM_OPTION_NUM     2U
+#define LICENSE_OPTION_NUM     3U
+#define LICENSE_ACCEPT_OPT_IDX 1U
+#define LICENSE_LANG_OPT_IDX   2U
 
 STATIC OPTION_MENU_INFO gMenuInfo;
 
 STATIC UNLOCK_INFO mUnlockInfo[] = {
-        [DISPLAY_MENU_LOCK] = {UNLOCK, FALSE},
-        [DISPLAY_MENU_UNLOCK] = {UNLOCK, TRUE},
-        [DISPLAY_MENU_LOCK_CRITICAL] = {UNLOCK_CRITICAL, FALSE},
-        [DISPLAY_MENU_UNLOCK_CRITICAL] = {UNLOCK_CRITICAL, TRUE},
+  [DISPLAY_MENU_LOCK]            = {UNLOCK, FALSE},
+  [DISPLAY_MENU_UNLOCK]          = {UNLOCK, TRUE},
+  [DISPLAY_MENU_LOCK_CRITICAL]   = {UNLOCK_CRITICAL, FALSE},
+  [DISPLAY_MENU_UNLOCK_CRITICAL] = {UNLOCK_CRITICAL, TRUE},
 };
 
-#ifdef WEAR_OS
-STATIC MENU_MSG_INFO mUnlockMenuMsgInfo[] = {
-    {{"<!>"}, BIG_FACTOR, BGR_RED, BGR_BLACK, COMMON, 0, NOACTION},
-    {{"\nBy unlocking the bootloader, you will be able to install "
-      "custom operating system on this phone. "},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"To prevent unauthorized access to your personal data, "
-      "unlocking the bootloader will also delete all personal "
-      "data on your phone."},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"\nPress the Volume keys to select whether to unlock the bootloader, "
-      "then the Power Button to continue."},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"DO NOT UNLOCK THE BOOTLOADER"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     RESTART},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"UNLOCK THE BOOTLOADER"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     RECOVER},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-};
-STATIC MENU_MSG_INFO mLockMenuMsgInfo[] = {
-    {{"<!>"}, BIG_FACTOR, BGR_RED, BGR_BLACK, COMMON, 0, NOACTION},
-    {{"If you lock the bootloader, you will not be able to install "
-      "custom operating system on this phone.\n"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"To prevent unauthorized access to your personal data,"
-      "locking the bootloader will also delete all personal "
-      "data on your phone."},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"\nPress the Volume keys to select whether to "
-      "lock the bootloader, then the power button to continue."},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"DO NOT LOCK THE BOOTLOADER"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     RESTART},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"LOCK THE BOOTLOADER"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     RECOVER},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-};
+typedef struct {
+  CHAR8         Title[128];
+  CHAR8         Paragraphs[CONFIRM_MAX_PARAGRAPHS][MAX_MSG_SIZE];
+  BOOLEAN       ParaAlertBox[CONFIRM_MAX_PARAGRAPHS];
+  BOOLEAN       ParaDangerText[CONFIRM_MAX_PARAGRAPHS];
+  UINT32        ParaCount;
+  MENU_MSG_INFO Options[3];
+} PABL_MODAL_STATE;
 
-#else
-STATIC MENU_MSG_INFO mUnlockMenuMsgInfo[] = {
-    {{"<!>"}, BIG_FACTOR, BGR_RED, BGR_BLACK, COMMON, 0, NOACTION},
-    {{"\n\nBy unlocking the bootloader, you will be able to install "
-      "custom operating system on this phone. "
-      "A custom OS is not subject to the same level of testing "
-      "as the original OS, and can cause your phone "
-      "and installed applications to stop working properly.\n"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"\nSoftware integrity cannot be guaranteed with a custom OS, "
-      "so any data stored on the phone while the bootloader "
-      "is unlocked may be at risk. "},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"To prevent unauthorized access to your personal data, "
-      "unlocking the bootloader will also delete all personal "
-      "data on your phone.\n"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"\nPress the Volume keys to select whether to unlock the bootloader, "
-      "then the Power Button to continue.\n\n"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"DO NOT UNLOCK THE BOOTLOADER"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     RESTART},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"UNLOCK THE BOOTLOADER"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     RECOVER},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-};
+STATIC PABL_MODAL_STATE mModalState;
+STATIC BOOLEAN          mPendingVbModeTargetEnable = FALSE;
 
-STATIC MENU_MSG_INFO mLockMenuMsgInfo[] = {
-    {{"<!>"}, BIG_FACTOR, BGR_RED, BGR_BLACK, COMMON, 0, NOACTION},
-    {{"\n\nIf you lock the bootloader, you will not be able to install "
-      "custom operating system on this phone.\n"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"\nTo prevent unauthorized access to your personal data, "
-      "locking the bootloader will also delete all personal "
-      "data on your phone.\n"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"\nPress the Volume keys to select whether to "
-      "lock the bootloader, then the power button to continue.\n\n"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"DO NOT LOCK THE BOOTLOADER"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     RESTART},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"LOCK THE BOOTLOADER"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     RECOVER},
-    {{"__________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-};
-#endif
-/**
-  Reset device unlock status
-  @param[in] Type    The type of the unlock.
-                     [DISPLAY_MENU_UNLOCK]: unlock the device
-                     [DISPLAY_MENU_UNLOCK_CRITICAL]: critical unlock the device
-                     [DISPLAY_MENU_LOCK]: lock the device
-                     [DISPLAY_MENU_LOCK_CRITICAL]: critical lock the device
- **/
+STATIC UINT64  mLicenseTermsStartMs = 0ULL;
+STATIC UINT32  mLicenseTermsLastRemSec = 0xFFFFFFFFU;
+STATIC BOOLEAN mLicenseTermsFromFastboot = FALSE;
+STATIC BOOLEAN mLicenseTermsPersistFailed = FALSE;
+STATIC UINT8   mLicenseTermsLang = PABL_UI_LANG_ZH;
+
 VOID
 ResetDeviceUnlockStatus (INTN Type)
 {
-  EFI_STATUS Result;
+  EFI_STATUS  Result;
   DeviceInfo *DevInfo = NULL;
 
   if ((Type != DISPLAY_MENU_UNLOCK) &&
@@ -383,7 +129,6 @@ ResetDeviceUnlockStatus (INTN Type)
     return;
   }
 
-  /* Read Device Info */
   DevInfo = AllocateZeroPool (sizeof (DeviceInfo));
   if (DevInfo == NULL) {
     DEBUG ((EFI_D_ERROR, "Failed to allocate zero pool for device info.\n"));
@@ -398,398 +143,15 @@ ResetDeviceUnlockStatus (INTN Type)
 
   Result = SetDeviceUnlockValue (mUnlockInfo[Type].UnlockType,
                                  mUnlockInfo[Type].UnlockValue);
-  if (Result != EFI_SUCCESS)
+  if (Result != EFI_SUCCESS) {
     DEBUG ((EFI_D_ERROR, "Failed to update the unlock status: %r\n", Result));
+  }
 
 Exit:
-  if (DevInfo) {
+  if (DevInfo != NULL) {
     FreePool (DevInfo);
-    DevInfo = NULL;
   }
 }
-
-#define RPMB_CONFIRM_LINE_COUNT 9U
-
-STATIC MENU_MSG_INFO mRpmbConfirmMsgInfo[RPMB_CONFIRM_LINE_COUNT];
-
-STATIC EFI_STATUS
-RenderConfirmScreen (OPTION_MENU_INFO *OptionMenuInfo,
-                     MENU_MSG_INFO *MsgInfo,
-                     UINT32 MaxLine,
-                     DISPLAY_MENU_TYPE MenuType,
-                     UINT32 OptionCount,
-                     UINT32 InitialOptionIndex)
-{
-  EFI_STATUS Status = EFI_SUCCESS;
-  UINT32 Location = 0;
-  UINT32 Height = 0;
-  UINT32 i = 0;
-  UINT32 j = 0;
-
-  if ((OptionMenuInfo == NULL) || (MsgInfo == NULL) || (MaxLine == 0U) ||
-      (OptionCount == 0U) || (OptionCount > OPTION_ACTION_MAX)) {
-    return EFI_INVALID_PARAMETER;
-  }
-
-  ZeroMem (&OptionMenuInfo->Info, sizeof (MENU_OPTION_ITEM_INFO));
-  OptionMenuInfo->Info.MsgInfo = MsgInfo;
-
-  for (i = 0; i < MaxLine; i++) {
-    if (OptionMenuInfo->Info.MsgInfo[i].Attribute == OPTION_ITEM) {
-      if (j < OptionCount) {
-        OptionMenuInfo->Info.OptionItems[j] = i;
-        j++;
-      }
-    }
-    OptionMenuInfo->Info.MsgInfo[i].Location = Location;
-    Status = DrawMenu (&OptionMenuInfo->Info.MsgInfo[i], &Height);
-    if (Status != EFI_SUCCESS) {
-      return Status;
-    }
-    Location += Height;
-  }
-
-  OptionMenuInfo->Info.MenuType = MenuType;
-  OptionMenuInfo->Info.OptionNum = OptionCount;
-  if (InitialOptionIndex < OptionCount) {
-    UINT32 SelectedLine = OptionMenuInfo->Info.OptionItems[InitialOptionIndex];
-    OptionMenuInfo->Info.OptionIndex = InitialOptionIndex;
-    UpdateMsgBackground (&OptionMenuInfo->Info.MsgInfo[SelectedLine], BGR_BLUE);
-  } else {
-    OptionMenuInfo->Info.OptionIndex = OptionCount;
-  }
-
-  return Status;
-}
-
-STATIC EFI_STATUS
-RenderTwoOptionConfirmScreen (OPTION_MENU_INFO *OptionMenuInfo,
-                              MENU_MSG_INFO *MsgInfo,
-                              UINT32 MaxLine,
-                              DISPLAY_MENU_TYPE MenuType)
-{
-  return RenderConfirmScreen (OptionMenuInfo,
-                              MsgInfo,
-                              MaxLine,
-                              MenuType,
-                              UNLOCK_OPTION_NUM,
-                              UNLOCK_OPTION_NUM);
-}
-
-STATIC VOID
-SetMenuLineFromId (IN OUT MENU_MSG_INFO *Item, IN PABL_STR_ID Id)
-{
-  if (Item != NULL) {
-    AsciiStrnCpyS (Item->Msg, sizeof (Item->Msg),
-                   PablStr (Id), sizeof (Item->Msg) - 1U);
-  }
-}
-
-STATIC VOID
-PopulateUnlockLockMenuStrings (IN BOOLEAN IsUnlock)
-{
-#ifdef WEAR_OS
-  if (IsUnlock) {
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[1], STR_UNLOCK_WEAR_P1);
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[2], STR_UNLOCK_WEAR_P2);
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[3], STR_UNLOCK_WEAR_P3);
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[5], STR_UNLOCK_OPT_NO);
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[7], STR_UNLOCK_OPT_YES);
-  } else {
-    SetMenuLineFromId (&mLockMenuMsgInfo[1], STR_LOCK_WEAR_P1);
-    SetMenuLineFromId (&mLockMenuMsgInfo[2], STR_LOCK_WEAR_P2);
-    SetMenuLineFromId (&mLockMenuMsgInfo[3], STR_LOCK_WEAR_P3);
-    SetMenuLineFromId (&mLockMenuMsgInfo[5], STR_LOCK_OPT_NO);
-    SetMenuLineFromId (&mLockMenuMsgInfo[7], STR_LOCK_OPT_YES);
-  }
-#else
-  if (IsUnlock) {
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[1], STR_UNLOCK_P1);
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[2], STR_UNLOCK_P2);
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[3], STR_UNLOCK_P3);
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[4], STR_UNLOCK_P4);
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[6], STR_UNLOCK_OPT_NO);
-    SetMenuLineFromId (&mUnlockMenuMsgInfo[8], STR_UNLOCK_OPT_YES);
-  } else {
-    SetMenuLineFromId (&mLockMenuMsgInfo[1], STR_LOCK_P1);
-    SetMenuLineFromId (&mLockMenuMsgInfo[2], STR_LOCK_P2);
-    SetMenuLineFromId (&mLockMenuMsgInfo[3], STR_LOCK_P3);
-    SetMenuLineFromId (&mLockMenuMsgInfo[5], STR_LOCK_OPT_NO);
-    SetMenuLineFromId (&mLockMenuMsgInfo[7], STR_LOCK_OPT_YES);
-  }
-#endif
-}
-
-/**
-  Draw the unlock menu
-  @param[in] type               Unlock menu type
-  @param[out] OptionMenuInfo    Unlock option info
-  @retval     EFI_SUCCESS       The entry point is executed successfully.
-  @retval     other	        Some error occurs when executing this entry point.
- **/
-STATIC EFI_STATUS
-UnlockMenuShowScreen (OPTION_MENU_INFO *OptionMenuInfo,
-                      INTN Type,
-                      BOOLEAN Value)
-{
-  MENU_MSG_INFO *MsgInfo = NULL;
-  UINT32 MaxLine = 0;
-  DISPLAY_MENU_TYPE MenuType = DISPLAY_MENU_UNLOCK;
-
-  PopulateUnlockLockMenuStrings (Value);
-  if (Value) {
-    MsgInfo = mUnlockMenuMsgInfo;
-    MaxLine = ARRAY_SIZE (mUnlockMenuMsgInfo);
-  } else {
-    MsgInfo = mLockMenuMsgInfo;
-    MaxLine = ARRAY_SIZE (mLockMenuMsgInfo);
-  }
-
-  if (Type == UNLOCK) {
-    MenuType = Value ? DISPLAY_MENU_UNLOCK : DISPLAY_MENU_LOCK;
-  } else if (Type == UNLOCK_CRITICAL) {
-    MenuType = Value ? DISPLAY_MENU_UNLOCK_CRITICAL : DISPLAY_MENU_LOCK_CRITICAL;
-  }
-
-  return RenderTwoOptionConfirmScreen (OptionMenuInfo, MsgInfo, MaxLine, MenuType);
-}
-
-/**
-  Draw the unlock menu and start to detect the key's status
-  @param[in] Type       The type of the unlock menu
-                        [UNLOCK]: The normal unlock menu
-                        [UNLOCK_CRITICAL]: The ctitical unlock menu
-             Value      [TRUE]: Unlock menu
-                        [FALSE]: Lock menu
-  @retval EFI_SUCCESS   The entry point is executed successfully.
-  @retval other         Some error occurs when executing this entry point.
-**/
-EFI_STATUS
-DisplayUnlockMenu (INTN Type, BOOLEAN Value)
-{
-  EFI_STATUS Status = EFI_SUCCESS;
-  OPTION_MENU_INFO *OptionMenuInfo;
-
-  if (IsEnableDisplayMenuFlagSupported ()) {
-    OptionMenuInfo = &gMenuInfo;
-    SuspendFastbootMenuDisplay ();
-    DrawMenuInit ();
-
-    /* Initialize the last menu type */
-    OptionMenuInfo->LastMenuType = OptionMenuInfo->Info.MenuType;
-
-    Status = UnlockMenuShowScreen (OptionMenuInfo, Type, Value);
-    if (Status != EFI_SUCCESS) {
-      DEBUG ((EFI_D_ERROR, "Unable to show %a menu on screen: %r\n",
-              Value ? "Unlock" : "Lock", Status));
-      return Status;
-    }
-
-    MenuKeysDetectionInit (OptionMenuInfo);
-    DEBUG ((EFI_D_VERBOSE, "Creating unlock keys detect event\n"));
-  } else {
-    DEBUG ((EFI_D_INFO, "Display menu is not enabled!\n"));
-    Status = EFI_NOT_STARTED;
-  }
-
-  return Status;
-}
-
-EFI_STATUS
-DisplayRpmbConfirmMenu (IN DISPLAY_MENU_TYPE MenuType,
-                        IN CONST CHAR8 *CurrentRegion OPTIONAL,
-                        IN CONST CHAR8 *TargetRegion OPTIONAL)
-{
-  EFI_STATUS Status = EFI_SUCCESS;
-  OPTION_MENU_INFO *OptionMenuInfo;
-  UINT32 i;
-
-  if ((MenuType != DISPLAY_MENU_RPMB_RESET_ROLLBACK) &&
-      (MenuType != DISPLAY_MENU_RPMB_TOGGLE_REGION)) {
-    return EFI_INVALID_PARAMETER;
-  }
-
-  if (MenuType == DISPLAY_MENU_RPMB_TOGGLE_REGION) {
-    if ((CurrentRegion == NULL) || (CurrentRegion[0] == '\0') ||
-        (TargetRegion == NULL) || (TargetRegion[0] == '\0')) {
-      return EFI_INVALID_PARAMETER;
-    }
-  }
-
-  if (!IsEnableDisplayMenuFlagSupported ()) {
-    DEBUG ((EFI_D_INFO, "Display menu is not enabled!\n"));
-    return EFI_NOT_STARTED;
-  }
-
-  ZeroMem (mRpmbConfirmMsgInfo, sizeof (mRpmbConfirmMsgInfo));
-  for (i = 0; i < RPMB_CONFIRM_LINE_COUNT; i++) {
-    mRpmbConfirmMsgInfo[i].ScaleFactorType = COMMON_FACTOR;
-    mRpmbConfirmMsgInfo[i].FgColor = BGR_WHITE;
-    mRpmbConfirmMsgInfo[i].BgColor = BGR_BLACK;
-    mRpmbConfirmMsgInfo[i].Attribute = COMMON;
-    mRpmbConfirmMsgInfo[i].Location = 0;
-    mRpmbConfirmMsgInfo[i].Action = NOACTION;
-  }
-
-  AsciiStrCpyS (mRpmbConfirmMsgInfo[0].Msg, sizeof (mRpmbConfirmMsgInfo[0].Msg), "<!>");
-  mRpmbConfirmMsgInfo[0].ScaleFactorType = BIG_FACTOR;
-  mRpmbConfirmMsgInfo[0].FgColor = BGR_RED;
-
-  if (MenuType == DISPLAY_MENU_RPMB_RESET_ROLLBACK) {
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[1], STR_RPMB_RESET_P1);
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[2], STR_RPMB_RESET_P2);
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[3], STR_RPMB_RESET_P3);
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[5], STR_RPMB_RESET_NO);
-    mRpmbConfirmMsgInfo[5].Attribute = OPTION_ITEM;
-    mRpmbConfirmMsgInfo[5].Action = RPMB_CONFIRM_CANCEL;
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[7], STR_RPMB_RESET_YES);
-    mRpmbConfirmMsgInfo[7].Attribute = OPTION_ITEM;
-    mRpmbConfirmMsgInfo[7].Action = RPMB_CONFIRM_RESET_ROLLBACK;
-  } else {
-    AsciiSPrint (
-        mRpmbConfirmMsgInfo[1].Msg, sizeof (mRpmbConfirmMsgInfo[1].Msg),
-        PablStr (STR_RPMB_REGION_P1_FMT),
-        CurrentRegion, TargetRegion);
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[2], STR_RPMB_REGION_P2);
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[3], STR_RPMB_REGION_P3);
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[5], STR_RPMB_REGION_NO);
-    mRpmbConfirmMsgInfo[5].Attribute = OPTION_ITEM;
-    mRpmbConfirmMsgInfo[5].Action = RPMB_CONFIRM_CANCEL;
-    AsciiSPrint (mRpmbConfirmMsgInfo[7].Msg, sizeof (mRpmbConfirmMsgInfo[7].Msg),
-                 PablStr (STR_RPMB_REGION_YES_FMT), TargetRegion);
-    mRpmbConfirmMsgInfo[7].Attribute = OPTION_ITEM;
-    mRpmbConfirmMsgInfo[7].Action = RPMB_CONFIRM_TOGGLE_REGION;
-  }
-
-  for (i = 4; i <= 8; i += 2) {
-    AsciiStrCpyS (mRpmbConfirmMsgInfo[i].Msg, sizeof (mRpmbConfirmMsgInfo[i].Msg),
-                  "__________");
-    mRpmbConfirmMsgInfo[i].Attribute = LINEATION;
-  }
-
-  OptionMenuInfo = &gMenuInfo;
-  SuspendFastbootMenuDisplay ();
-  DrawMenuInit ();
-
-  OptionMenuInfo->LastMenuType = OptionMenuInfo->Info.MenuType;
-  Status = RenderTwoOptionConfirmScreen (OptionMenuInfo,
-                                         mRpmbConfirmMsgInfo,
-                                         RPMB_CONFIRM_LINE_COUNT,
-                                         MenuType);
-  if (Status != EFI_SUCCESS) {
-    DEBUG ((EFI_D_ERROR, "Unable to show RPMB confirm menu on screen: %r\n", Status));
-    return Status;
-  }
-
-  MenuKeysDetectionInit (OptionMenuInfo);
-  DEBUG ((EFI_D_VERBOSE, "Creating RPMB confirm keys detect event\n"));
-  return Status;
-}
-
-STATIC BOOLEAN mPendingVbModeTargetEnable = FALSE;
-
-BOOLEAN
-GetPendingVbModeConfirmTarget (VOID)
-{
-  return mPendingVbModeTargetEnable;
-}
-
-EFI_STATUS
-DisplayVbModeConfirmMenu (IN DISPLAY_MENU_TYPE MenuType,
-                          IN BOOLEAN TargetEnable)
-{
-  EFI_STATUS Status = EFI_SUCCESS;
-  OPTION_MENU_INFO *OptionMenuInfo;
-  UINT32 i;
-
-  if ((MenuType != DISPLAY_MENU_CONFIRM_AVB2_PASSTHROUGH) &&
-      (MenuType != DISPLAY_MENU_CONFIRM_NOAVB_ORANGE)) {
-    return EFI_INVALID_PARAMETER;
-  }
-
-  if (!IsEnableDisplayMenuFlagSupported ()) {
-    DEBUG ((EFI_D_INFO, "Display menu is not enabled!\n"));
-    return EFI_NOT_STARTED;
-  }
-
-  mPendingVbModeTargetEnable = TargetEnable;
-
-  ZeroMem (mRpmbConfirmMsgInfo, sizeof (mRpmbConfirmMsgInfo));
-  for (i = 0; i < RPMB_CONFIRM_LINE_COUNT; i++) {
-    mRpmbConfirmMsgInfo[i].ScaleFactorType = COMMON_FACTOR;
-    mRpmbConfirmMsgInfo[i].FgColor = BGR_WHITE;
-    mRpmbConfirmMsgInfo[i].BgColor = BGR_BLACK;
-    mRpmbConfirmMsgInfo[i].Attribute = COMMON;
-    mRpmbConfirmMsgInfo[i].Location = 0;
-    mRpmbConfirmMsgInfo[i].Action = NOACTION;
-  }
-
-  AsciiStrCpyS (mRpmbConfirmMsgInfo[0].Msg, sizeof (mRpmbConfirmMsgInfo[0].Msg), "<!>");
-  mRpmbConfirmMsgInfo[0].ScaleFactorType = BIG_FACTOR;
-  mRpmbConfirmMsgInfo[0].FgColor = BGR_RED;
-
-  if (MenuType == DISPLAY_MENU_CONFIRM_AVB2_PASSTHROUGH) {
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[1],
-                       TargetEnable ? STR_VBMODE_AVB2_EN_P1
-                                    : STR_VBMODE_AVB2_DIS_P1);
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[7],
-                       TargetEnable ? STR_VBMODE_AVB2_YES_ON
-                                    : STR_VBMODE_AVB2_YES_OFF);
-  } else {
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[1],
-                       TargetEnable ? STR_VBMODE_NOAVB_ORANGE_EN_P1
-                                    : STR_VBMODE_NOAVB_ORANGE_DIS_P1);
-    SetMenuLineFromId (&mRpmbConfirmMsgInfo[7],
-                       TargetEnable ? STR_VBMODE_NOAVB_ORANGE_YES_ON
-                                    : STR_VBMODE_NOAVB_ORANGE_YES_OFF);
-  }
-
-  SetMenuLineFromId (&mRpmbConfirmMsgInfo[2], STR_VBMODE_DATA_WARN_P2);
-  SetMenuLineFromId (&mRpmbConfirmMsgInfo[3], STR_VBMODE_CONFIRM_P3);
-
-  SetMenuLineFromId (&mRpmbConfirmMsgInfo[5], STR_VBMODE_CONFIRM_NO);
-  mRpmbConfirmMsgInfo[5].Attribute = OPTION_ITEM;
-  mRpmbConfirmMsgInfo[5].Action = VB_MODE_CONFIRM_CANCEL;
-
-  mRpmbConfirmMsgInfo[7].Attribute = OPTION_ITEM;
-  mRpmbConfirmMsgInfo[7].Action = VB_MODE_CONFIRM_APPLY;
-
-  for (i = 4; i <= 8; i += 2) {
-    AsciiStrCpyS (mRpmbConfirmMsgInfo[i].Msg, sizeof (mRpmbConfirmMsgInfo[i].Msg),
-                  "__________");
-    mRpmbConfirmMsgInfo[i].Attribute = LINEATION;
-  }
-
-  OptionMenuInfo = &gMenuInfo;
-  SuspendFastbootMenuDisplay ();
-  DrawMenuInit ();
-
-  OptionMenuInfo->LastMenuType = OptionMenuInfo->Info.MenuType;
-  Status = RenderTwoOptionConfirmScreen (OptionMenuInfo,
-                                         mRpmbConfirmMsgInfo,
-                                         RPMB_CONFIRM_LINE_COUNT,
-                                         MenuType);
-  if (Status != EFI_SUCCESS) {
-    DEBUG ((EFI_D_ERROR, "Unable to show VB mode confirm menu on screen: %r\n", Status));
-    return Status;
-  }
-
-  MenuKeysDetectionInit (OptionMenuInfo);
-  DEBUG ((EFI_D_VERBOSE, "Creating VB mode confirm keys detect event\n"));
-  return Status;
-}
-
-#define LICENSE_TERMS_LINE_COUNT     12U
-#define LICENSE_TERMS_OPTION_NUM     3U
-#define LICENSE_TERMS_ACCEPT_OPT_IDX 1U
-#define LICENSE_TERMS_ACCEPT_LINE    8U
-
-STATIC MENU_MSG_INFO mLicenseTermsMsgInfo[LICENSE_TERMS_LINE_COUNT];
-STATIC UINT64        mLicenseTermsStartMs = 0ULL;
-STATIC UINT32        mLicenseTermsLastRemSec = 0xFFFFFFFFU;
-STATIC BOOLEAN       mLicenseTermsFromFastboot = FALSE;
-STATIC BOOLEAN       mLicenseTermsPersistFailed = FALSE;
-STATIC UINT8         mLicenseTermsLang = PABL_UI_LANG_ZH;
 
 STATIC UINT32
 ComputeLicenseTermsRemainingSec (VOID)
@@ -806,8 +168,8 @@ ComputeLicenseTermsRemainingSec (VOID)
   if (ElapsedMs >= PABL_LICENSE_TERMS_DELAY_MS) {
     return 0U;
   }
-
-  return (UINT32)(((PABL_LICENSE_TERMS_DELAY_MS - ElapsedMs) + 999ULL) / 1000ULL);
+  return (UINT32)DivU64x32 ((PABL_LICENSE_TERMS_DELAY_MS - ElapsedMs) + 999ULL,
+                            1000U);
 }
 
 BOOLEAN
@@ -838,107 +200,657 @@ SetLicenseTermsLanguage (IN UINT8 Lang)
   }
 }
 
-STATIC VOID
-SetMenuLineFromIdForLang (IN OUT MENU_MSG_INFO *Item,
-                          IN UINT8 Lang,
-                          IN PABL_STR_ID Id)
+BOOLEAN
+GetPendingVbModeConfirmTarget (VOID)
 {
-  if (Item != NULL) {
-    AsciiStrnCpyS (Item->Msg, sizeof (Item->Msg),
-                   PablStrForLang (Lang, Id), sizeof (Item->Msg) - 1U);
-  }
+  return mPendingVbModeTargetEnable;
 }
 
 STATIC VOID
-FormatLicenseTermsAcceptLine (IN OUT MENU_MSG_INFO *Item,
-                              IN UINT32 RemainingSec)
+SetModalOption (
+  IN UINT32       OptIdx,
+  IN CONST CHAR8 *Label,
+  IN UINT32       Action
+  )
 {
-  if (Item == NULL) {
+  if (OptIdx >= ARRAY_SIZE (mModalState.Options)) {
     return;
   }
-  if (RemainingSec > 0U) {
-    AsciiSPrint (Item->Msg, sizeof (Item->Msg),
-                 PablStrForLang (mLicenseTermsLang, STR_TERMS_OPT_ACCEPT_WAIT_FMT),
-                 RemainingSec);
-    Item->FgColor = BGR_SILVER;
+  ZeroMem (&mModalState.Options[OptIdx], sizeof (MENU_MSG_INFO));
+  AsciiStrnCpyS (mModalState.Options[OptIdx].Msg,
+                 sizeof (mModalState.Options[OptIdx].Msg),
+                 (Label != NULL) ? Label : "",
+                 sizeof (mModalState.Options[OptIdx].Msg) - 1U);
+  mModalState.Options[OptIdx].ScaleFactorType = COMMON_FACTOR;
+  mModalState.Options[OptIdx].FgColor = BGR_WHITE;
+  mModalState.Options[OptIdx].BgColor = BGR_BLACK;
+  mModalState.Options[OptIdx].Attribute = OPTION_ITEM;
+  mModalState.Options[OptIdx].Action = Action;
+}
+
+STATIC VOID
+AddModalParagraph (
+  IN CONST CHAR8 *Text,
+  IN BOOLEAN      IsAlertBox,
+  IN BOOLEAN      IsDangerText
+  )
+{
+  UINT32 Idx = mModalState.ParaCount;
+
+  if ((Text == NULL) || (Text[0] == '\0') ||
+      (Idx >= CONFIRM_MAX_PARAGRAPHS)) {
+    return;
+  }
+
+  AsciiStrnCpyS (mModalState.Paragraphs[Idx],
+                 sizeof (mModalState.Paragraphs[Idx]),
+                 Text,
+                 sizeof (mModalState.Paragraphs[Idx]) - 1U);
+  mModalState.ParaAlertBox[Idx] = IsAlertBox;
+  mModalState.ParaDangerText[Idx] = IsDangerText;
+  mModalState.ParaCount++;
+}
+
+STATIC INT32
+MeasureOrDrawModalBody (
+  IN OUT PABL_CANVAS_CTX *Ctx OPTIONAL,
+  IN     INT32            BodyX,
+  IN     INT32            BodyY,
+  IN     INT32            BodyW,
+  IN     INT32            BodyMaxH,
+  IN     UINT32           FontPx,
+  IN     BOOLEAN          MeasureOnly
+  )
+{
+  INT32  CurY = BodyY;
+  INT32  ParaGap = (INT32)(FontPx / 3U) + 4;
+  UINT32 i;
+
+  for (i = 0U; i < mModalState.ParaCount; i++) {
+    INT32 RemH = (BodyY + BodyMaxH) - CurY;
+    if (RemH < (INT32)PablCanvasLineHeight (FontPx)) {
+      break;
+    }
+
+    if (mModalState.ParaAlertBox[i]) {
+      INT32 InnerPad = 10;
+      INT32 LeftBarW = (Ctx != NULL) ? (Ctx->BorderStrong * 2) : 4;
+      INT32 TextW = BodyW - (InnerPad * 2) - LeftBarW;
+      INT32 TextH = PablCanvasDrawTextWrapped (
+          NULL, 0, 0, TextW, RemH - (InnerPad * 2),
+          mModalState.Paragraphs[i], FontPx, TRUE,
+          PablRgb (0, 0, 0), 3, TRUE);
+      INT32 AlertH = TextH + (InnerPad * 2);
+
+      if (!MeasureOnly && (Ctx != NULL)) {
+        PablCanvasDrawBox (Ctx, BodyX, CurY, BodyW, AlertH,
+                           Ctx->Theme.AlertWarnBg, Ctx->Theme.AlertWarnBorder,
+                           Ctx->BorderThin);
+        PablCanvasFillRect (Ctx, BodyX, CurY, LeftBarW, AlertH,
+                            Ctx->Theme.SemanticErr);
+        PablCanvasDrawTextWrapped (
+            Ctx, BodyX + LeftBarW + InnerPad, CurY + InnerPad,
+            TextW, AlertH - (InnerPad * 2),
+            mModalState.Paragraphs[i], FontPx, TRUE,
+            Ctx->Theme.TextPrimary, 3, FALSE);
+      }
+      CurY += AlertH + ParaGap;
+    } else {
+      EFI_GRAPHICS_OUTPUT_BLT_PIXEL Col =
+          (Ctx != NULL)
+              ? (mModalState.ParaDangerText[i]
+                     ? Ctx->Theme.SemanticErr
+                     : Ctx->Theme.TextPrimary)
+              : PablRgb (0, 0, 0);
+      INT32 TextH = PablCanvasDrawTextWrapped (
+          Ctx, BodyX, CurY, BodyW, RemH,
+          mModalState.Paragraphs[i], FontPx,
+          mModalState.ParaDangerText[i], Col, 3, MeasureOnly);
+      CurY += TextH + ParaGap;
+    }
+  }
+
+  return (CurY > BodyY) ? (CurY - BodyY) : 0;
+}
+
+STATIC EFI_STATUS
+RenderModalCanvas (
+  IN CONST OPTION_MENU_INFO *OptionMenuInfo
+  )
+{
+  EFI_STATUS        Status;
+  PABL_CANVAS_CTX   Ctx;
+  DISPLAY_MENU_TYPE MenuType;
+  BOOLEAN           IsTerms;
+  UINT32            SelectedIdx;
+  CONST CHAR8      *Breadcrumb;
+  INT32             ContentX;
+  INT32             ContentW;
+  INT32             TopY;
+  INT32             BottomLimitY;
+  INT32             BtnH;
+  INT32             BtnGap = 10;
+  INT32             BtnStackH;
+  INT32             BtnTopY;
+  INT32             CardH;
+  INT32             Pad;
+  INT32             HdrH;
+  INT32             BodyTopY;
+  INT32             BodyAvailH;
+  UINT32            BodyFontPx;
+
+  if (OptionMenuInfo == NULL) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  MenuType = (DISPLAY_MENU_TYPE)OptionMenuInfo->Info.MenuType;
+  IsTerms = (MenuType == DISPLAY_MENU_LICENSE_TERMS);
+  SelectedIdx = OptionMenuInfo->Info.OptionIndex;
+
+  Status = PablCanvasBeginFrame (!IsTerms, &Ctx);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  PablCanvasFillPageBackground (&Ctx);
+
+  Breadcrumb = IsTerms
+                   ? PablStrForLang (mLicenseTermsLang, STR_GUI_BC_TERMS)
+                   : PablStr (STR_GUI_BC_CONFIRM);
+  TopY = PablCanvasDrawBreedHeaderForLang (
+      &Ctx,
+      IsTerms ? mLicenseTermsLang : PablI18nGetLanguage (),
+      Breadcrumb,
+      NULL,
+      TRUE);
+
+  ContentX = Ctx.MarginX;
+  ContentW = (INT32)Ctx.ScreenW - (Ctx.MarginX * 2);
+  BottomLimitY = (INT32)Ctx.ViewportH - Ctx.MarginY -
+                 (Ctx.SplitSerialActive ? Ctx.BorderStrong : 0);
+
+  /* Two stacked rectangular main buttons at the bottom (never Metro tiles) */
+  BtnH = (INT32)PablCanvasLineHeight (Ctx.FontBodyPx) + 18;
+  BtnStackH = (BtnH * 2) + BtnGap;
+  if (BtnStackH > ((BottomLimitY - TopY) * 2 / 5)) {
+    BtnH = (((BottomLimitY - TopY) * 2 / 5) - BtnGap) / 2;
+    if (BtnH < 28) {
+      BtnH = 28;
+    }
+    BtnStackH = (BtnH * 2) + BtnGap;
+  }
+  BtnTopY = BottomLimitY - BtnStackH;
+
+  CardH = (BtnTopY - 12) - TopY;
+  if (CardH < 90) {
+    CardH = 90;
+  }
+
+  Pad = (ContentW / 48 > 12) ? (ContentW / 48) : 12;
+  PablCanvasDrawBox (&Ctx, ContentX, TopY, ContentW, CardH,
+                     Ctx.Theme.CardBg, Ctx.Theme.AlertDangerBorder,
+                     Ctx.BorderStrong);
+
+  /* Card header bar (.license-hdr style, with top-right Language button on Terms) */
+  HdrH = (INT32)PablCanvasLineHeight (Ctx.FontBodyPx) + 14;
+  PablCanvasDrawBox (&Ctx, ContentX + Pad, TopY + Pad, ContentW - (Pad * 2),
+                     HdrH, Ctx.Theme.AlertDangerHdrBg,
+                     Ctx.Theme.AlertDangerBorder, Ctx.BorderThin);
+
+  if (IsTerms) {
+    INT32 LangBtnW = (INT32)PablCanvasMeasureText (
+                         mModalState.Options[LICENSE_LANG_OPT_IDX].Msg,
+                         Ctx.FontBodyPx, TRUE) +
+                     (Ctx.BorderStrong * 4) + 28;
+    INT32 LangBtnH = HdrH - 6;
+    INT32 LangBtnX = ContentX + ContentW - Pad - LangBtnW - 4;
+    INT32 LangBtnY = TopY + Pad + 3;
+    INT32 TitleMaxW = LangBtnX - (ContentX + Pad + 12);
+
+    if (TitleMaxW > 40) {
+      PablCanvasDrawTextEllipsis (
+          &Ctx, ContentX + Pad + 10,
+          TopY + Pad + ((HdrH - (INT32)PablCanvasLineHeight (Ctx.FontBodyPx)) / 2),
+          TitleMaxW, mModalState.Title, Ctx.FontBodyPx, TRUE,
+          Ctx.Theme.AlertDangerText);
+    }
+    PablCanvasDrawBreedButton (
+        &Ctx, LangBtnX, LangBtnY, LangBtnW, LangBtnH,
+        mModalState.Options[LICENSE_LANG_OPT_IDX].Msg,
+        (SelectedIdx == LICENSE_LANG_OPT_IDX),
+        FALSE, FALSE);
   } else {
-    SetMenuLineFromIdForLang (Item, mLicenseTermsLang, STR_TERMS_OPT_ACCEPT);
-    Item->FgColor = BGR_WHITE;
+    PablCanvasDrawTextEllipsis (
+        &Ctx, ContentX + Pad + 10,
+        TopY + Pad + ((HdrH - (INT32)PablCanvasLineHeight (Ctx.FontBodyPx)) / 2),
+        ContentW - (Pad * 2) - 20, mModalState.Title, Ctx.FontBodyPx, TRUE,
+        Ctx.Theme.AlertDangerText);
+  }
+
+  BodyTopY = TopY + Pad + HdrH + 10;
+  BodyAvailH = (TopY + CardH - Pad) - BodyTopY;
+  if (BodyAvailH > 20) {
+    BodyFontPx = Ctx.FontBodyPx;
+    while (BodyFontPx > 12U) {
+      INT32 NeededH = MeasureOrDrawModalBody (
+          &Ctx, ContentX + Pad, BodyTopY, ContentW - (Pad * 2),
+          BodyAvailH + 400, BodyFontPx, TRUE);
+      if (NeededH <= BodyAvailH) {
+        break;
+      }
+      BodyFontPx -= 2U;
+    }
+    MeasureOrDrawModalBody (&Ctx, ContentX + Pad, BodyTopY,
+                            ContentW - (Pad * 2), BodyAvailH,
+                            BodyFontPx, FALSE);
+  }
+
+  /* Bottom two vertically stacked rectangular buttons */
+  {
+    BOOLEAN AcceptWaiting = IsTerms && (ComputeLicenseTermsRemainingSec () > 0U);
+    BOOLEAN SecondIsDanger = !IsTerms;
+
+    PablCanvasDrawBreedButton (
+        &Ctx, ContentX, BtnTopY, ContentW, BtnH,
+        mModalState.Options[0].Msg,
+        (SelectedIdx == 0U),
+        FALSE,
+        FALSE);
+
+    PablCanvasDrawBreedButton (
+        &Ctx, ContentX, BtnTopY + BtnH + BtnGap, ContentW, BtnH,
+        mModalState.Options[1].Msg,
+        (SelectedIdx == 1U),
+        SecondIsDanger,
+        AcceptWaiting);
+  }
+
+  return PablCanvasEndFrame (&Ctx);
+}
+
+STATIC EFI_STATUS
+BindAndRenderModal (
+  IN OUT OPTION_MENU_INFO *OptionMenuInfo,
+  IN     DISPLAY_MENU_TYPE MenuType,
+  IN     UINT32            OptionCount,
+  IN     UINT32            InitialOptionIndex
+  )
+{
+  UINT32 i;
+
+  if ((OptionMenuInfo == NULL) || (OptionCount < 2U) || (OptionCount > 3U)) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  ZeroMem (&OptionMenuInfo->Info, sizeof (MENU_OPTION_ITEM_INFO));
+  OptionMenuInfo->Info.MsgInfo = mModalState.Options;
+  OptionMenuInfo->Info.MenuType = MenuType;
+  OptionMenuInfo->Info.OptionNum = OptionCount;
+  for (i = 0U; i < OptionCount; i++) {
+    OptionMenuInfo->Info.OptionItems[i] = i;
+  }
+  OptionMenuInfo->Info.OptionIndex =
+      (InitialOptionIndex < OptionCount) ? InitialOptionIndex : 0U;
+
+  return RenderModalCanvas (OptionMenuInfo);
+}
+
+EFI_STATUS
+RefreshUnlockConfirmSelection (
+  IN OPTION_MENU_INFO *OptionMenuInfo
+  )
+{
+  if (OptionMenuInfo == NULL) {
+    return EFI_INVALID_PARAMETER;
+  }
+  return RenderModalCanvas (OptionMenuInfo);
+}
+
+STATIC VOID
+TrimLeadingTrailingNewlines (
+  OUT CHAR8       *Dst,
+  IN  UINTN        DstSize,
+  IN  CONST CHAR8 *Src
+  )
+{
+  UINTN Len;
+  UINTN Start = 0U;
+
+  if ((Dst == NULL) || (DstSize == 0U)) {
+    return;
+  }
+  Dst[0] = '\0';
+  if (Src == NULL) {
+    return;
+  }
+
+  Len = AsciiStrLen (Src);
+  while ((Start < Len) && ((Src[Start] == '\n') || (Src[Start] == '\r'))) {
+    Start++;
+  }
+  while ((Len > Start) &&
+         ((Src[Len - 1U] == '\n') || (Src[Len - 1U] == '\r'))) {
+    Len--;
+  }
+  if (Len > Start) {
+    AsciiStrnCpyS (Dst, DstSize, Src + Start, Len - Start);
   }
 }
 
 STATIC EFI_STATUS
-RenderLicenseTermsScreen (IN OUT OPTION_MENU_INFO *OptionMenuInfo,
-                          IN UINT32 InitialOptionIndex)
+UnlockMenuShowScreen (
+  IN OUT OPTION_MENU_INFO *OptionMenuInfo,
+  IN     INTN              Type,
+  IN     BOOLEAN           Value
+  )
 {
-  UINT32 i;
-  UINT32 RemSec = ComputeLicenseTermsRemainingSec ();
+  DISPLAY_MENU_TYPE MenuType = DISPLAY_MENU_UNLOCK;
+  CHAR8             Buf[MAX_MSG_SIZE];
 
-  ZeroMem (mLicenseTermsMsgInfo, sizeof (mLicenseTermsMsgInfo));
-  for (i = 0; i < LICENSE_TERMS_LINE_COUNT; i++) {
-    mLicenseTermsMsgInfo[i].ScaleFactorType = COMMON_FACTOR;
-    mLicenseTermsMsgInfo[i].FgColor = BGR_WHITE;
-    mLicenseTermsMsgInfo[i].BgColor = BGR_BLACK;
-    mLicenseTermsMsgInfo[i].Attribute = COMMON;
-    mLicenseTermsMsgInfo[i].Location = 0;
-    mLicenseTermsMsgInfo[i].Action = NOACTION;
+  ZeroMem (&mModalState, sizeof (mModalState));
+  AsciiStrnCpyS (mModalState.Title, sizeof (mModalState.Title),
+                 PablStr (STR_GUI_WARN_HEADER),
+                 sizeof (mModalState.Title) - 1U);
+
+#ifdef WEAR_OS
+  if (Value) {
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_WEAR_P1));
+    AddModalParagraph (Buf, FALSE, FALSE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_WEAR_P2));
+    AddModalParagraph (Buf, TRUE, TRUE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_WEAR_P3));
+    AddModalParagraph (Buf, FALSE, FALSE);
+  } else {
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_WEAR_P1));
+    AddModalParagraph (Buf, FALSE, FALSE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_WEAR_P2));
+    AddModalParagraph (Buf, TRUE, TRUE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_WEAR_P3));
+    AddModalParagraph (Buf, FALSE, FALSE);
+  }
+#else
+  if (Value) {
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_P1));
+    AddModalParagraph (Buf, FALSE, FALSE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_P2));
+    AddModalParagraph (Buf, FALSE, FALSE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_P3));
+    AddModalParagraph (Buf, TRUE, TRUE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_P4));
+    AddModalParagraph (Buf, FALSE, FALSE);
+  } else {
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_P1));
+    AddModalParagraph (Buf, FALSE, FALSE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_P2));
+    AddModalParagraph (Buf, TRUE, TRUE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_P3));
+    AddModalParagraph (Buf, FALSE, FALSE);
+  }
+#endif
+
+  if (Value) {
+    SetModalOption (0U, PablStr (STR_UNLOCK_OPT_NO), RESTART);
+    SetModalOption (1U, PablStr (STR_UNLOCK_OPT_YES), RECOVER);
+  } else {
+    SetModalOption (0U, PablStr (STR_LOCK_OPT_NO), RESTART);
+    SetModalOption (1U, PablStr (STR_LOCK_OPT_YES), RECOVER);
   }
 
-  AsciiStrCpyS (mLicenseTermsMsgInfo[0].Msg, sizeof (mLicenseTermsMsgInfo[0].Msg), "<!>");
-  mLicenseTermsMsgInfo[0].ScaleFactorType = BIG_FACTOR;
-  mLicenseTermsMsgInfo[0].FgColor = BGR_WHITE;
+  if (Type == UNLOCK) {
+    MenuType = Value ? DISPLAY_MENU_UNLOCK : DISPLAY_MENU_LOCK;
+  } else if (Type == UNLOCK_CRITICAL) {
+    MenuType = Value ? DISPLAY_MENU_UNLOCK_CRITICAL : DISPLAY_MENU_LOCK_CRITICAL;
+  }
 
-  SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[1], mLicenseTermsLang, STR_TERMS_TITLE);
-  mLicenseTermsMsgInfo[1].FgColor = BGR_WHITE;
+  return BindAndRenderModal (OptionMenuInfo, MenuType, CONFIRM_OPTION_NUM, 0U);
+}
 
-  SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[2], mLicenseTermsLang, STR_TERMS_P1);
-  SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[3], mLicenseTermsLang, STR_TERMS_P2);
+EFI_STATUS
+DisplayUnlockMenu (INTN Type, BOOLEAN Value)
+{
+  EFI_STATUS        Status;
+  OPTION_MENU_INFO *OptionMenuInfo;
+
+  if (!IsEnableDisplayMenuFlagSupported ()) {
+    DEBUG ((EFI_D_INFO, "Display menu is not enabled!\n"));
+    return EFI_NOT_STARTED;
+  }
+
+  OptionMenuInfo = &gMenuInfo;
+  SuspendFastbootMenuDisplay ();
+  DrawMenuInit ();
+
+  OptionMenuInfo->LastMenuType = OptionMenuInfo->Info.MenuType;
+  Status = UnlockMenuShowScreen (OptionMenuInfo, Type, Value);
+  if (Status != EFI_SUCCESS) {
+    DEBUG ((EFI_D_ERROR, "Unable to show %a menu on screen: %r\n",
+            Value ? "Unlock" : "Lock", Status));
+    return Status;
+  }
+
+  MenuKeysDetectionInit (OptionMenuInfo);
+  return Status;
+}
+
+EFI_STATUS
+DisplayRpmbConfirmMenu (
+  IN DISPLAY_MENU_TYPE MenuType,
+  IN CONST CHAR8      *CurrentRegion OPTIONAL,
+  IN CONST CHAR8      *TargetRegion OPTIONAL
+  )
+{
+  EFI_STATUS        Status;
+  OPTION_MENU_INFO *OptionMenuInfo;
+  CHAR8             Buf[MAX_MSG_SIZE];
+  CHAR8             RawFmt[MAX_MSG_SIZE];
+
+  if ((MenuType != DISPLAY_MENU_RPMB_RESET_ROLLBACK) &&
+      (MenuType != DISPLAY_MENU_RPMB_TOGGLE_REGION)) {
+    return EFI_INVALID_PARAMETER;
+  }
+  if (MenuType == DISPLAY_MENU_RPMB_TOGGLE_REGION) {
+    if ((CurrentRegion == NULL) || (CurrentRegion[0] == '\0') ||
+        (TargetRegion == NULL) || (TargetRegion[0] == '\0')) {
+      return EFI_INVALID_PARAMETER;
+    }
+  }
+  if (!IsEnableDisplayMenuFlagSupported ()) {
+    return EFI_NOT_STARTED;
+  }
+
+  ZeroMem (&mModalState, sizeof (mModalState));
+  AsciiStrnCpyS (mModalState.Title, sizeof (mModalState.Title),
+                 PablStr (STR_GUI_WARN_HEADER),
+                 sizeof (mModalState.Title) - 1U);
+
+  if (MenuType == DISPLAY_MENU_RPMB_RESET_ROLLBACK) {
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_RPMB_RESET_P1));
+    AddModalParagraph (Buf, TRUE, FALSE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_RPMB_RESET_P2));
+    AddModalParagraph (Buf, FALSE, FALSE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_RPMB_RESET_P3));
+    AddModalParagraph (Buf, FALSE, FALSE);
+
+    SetModalOption (0U, PablStr (STR_RPMB_RESET_NO), RPMB_CONFIRM_CANCEL);
+    SetModalOption (1U, PablStr (STR_RPMB_RESET_YES), RPMB_CONFIRM_RESET_ROLLBACK);
+  } else {
+    AsciiSPrint (RawFmt, sizeof (RawFmt), PablStr (STR_RPMB_REGION_P1_FMT),
+                 CurrentRegion, TargetRegion);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), RawFmt);
+    AddModalParagraph (Buf, TRUE, FALSE);
+
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_RPMB_REGION_P2));
+    AddModalParagraph (Buf, FALSE, FALSE);
+    TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_RPMB_REGION_P3));
+    AddModalParagraph (Buf, FALSE, FALSE);
+
+    SetModalOption (0U, PablStr (STR_RPMB_REGION_NO), RPMB_CONFIRM_CANCEL);
+    AsciiSPrint (RawFmt, sizeof (RawFmt), PablStr (STR_RPMB_REGION_YES_FMT),
+                 TargetRegion);
+    SetModalOption (1U, RawFmt, RPMB_CONFIRM_TOGGLE_REGION);
+  }
+
+  OptionMenuInfo = &gMenuInfo;
+  SuspendFastbootMenuDisplay ();
+  DrawMenuInit ();
+
+  OptionMenuInfo->LastMenuType = OptionMenuInfo->Info.MenuType;
+  Status = BindAndRenderModal (OptionMenuInfo, MenuType, CONFIRM_OPTION_NUM, 0U);
+  if (Status != EFI_SUCCESS) {
+    DEBUG ((EFI_D_ERROR, "Unable to show RPMB confirm menu on screen: %r\n", Status));
+    return Status;
+  }
+
+  MenuKeysDetectionInit (OptionMenuInfo);
+  return Status;
+}
+
+EFI_STATUS
+DisplayVbModeConfirmMenu (
+  IN DISPLAY_MENU_TYPE MenuType,
+  IN BOOLEAN           TargetEnable
+  )
+{
+  EFI_STATUS        Status;
+  OPTION_MENU_INFO *OptionMenuInfo;
+  CHAR8             Buf[MAX_MSG_SIZE];
+
+  if ((MenuType != DISPLAY_MENU_CONFIRM_AVB2_PASSTHROUGH) &&
+      (MenuType != DISPLAY_MENU_CONFIRM_NOAVB_ORANGE)) {
+    return EFI_INVALID_PARAMETER;
+  }
+  if (!IsEnableDisplayMenuFlagSupported ()) {
+    return EFI_NOT_STARTED;
+  }
+
+  mPendingVbModeTargetEnable = TargetEnable;
+  ZeroMem (&mModalState, sizeof (mModalState));
+  AsciiStrnCpyS (mModalState.Title, sizeof (mModalState.Title),
+                 PablStr (STR_GUI_WARN_HEADER),
+                 sizeof (mModalState.Title) - 1U);
+
+  if (MenuType == DISPLAY_MENU_CONFIRM_AVB2_PASSTHROUGH) {
+    TrimLeadingTrailingNewlines (
+        Buf, sizeof (Buf),
+        PablStr (TargetEnable ? STR_VBMODE_AVB2_EN_P1 : STR_VBMODE_AVB2_DIS_P1));
+    AddModalParagraph (Buf, FALSE, FALSE);
+  } else {
+    TrimLeadingTrailingNewlines (
+        Buf, sizeof (Buf),
+        PablStr (TargetEnable ? STR_VBMODE_NOAVB_ORANGE_EN_P1
+                              : STR_VBMODE_NOAVB_ORANGE_DIS_P1));
+    AddModalParagraph (Buf, FALSE, FALSE);
+  }
+
+  TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_VBMODE_DATA_WARN_P2));
+  AddModalParagraph (Buf, TRUE, TRUE);
+  TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_VBMODE_CONFIRM_P3));
+  AddModalParagraph (Buf, FALSE, FALSE);
+
+  SetModalOption (0U, PablStr (STR_VBMODE_CONFIRM_NO), VB_MODE_CONFIRM_CANCEL);
+  if (MenuType == DISPLAY_MENU_CONFIRM_AVB2_PASSTHROUGH) {
+    SetModalOption (1U,
+                    PablStr (TargetEnable ? STR_VBMODE_AVB2_YES_ON
+                                          : STR_VBMODE_AVB2_YES_OFF),
+                    VB_MODE_CONFIRM_APPLY);
+  } else {
+    SetModalOption (1U,
+                    PablStr (TargetEnable ? STR_VBMODE_NOAVB_ORANGE_YES_ON
+                                          : STR_VBMODE_NOAVB_ORANGE_YES_OFF),
+                    VB_MODE_CONFIRM_APPLY);
+  }
+
+  OptionMenuInfo = &gMenuInfo;
+  SuspendFastbootMenuDisplay ();
+  DrawMenuInit ();
+
+  OptionMenuInfo->LastMenuType = OptionMenuInfo->Info.MenuType;
+  Status = BindAndRenderModal (OptionMenuInfo, MenuType, CONFIRM_OPTION_NUM, 0U);
+  if (Status != EFI_SUCCESS) {
+    DEBUG ((EFI_D_ERROR, "Unable to show VB mode confirm menu on screen: %r\n",
+            Status));
+    return Status;
+  }
+
+  MenuKeysDetectionInit (OptionMenuInfo);
+  return Status;
+}
+
+STATIC VOID
+FormatLicenseAcceptButtonLabel (
+  IN UINT32 RemSec
+  )
+{
+  CHAR8 AcceptBuf[MAX_MSG_SIZE];
+
+  if (RemSec > 0U) {
+    AsciiSPrint (AcceptBuf, sizeof (AcceptBuf),
+                 PablStrForLang (mLicenseTermsLang, STR_TERMS_OPT_ACCEPT_WAIT_FMT),
+                 RemSec);
+  } else {
+    AsciiStrnCpyS (AcceptBuf, sizeof (AcceptBuf),
+                   PablStrForLang (mLicenseTermsLang, STR_TERMS_OPT_ACCEPT),
+                   sizeof (AcceptBuf) - 1U);
+  }
+  SetModalOption (LICENSE_ACCEPT_OPT_IDX, AcceptBuf, LICENSE_TERMS_ACCEPT);
+}
+
+STATIC EFI_STATUS
+RenderLicenseTermsScreen (
+  IN OUT OPTION_MENU_INFO *OptionMenuInfo,
+  IN     UINT32            InitialOptionIndex
+  )
+{
+  UINT32 RemSec = ComputeLicenseTermsRemainingSec ();
+  CHAR8  Buf[MAX_MSG_SIZE];
+
+  ZeroMem (&mModalState, sizeof (mModalState));
+  TrimLeadingTrailingNewlines (
+      mModalState.Title, sizeof (mModalState.Title),
+      PablStrForLang (mLicenseTermsLang, STR_TERMS_TITLE));
+
+  TrimLeadingTrailingNewlines (
+      Buf, sizeof (Buf),
+      PablStrForLang (mLicenseTermsLang, STR_TERMS_P1));
+  AddModalParagraph (Buf, TRUE, FALSE);
+
+  TrimLeadingTrailingNewlines (
+      Buf, sizeof (Buf),
+      PablStrForLang (mLicenseTermsLang, STR_TERMS_P2));
+  AddModalParagraph (Buf, FALSE, FALSE);
 
   if (mLicenseTermsPersistFailed) {
-    SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[4], mLicenseTermsLang, STR_TERMS_SAVE_FAILED);
-    mLicenseTermsMsgInfo[4].FgColor = BGR_RED;
+    TrimLeadingTrailingNewlines (
+        Buf, sizeof (Buf),
+        PablStrForLang (mLicenseTermsLang, STR_TERMS_SAVE_FAILED));
+    AddModalParagraph (Buf, FALSE, TRUE);
   } else {
-    SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[4], mLicenseTermsLang, STR_TERMS_HINT);
-    mLicenseTermsMsgInfo[4].FgColor = BGR_WHITE;
+    TrimLeadingTrailingNewlines (
+        Buf, sizeof (Buf),
+        PablStrForLang (mLicenseTermsLang, STR_TERMS_HINT));
+    AddModalParagraph (Buf, FALSE, FALSE);
   }
 
-  SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[6], mLicenseTermsLang, STR_TERMS_OPT_DECLINE);
-  mLicenseTermsMsgInfo[6].FgColor = BGR_WHITE;
-  mLicenseTermsMsgInfo[6].Attribute = OPTION_ITEM;
-  mLicenseTermsMsgInfo[6].Action = LICENSE_TERMS_DECLINE;
-
-  FormatLicenseTermsAcceptLine (&mLicenseTermsMsgInfo[LICENSE_TERMS_ACCEPT_LINE], RemSec);
-  mLicenseTermsMsgInfo[LICENSE_TERMS_ACCEPT_LINE].Attribute = OPTION_ITEM;
-  mLicenseTermsMsgInfo[LICENSE_TERMS_ACCEPT_LINE].Action = LICENSE_TERMS_ACCEPT;
-
-  SetMenuLineFromIdForLang (&mLicenseTermsMsgInfo[10], mLicenseTermsLang, STR_TERMS_OPT_LANG);
-  mLicenseTermsMsgInfo[10].FgColor = BGR_WHITE;
-  mLicenseTermsMsgInfo[10].Attribute = OPTION_ITEM;
-  mLicenseTermsMsgInfo[10].Action = LICENSE_TERMS_TOGGLE_LANG;
-
-  for (i = 5; i <= 11; i += 2) {
-    AsciiStrCpyS (mLicenseTermsMsgInfo[i].Msg, sizeof (mLicenseTermsMsgInfo[i].Msg),
-                  "__________");
-    mLicenseTermsMsgInfo[i].Attribute = LINEATION;
-  }
+  SetModalOption (0U,
+                  PablStrForLang (mLicenseTermsLang, STR_TERMS_OPT_DECLINE),
+                  LICENSE_TERMS_DECLINE);
+  FormatLicenseAcceptButtonLabel (RemSec);
+  SetModalOption (LICENSE_LANG_OPT_IDX,
+                  PablStrForLang (mLicenseTermsLang, STR_GUI_TERMS_LANG_BTN),
+                  LICENSE_TERMS_TOGGLE_LANG);
 
   mLicenseTermsLastRemSec = RemSec;
-  return RenderConfirmScreen (OptionMenuInfo,
-                              mLicenseTermsMsgInfo,
-                              LICENSE_TERMS_LINE_COUNT,
-                              DISPLAY_MENU_LICENSE_TERMS,
-                              LICENSE_TERMS_OPTION_NUM,
-                              InitialOptionIndex);
+  return BindAndRenderModal (OptionMenuInfo, DISPLAY_MENU_LICENSE_TERMS,
+                             LICENSE_OPTION_NUM, InitialOptionIndex);
 }
 
 EFI_STATUS
 DisplayLicenseTermsMenu (IN BOOLEAN FromFastbootMenu)
 {
-  EFI_STATUS Status = EFI_SUCCESS;
+  EFI_STATUS        Status;
   OPTION_MENU_INFO *OptionMenuInfo;
 
   if (!IsEnableDisplayMenuFlagSupported ()) {
-    DEBUG ((EFI_D_INFO, "Display menu is not enabled!\n"));
     return EFI_NOT_STARTED;
   }
 
@@ -957,50 +869,46 @@ DisplayLicenseTermsMenu (IN BOOLEAN FromFastbootMenu)
   DrawMenuInit ();
 
   OptionMenuInfo->LastMenuType = OptionMenuInfo->Info.MenuType;
-  Status = RenderLicenseTermsScreen (OptionMenuInfo, LICENSE_TERMS_OPTION_NUM);
+  Status = RenderLicenseTermsScreen (OptionMenuInfo, 0U);
   if (Status != EFI_SUCCESS) {
     SetScreenLogTemporarySuppress (FALSE);
-    DEBUG ((EFI_D_ERROR, "Unable to show license terms menu on screen: %r\n", Status));
+    DEBUG ((EFI_D_ERROR, "Unable to show license terms menu on screen: %r\n",
+            Status));
     return Status;
   }
 
   MenuKeysDetectionInit (OptionMenuInfo);
-  DEBUG ((EFI_D_VERBOSE, "Creating license terms keys detect event\n"));
   return Status;
 }
 
 EFI_STATUS
 RefreshLicenseTermsLanguage (IN OPTION_MENU_INFO *OptionMenuInfo)
 {
-  UINT32 SavedIndex = LICENSE_TERMS_OPTION_NUM;
+  UINT32 SavedIndex = 0U;
 
   if (!IsEnableDisplayMenuFlagSupported ()) {
     return EFI_NOT_STARTED;
   }
-
   if (OptionMenuInfo == NULL) {
     OptionMenuInfo = &gMenuInfo;
   }
   SavedIndex = OptionMenuInfo->Info.OptionIndex;
-  DrawMenuInit ();
   return RenderLicenseTermsScreen (OptionMenuInfo, SavedIndex);
 }
 
 VOID
 ShowLicenseTermsPersistError (IN OPTION_MENU_INFO *OptionMenuInfo)
 {
-  UINT32 SavedIndex = LICENSE_TERMS_OPTION_NUM;
+  UINT32 SavedIndex = 0U;
 
   if (!IsEnableDisplayMenuFlagSupported ()) {
     return;
   }
-
   if (OptionMenuInfo == NULL) {
     OptionMenuInfo = &gMenuInfo;
   }
   SavedIndex = OptionMenuInfo->Info.OptionIndex;
   mLicenseTermsPersistFailed = TRUE;
-  DrawMenuInit ();
   RenderLicenseTermsScreen (OptionMenuInfo, SavedIndex);
 }
 
@@ -1008,11 +916,10 @@ VOID
 UpdateLicenseTermsCountdown (IN OPTION_MENU_INFO *OptionMenuInfo)
 {
   UINT32 RemSec;
-  UINT32 BgColor;
 
   if ((OptionMenuInfo == NULL) ||
       (OptionMenuInfo->Info.MenuType != DISPLAY_MENU_LICENSE_TERMS) ||
-      (OptionMenuInfo->Info.MsgInfo != mLicenseTermsMsgInfo)) {
+      (OptionMenuInfo->Info.MsgInfo != mModalState.Options)) {
     return;
   }
 
@@ -1022,9 +929,6 @@ UpdateLicenseTermsCountdown (IN OPTION_MENU_INFO *OptionMenuInfo)
   }
 
   mLicenseTermsLastRemSec = RemSec;
-  FormatLicenseTermsAcceptLine (&mLicenseTermsMsgInfo[LICENSE_TERMS_ACCEPT_LINE], RemSec);
-  BgColor = (OptionMenuInfo->Info.OptionIndex == LICENSE_TERMS_ACCEPT_OPT_IDX)
-                ? BGR_BLUE
-                : BGR_BLACK;
-  UpdateMsgBackground (&mLicenseTermsMsgInfo[LICENSE_TERMS_ACCEPT_LINE], BgColor);
+  FormatLicenseAcceptButtonLabel (RemSec);
+  RenderModalCanvas (OptionMenuInfo);
 }

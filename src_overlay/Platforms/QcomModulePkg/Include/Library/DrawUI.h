@@ -66,6 +66,7 @@
 #define _DRAWUI_H_
 
 #include <Uefi.h>
+#include <Protocol/GraphicsOutput.h>
 
 /* 45 characters per line for portrait orientation
  * "720 (W) 1280(H)" : "sysfont2x" -- 720 /(8*2) = 45
@@ -174,6 +175,8 @@ typedef enum {
   REBOOT_ESP,
   FASTBOOT_SUBMENU_REBOOT,
   FASTBOOT_SUBMENU_RPMB,
+  FASTBOOT_SUBMENU_DEVINFO,
+  FASTBOOT_SUBMENU_SETTINGS,
   FASTBOOT_SUBMENU_BACK,
   RPMB_RESET_ROLLBACK,
   RPMB_TOGGLE_REGION,
@@ -252,6 +255,7 @@ DrawCenteredBootBannerAtPct (IN CONST CHAR8 *Msg,
                              OUT UINT32 *OutPosY OPTIONAL);
 EFI_STATUS
 UpdateMsgBackground (MENU_MSG_INFO *MenuMsgInfo, UINT32 NewBgColor);
+EFI_GRAPHICS_OUTPUT_PROTOCOL *PablGetGraphicsOutput (VOID);
 EFI_STATUS BackUpBootLogoBltBuffer (VOID);
 VOID RestoreBootLogoBitBuffer (VOID);
 VOID FreeBootLogoBltBuffer (VOID);

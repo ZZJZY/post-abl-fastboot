@@ -64,653 +64,393 @@
 
 #include <Library/BaseLib.h>
 #include <Library/BaseMemoryLib.h>
-#include <Library/DebugLib.h>
+#include <Library/BootLinux.h>
 #include <Library/Debug.h>
+#include <Library/DebugLib.h>
 #include <Library/DeviceInfo.h>
 #include <Library/DrawUI.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/MenuKeysDetection.h>
+#include <Library/PablCanvas.h>
 #include <Library/PablI18n.h>
+#include <Library/PrintLib.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UnlockMenu.h>
 #include <Library/UpdateDeviceTree.h>
 #include <Library/VerifiedBoot.h>
 #include <Library/VerifiedBootMenu.h>
-#include <Library/BootLinux.h>
 #include <Protocol/EFIVerifiedBoot.h>
 #include <Uefi.h>
 
-#define FINGERPRINT_LINE_LEN 16
-#define FINGERPRINT_FORMATED_LINE_LEN FINGERPRINT_LINE_LEN + 5
-#define VERIFIED_BOOT_OPTION_NUM 5
+#define FINGERPRINT_LINE_LEN          16
+#define FINGERPRINT_FORMATED_LINE_LEN (FINGERPRINT_LINE_LEN + 5)
+#define VERIFIED_BOOT_OPTION_NUM      5U
+
 STATIC OPTION_MENU_INFO gMenuInfo;
+STATIC MENU_MSG_INFO    mVbNoticeItem;
+STATIC MENU_MSG_INFO    mVbOptionItems[VERIFIED_BOOT_OPTION_NUM];
+STATIC DISPLAY_MENU_TYPE mActiveVbWarnType = DISPLAY_MENU_YELLOW;
+STATIC CHAR8            mVbFingerprintText[MAX_MSG_SIZE];
 
-typedef struct {
-  MENU_MSG_INFO WarningTitle;
-  MENU_MSG_INFO WarningMsg;
-  MENU_MSG_INFO UrlMsg;
-  MENU_MSG_INFO NoticeMsg;
-  MENU_MSG_INFO Fingerprint;
-} WARNING_MENU_MSG_INFO;
-
-STATIC WARNING_MENU_MSG_INFO mMenuMsgInfo[] = {
-        [DISPLAY_MENU_YELLOW] =
-            {{{"<!>"},
-              BIG_FACTOR,
-              BGR_YELLOW,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"\n\nYour device has loaded a different operating system\n\n"
-               "Visit this link on another device:\n"},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"g.co/ABH\n\n\n"},
-              COMMON_FACTOR,
-              BGR_YELLOW,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"PRESS POWER KEY TO PAUSE BOOT\n\n\n\n"},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              ALIGN_LEFT,
-              0,
-              NOACTION},
-             {{""},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION}},
-        [DISPLAY_MENU_ORANGE] =
-            {{{"<!>"},
-              BIG_FACTOR,
-              BGR_ORANGE,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"\n\nThe boot loader is unlocked and software integrity cannot "
-               "be guaranteed. Any data stored on the device may be available "
-               "to attackers. "
-               "Do not store any sensitive data on the device.\n\n"
-               "Visit this link on another device:\n"},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"g.co/ABH\n\n\n"},
-              COMMON_FACTOR,
-              BGR_ORANGE,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"PRESS POWER KEY TO PAUSE BOOT\n\n\n\n"},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              ALIGN_LEFT,
-              0,
-              NOACTION},
-             {{""},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION}},
-        [DISPLAY_MENU_RED] =
-            {{{"<!>"},
-              BIG_FACTOR,
-              BGR_RED,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"\n\nYour device is corrupt. It can't be trusted and will not "
-               "boot\n\n"
-               "Visit this link on another device:\n"},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"g.co/ABH\n\n\n"},
-              COMMON_FACTOR,
-              BGR_RED,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{""},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION}},
-        [DISPLAY_MENU_EIO] =
-            {{{"<!>"},
-              BIG_FACTOR,
-              BGR_RED,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"\n\nYour device is corrupt. It can't be trusted and may "
-               "not work properly\n\n"
-               "Visit this link on another device:\n"},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"g.co/ABH\n\n\n"},
-              COMMON_FACTOR,
-              BGR_RED,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION},
-             {{"PRESS POWER KEY TO CONTINUE\n\n\n\n"},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              ALIGN_LEFT,
-              0,
-              NOACTION},
-             {{""},
-              COMMON_FACTOR,
-              BGR_WHITE,
-              BGR_BLACK,
-              COMMON,
-              0,
-              NOACTION}},
-};
-
-STATIC MENU_MSG_INFO mOptionMenuMsgInfo[] = {
-    {{"Options menu:\n"},
-     BIG_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"\nPress volume key to select, and press power key to select\n\n"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     COMMON,
-     0,
-     NOACTION},
-    {{"____________________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"Power off"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     POWEROFF},
-    {{"____________________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"Restart"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     RESTART},
-    {{"____________________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"Recovery"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     RECOVER},
-    {{"____________________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"Fastboot"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     FASTBOOT},
-    {{"____________________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-    {{"Back to previous page"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     OPTION_ITEM,
-     0,
-     BACK},
-    {{"____________________"},
-     COMMON_FACTOR,
-     BGR_WHITE,
-     BGR_BLACK,
-     LINEATION,
-     0,
-     NOACTION},
-};
-
-/**
-Convert UINT8 array to a CHAR8 hex array.
-The caller of the function should allocate memory properly.
-Size of target should be at least twice than the source size (len).
-
-@param[out]     *target    Pointer to the output array
-@param[in]      *source    Pointer to the source array
-@param[in]      len        Size of the source array
-
-**/
 STATIC VOID
 GetHexString (CHAR8 *Target, UINT8 *Source, UINTN Len)
 {
-
-  UINTN TargetIndex = 0;
-  UINTN SourceIndex = 0;
-  UINTN TargetLen = Len * 2;
+  UINTN TargetIndex;
+  UINTN SourceIndex = 0U;
+  UINTN TargetLen = Len * 2U;
   CHAR8 HexBuf[3];
-  for (TargetIndex = 0; TargetIndex < TargetLen;
-       TargetIndex = TargetIndex + 2) {
+
+  for (TargetIndex = 0U; TargetIndex < TargetLen; TargetIndex += 2U) {
     AsciiSPrint (HexBuf, sizeof (HexBuf), "%02x", Source[SourceIndex]);
-    gBS->CopyMem (Target + TargetIndex, HexBuf, 2);
+    gBS->CopyMem (Target + TargetIndex, HexBuf, 2U);
     SourceIndex++;
   }
 }
 
-/**
-
-Construct display output array.
-The caller should allocate the buffer properly before invoking this function.
-The assumption is display output and finger print have larger size than 22 and
-16.
-
-The target array starts with string "ID: " following with the fingerprint.
-Each 16 charcaters of fingerprint are shown in one line.
-If fingerprint size is too big, it only copies the number of characters
-that matches the output size.
-
-Eaxmple output:
-
-ID: 3F957EBAD2EE02F2
-    CD23ED905C51913D
-    4E9AAA2C5A4A1AE8
-    0F9D6BF727593F14
-
-@param[out] *target    Pointer to the output array
-@param[in]  target_len Size of output
-@param[in]  *source    Pointer to the input array
-@param[in]  source_len Size of input
-
-**/
 STATIC VOID
-GetDisplayOutPut (CHAR8 *Target,
-                  UINTN TargetLen,
-                  CHAR8 *Source,
-                  UINTN SourceLen)
+GetDisplayOutPut (
+  CHAR8 *Target,
+  UINTN  TargetLen,
+  CHAR8 *Source,
+  UINTN  SourceLen
+  )
 {
-  UINTN LastLineCharsCount = 0;
-  UINTN TargetIndex = 0;
-  UINTN SourceIndex = 0;
-  UINTN LineNum = 0;
-  UINTN FinalLen = 0;
-
-  /* First line starts with 4 characters of "ID: ",
-     other lines start with 4 spaces to make the length of each line 21
-  */
+  UINTN       LastLineCharsCount;
+  UINTN       TargetIndex = 0U;
+  UINTN       SourceIndex = 0U;
+  UINTN       LineNum;
+  UINTN       FinalLen;
   CONST CHAR8 Id[] = "ID: ";
   CONST CHAR8 StartlineSpace[] = "    ";
+  UINTN       NumberOfLines = (SourceLen / FINGERPRINT_LINE_LEN) +
+                              (((SourceLen % FINGERPRINT_LINE_LEN) == 0U) ? 0U : 1U);
 
-  /* Each line contains 21 characters (4 spaces in the beginning),
-  16 characters from fingerprint, one character for endline */
-  UINTN NumberOfLines = SourceLen / FINGERPRINT_LINE_LEN +
-                        ((SourceLen % FINGERPRINT_LINE_LEN == 0 ? 0 : 1));
-
-  /* each line contains 4 spaces at the beginning and one endline
-     character at the end */
-  FinalLen = (AsciiStrLen (Id) + 1) * (NumberOfLines) + SourceLen;
-
-  /* if final size is bigger that display output size,
-     reduce the numbe of lines,
-     one character is needed for NULL character */
-  while (FinalLen > TargetLen - 1) {
+  FinalLen = (AsciiStrLen (Id) + 1U) * NumberOfLines + SourceLen;
+  while (FinalLen > (TargetLen - 1U)) {
     NumberOfLines--;
-    FinalLen = FinalLen - FINGERPRINT_FORMATED_LINE_LEN;
-    SourceLen = SourceLen - FINGERPRINT_LINE_LEN;
+    FinalLen -= FINGERPRINT_FORMATED_LINE_LEN;
+    SourceLen -= FINGERPRINT_LINE_LEN;
   }
 
-  for (LineNum = 0; LineNum < NumberOfLines; LineNum++) {
-    if (LineNum == 0) {
+  for (LineNum = 0U; LineNum < NumberOfLines; LineNum++) {
+    if (LineNum == 0U) {
       gBS->CopyMem (Target + TargetIndex, (VOID *)Id, AsciiStrLen (Id));
     } else {
       gBS->CopyMem (Target + TargetIndex, (VOID *)StartlineSpace,
                     AsciiStrLen (StartlineSpace));
     }
-    TargetIndex = TargetIndex + AsciiStrLen (Id);
+    TargetIndex += AsciiStrLen (Id);
     if ((SourceLen - SourceIndex) >= FINGERPRINT_LINE_LEN) {
       gBS->CopyMem (Target + TargetIndex, Source + SourceIndex,
                     FINGERPRINT_LINE_LEN);
-      TargetIndex = TargetIndex + FINGERPRINT_LINE_LEN;
-      SourceIndex = SourceIndex + FINGERPRINT_LINE_LEN;
+      TargetIndex += FINGERPRINT_LINE_LEN;
+      SourceIndex += FINGERPRINT_LINE_LEN;
     } else {
       LastLineCharsCount = SourceLen % FINGERPRINT_LINE_LEN;
       gBS->CopyMem (Target + TargetIndex, Source + SourceIndex,
                     LastLineCharsCount);
-      TargetIndex = TargetIndex + LastLineCharsCount;
-      SourceIndex = SourceIndex + LastLineCharsCount;
+      TargetIndex += LastLineCharsCount;
+      SourceIndex += LastLineCharsCount;
     }
-    Target[TargetIndex] = '\n';
-    TargetIndex = TargetIndex + 1;
+    Target[TargetIndex++] = '\n';
   }
-  /* NULL terminat the target array */
   Target[TargetIndex] = '\0';
 }
 
-/**
-Draw the verified boot option menu
-@param[out] OptionMenuInfo    The option info
-@retval     EFI_SUCCESS       The entry point is executed successfully.
-@retval     other             Some error occurs when executing this entry point.
- **/
-STATIC VOID
-SetVbMenuLine (IN OUT MENU_MSG_INFO *Item, IN PABL_STR_ID Id)
+STATIC EFI_STATUS
+RenderVbOptionMenuCanvas (
+  IN CONST OPTION_MENU_INFO *OptionMenuInfo
+  )
 {
-  if (Item != NULL) {
-    AsciiStrnCpyS (Item->Msg, sizeof (Item->Msg),
-                   PablStr (Id), sizeof (Item->Msg) - 1U);
+  EFI_STATUS      Status;
+  PABL_CANVAS_CTX Ctx;
+  INT32           ContentX;
+  INT32           ContentW;
+  INT32           TopY;
+  INT32           BottomLimitY;
+  INT32           BtnGap = 8;
+  INT32           BtnH;
+  INT32           StackH;
+  INT32           BtnTopY;
+  UINT32          SelectedIdx;
+  UINT32          i;
+
+  if (OptionMenuInfo == NULL) {
+    return EFI_INVALID_PARAMETER;
   }
+
+  SelectedIdx = OptionMenuInfo->Info.OptionIndex;
+  Status = PablCanvasBeginFrame (TRUE, &Ctx);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  PablCanvasFillPageBackground (&Ctx);
+  TopY = PablCanvasDrawBreedHeader (&Ctx, PablStr (STR_GUI_BC_VBWARN),
+                                    NULL, FALSE);
+
+  ContentX = Ctx.MarginX;
+  ContentW = (INT32)Ctx.ScreenW - (Ctx.MarginX * 2);
+  BottomLimitY = (INT32)Ctx.ViewportH - Ctx.MarginY -
+                 (Ctx.SplitSerialActive ? Ctx.BorderStrong : 0);
+
+  PablCanvasDrawTextWrapped (&Ctx, ContentX, TopY, ContentW, 80,
+                             PablStr (STR_VB_OPT_HINT), Ctx.FontBodyPx,
+                             FALSE, Ctx.Theme.TextSecondary, 2, FALSE);
+
+  BtnH = (INT32)PablCanvasLineHeight (Ctx.FontBodyPx) + 16;
+  StackH = ((INT32)VERIFIED_BOOT_OPTION_NUM * BtnH) +
+           (((INT32)VERIFIED_BOOT_OPTION_NUM - 1) * BtnGap);
+  BtnTopY = BottomLimitY - StackH;
+
+  for (i = 0U; i < VERIFIED_BOOT_OPTION_NUM; i++) {
+    INT32 By = BtnTopY + ((INT32)i * (BtnH + BtnGap));
+    PablCanvasDrawBreedButton (&Ctx, ContentX, By, ContentW, BtnH,
+                               mVbOptionItems[i].Msg,
+                               (i == SelectedIdx),
+                               FALSE, FALSE);
+  }
+
+  return PablCanvasEndFrame (&Ctx);
+}
+
+EFI_STATUS
+RefreshVerifiedBootOptionSelection (
+  IN OPTION_MENU_INFO *OptionMenuInfo
+  )
+{
+  return RenderVbOptionMenuCanvas (OptionMenuInfo);
 }
 
 EFI_STATUS
 VerifiedBootOptionMenuShowScreen (OPTION_MENU_INFO *OptionMenuInfo)
 {
-  EFI_STATUS Status = EFI_SUCCESS;
-  UINT32 Location = 0;
-  UINT32 Height = 0;
-  UINT32 i = 0;
-  UINT32 j = 0;
+  STATIC CONST PABL_STR_ID OptStrs[VERIFIED_BOOT_OPTION_NUM] = {
+    STR_VB_OPT_POWEROFF,
+    STR_VB_OPT_RESTART,
+    STR_VB_OPT_RECOVERY,
+    STR_VB_OPT_FASTBOOT,
+    STR_VB_OPT_BACK
+  };
+  STATIC CONST UINT32 OptActions[VERIFIED_BOOT_OPTION_NUM] = {
+    POWEROFF,
+    RESTART,
+    RECOVER,
+    FASTBOOT,
+    BACK
+  };
+  UINT32 i;
 
   if (!Is_VERIFIED_BOOT_2 ()) {
     return EFI_UNSUPPORTED;
   }
 
-  SetVbMenuLine (&mOptionMenuMsgInfo[0], STR_VB_OPT_TITLE);
-  SetVbMenuLine (&mOptionMenuMsgInfo[1], STR_VB_OPT_HINT);
-  SetVbMenuLine (&mOptionMenuMsgInfo[3], STR_VB_OPT_POWEROFF);
-  SetVbMenuLine (&mOptionMenuMsgInfo[5], STR_VB_OPT_RESTART);
-  SetVbMenuLine (&mOptionMenuMsgInfo[7], STR_VB_OPT_RECOVERY);
-  SetVbMenuLine (&mOptionMenuMsgInfo[9], STR_VB_OPT_FASTBOOT);
-  SetVbMenuLine (&mOptionMenuMsgInfo[11], STR_VB_OPT_BACK);
-
-  /* Clear the screen before launch the verified boot option menu */
-  gST->ConOut->ClearScreen (gST->ConOut);
+  ZeroMem (mVbOptionItems, sizeof (mVbOptionItems));
   ZeroMem (&OptionMenuInfo->Info, sizeof (MENU_OPTION_ITEM_INFO));
 
-  OptionMenuInfo->Info.MsgInfo = mOptionMenuMsgInfo;
-  for (i = 0; i < ARRAY_SIZE (mOptionMenuMsgInfo); i++) {
-    if (OptionMenuInfo->Info.MsgInfo[i].Attribute == OPTION_ITEM) {
-      if (j < VERIFIED_BOOT_OPTION_NUM) {
-        OptionMenuInfo->Info.OptionItems[j] = i;
-        j++;
-      }
-    }
-    OptionMenuInfo->Info.MsgInfo[i].Location = Location;
-    Status = DrawMenu (&OptionMenuInfo->Info.MsgInfo[i], &Height);
-    if (Status != EFI_SUCCESS)
-      return Status;
-    Location += Height;
+  for (i = 0U; i < VERIFIED_BOOT_OPTION_NUM; i++) {
+    AsciiStrnCpyS (mVbOptionItems[i].Msg, sizeof (mVbOptionItems[i].Msg),
+                   PablStr (OptStrs[i]), sizeof (mVbOptionItems[i].Msg) - 1U);
+    mVbOptionItems[i].Attribute = OPTION_ITEM;
+    mVbOptionItems[i].Action = OptActions[i];
+    OptionMenuInfo->Info.OptionItems[i] = i;
   }
 
+  OptionMenuInfo->Info.MsgInfo = mVbOptionItems;
   OptionMenuInfo->Info.MenuType = DISPLAY_MENU_MORE_OPTION;
   OptionMenuInfo->Info.OptionNum = VERIFIED_BOOT_OPTION_NUM;
+  OptionMenuInfo->Info.OptionIndex = 0U;
 
-  /* Initialize the option index */
-  OptionMenuInfo->Info.OptionIndex = VERIFIED_BOOT_OPTION_NUM;
-
-  return Status;
+  return RenderVbOptionMenuCanvas (OptionMenuInfo);
 }
 
-/**
-  Update the verified boot menu
-  @param[out] OptionMenuInfo  The option info
-  @retval     EFI_SUCCESS     The entry point is executed successfully.
-  @retval     other           Some error occurs when executing this entry point.
- **/
-EFI_STATUS
-VerifiedBootMenuUpdateShowScreen (OPTION_MENU_INFO *OptionMenuInfo)
+STATIC EFI_STATUS
+RenderVbWarnScreenCanvas (
+  IN DISPLAY_MENU_TYPE Type,
+  IN CONST CHAR8      *NoticeText
+  )
 {
-  EFI_STATUS Status = EFI_SUCCESS;
-  UINT32 Location = OptionMenuInfo->Info.MsgInfo->Location;
-  UINT32 Height = 0;
-  MENU_MSG_INFO *MsgStrInfo = NULL;
-
-  if (!Is_VERIFIED_BOOT_2 ()) {
-    return EFI_UNSUPPORTED;
-  }
-
-  MsgStrInfo = AllocateZeroPool (sizeof (MENU_MSG_INFO));
-  if (MsgStrInfo == NULL) {
-    DEBUG ((EFI_D_ERROR, "Failed to allocate zero pool.\n"));
-    Status = EFI_OUT_OF_RESOURCES;
-    goto Exit;
-  }
-
-  SetMenuMsgInfo (MsgStrInfo, (CHAR8 *)PablStr (STR_VB_CONTINUE_BOOT_SHORT), COMMON_FACTOR,
-                  BGR_WHITE, BGR_BLACK, ALIGN_LEFT, Location, 0);
-  Status = DrawMenu (MsgStrInfo, &Height);
-  if (Status != EFI_SUCCESS)
-    goto Exit;
-
-  OptionMenuInfo->Info.TimeoutTime = 60;
-  OptionMenuInfo->Info.MsgInfo->Action = POWEROFF;
-
-Exit:
-  if (MsgStrInfo) {
-    FreePool (MsgStrInfo);
-    MsgStrInfo = NULL;
-  }
-
-  return Status;
-}
-
-/**
-  Draw the verified boot menu
-  @param[in]  Type              The warning menu type
-  @param[out] OptionMenuInfo    The option info
-  @retval     EFI_SUCCESS       The entry point is executed successfully.
-  @retval     other	       Some error occurs when executing this entry point.
- **/
-EFI_STATUS
-VerifiedBootMenuShowScreen (OPTION_MENU_INFO *OptionMenuInfo,
-                            DISPLAY_MENU_TYPE Type)
-{
-  EFI_STATUS Status = EFI_SUCCESS;
-  UINT32 Location = 0;
-  UINT32 Height = 0;
-
-  if (!Is_VERIFIED_BOOT_2 ()) {
-    return EFI_UNSUPPORTED;
-  }
-
-  if (Type >= ARRAY_SIZE (mMenuMsgInfo)) {
-    return EFI_INVALID_PARAMETER;
-  }
+  EFI_STATUS                    Status;
+  PABL_CANVAS_CTX               Ctx;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Accent;
+  CONST CHAR8                  *BodyText = "";
+  INT32                         ContentX;
+  INT32                         ContentW;
+  INT32                         TopY;
+  INT32                         BottomLimitY;
+  INT32                         CardH;
+  INT32                         Pad = 14;
+  INT32                         CurY;
 
   switch (Type) {
   case DISPLAY_MENU_YELLOW:
-    SetVbMenuLine (&mMenuMsgInfo[Type].WarningMsg, STR_VB_YELLOW_MSG);
-    SetVbMenuLine (&mMenuMsgInfo[Type].NoticeMsg, STR_VB_PAUSE_BOOT);
+    BodyText = PablStr (STR_VB_YELLOW_MSG);
     break;
   case DISPLAY_MENU_ORANGE:
-    SetVbMenuLine (&mMenuMsgInfo[Type].WarningMsg, STR_VB_ORANGE_MSG);
-    SetVbMenuLine (&mMenuMsgInfo[Type].NoticeMsg, STR_VB_PAUSE_BOOT);
+    BodyText = PablStr (STR_VB_ORANGE_MSG);
     break;
   case DISPLAY_MENU_RED:
-    SetVbMenuLine (&mMenuMsgInfo[Type].WarningMsg, STR_VB_RED_MSG);
+    BodyText = PablStr (STR_VB_RED_MSG);
     break;
   case DISPLAY_MENU_EIO:
-    SetVbMenuLine (&mMenuMsgInfo[Type].WarningMsg, STR_VB_EIO_MSG);
-    SetVbMenuLine (&mMenuMsgInfo[Type].NoticeMsg, STR_VB_CONTINUE_BOOT);
-    break;
   default:
+    BodyText = PablStr (STR_VB_EIO_MSG);
     break;
   }
 
-  ZeroMem (&OptionMenuInfo->Info, sizeof (MENU_OPTION_ITEM_INFO));
-
-  mMenuMsgInfo[Type].WarningTitle.Location = Location;
-  Status = DrawMenu (&mMenuMsgInfo[Type].WarningTitle, &Height);
-  if (Status != EFI_SUCCESS)
+  Status = PablCanvasBeginFrame (TRUE, &Ctx);
+  if (EFI_ERROR (Status)) {
     return Status;
-  Location += Height;
+  }
 
-  mMenuMsgInfo[Type].WarningMsg.Location = Location;
-  Status = DrawMenu (&mMenuMsgInfo[Type].WarningMsg, &Height);
-  if (Status != EFI_SUCCESS)
-    return Status;
-  Location += Height;
+  Accent = ((Type == DISPLAY_MENU_RED) || (Type == DISPLAY_MENU_EIO))
+               ? Ctx.Theme.SemanticErr
+               : Ctx.Theme.SemanticWarn;
 
-  mMenuMsgInfo[Type].UrlMsg.Location = Location;
-  Status = DrawMenu (&mMenuMsgInfo[Type].UrlMsg, &Height);
-  if (Status != EFI_SUCCESS)
-    return Status;
-  Location += Height;
+  PablCanvasFillPageBackground (&Ctx);
+  TopY = PablCanvasDrawBreedHeader (
+      &Ctx, PablStr (STR_GUI_BC_VBWARN), NULL,
+      ((Type == DISPLAY_MENU_RED) || (Type == DISPLAY_MENU_EIO)));
 
-  OptionMenuInfo->Info.MsgInfo = &mMenuMsgInfo[Type].NoticeMsg;
-  OptionMenuInfo->Info.MsgInfo->Location = Location;
-  Status = DrawMenu (OptionMenuInfo->Info.MsgInfo, &Height);
-  if (Status != EFI_SUCCESS)
-    return Status;
-  Location += Height;
+  ContentX = Ctx.MarginX;
+  ContentW = (INT32)Ctx.ScreenW - (Ctx.MarginX * 2);
+  BottomLimitY = (INT32)Ctx.ViewportH - Ctx.MarginY -
+                 (Ctx.SplitSerialActive ? Ctx.BorderStrong : 0);
+  CardH = BottomLimitY - TopY;
+  if (CardH < 100) {
+    CardH = 100;
+  }
+
+  PablCanvasDrawBox (&Ctx, ContentX, TopY, ContentW, CardH,
+                     Ctx.Theme.CardBg, Accent, Ctx.BorderStrong);
+
+  CurY = TopY + Pad;
+  CurY += PablCanvasDrawTextWrapped (
+              &Ctx, ContentX + Pad, CurY, ContentW - (Pad * 2),
+              CardH / 2, BodyText, Ctx.FontBodyPx, FALSE,
+              Ctx.Theme.TextPrimary, 4, FALSE) + 10;
+
+  PablCanvasDrawText (&Ctx, ContentX + Pad, CurY, "g.co/ABH",
+                      Ctx.FontBodyPx, TRUE, Accent);
+  CurY += (INT32)PablCanvasLineHeight (Ctx.FontBodyPx) + 12;
+
+  if ((Type == DISPLAY_MENU_YELLOW) && (mVbFingerprintText[0] != '\0')) {
+    CurY += PablCanvasDrawTextWrapped (
+                &Ctx, ContentX + Pad, CurY, ContentW - (Pad * 2),
+                (TopY + CardH - Pad) - CurY, mVbFingerprintText,
+                Ctx.FontSmallPx, FALSE, Ctx.Theme.TextSecondary, 2, FALSE) + 10;
+  }
+
+  if ((NoticeText != NULL) && (NoticeText[0] != '\0')) {
+    INT32 BtnH = (INT32)PablCanvasLineHeight (Ctx.FontBodyPx) + 16;
+    INT32 BtnY = TopY + CardH - Pad - BtnH;
+    if (BtnY > CurY) {
+      PablCanvasDrawBreedButton (&Ctx, ContentX + Pad, BtnY,
+                                 ContentW - (Pad * 2), BtnH,
+                                 NoticeText, TRUE, FALSE, FALSE);
+    }
+  }
+
+  return PablCanvasEndFrame (&Ctx);
+}
+
+EFI_STATUS
+VerifiedBootMenuUpdateShowScreen (OPTION_MENU_INFO *OptionMenuInfo)
+{
+  if (!Is_VERIFIED_BOOT_2 ()) {
+    return EFI_UNSUPPORTED;
+  }
+
+  OptionMenuInfo->Info.TimeoutTime = 60U;
+  OptionMenuInfo->Info.MsgInfo->Action = POWEROFF;
+  return RenderVbWarnScreenCanvas (mActiveVbWarnType,
+                                   PablStr (STR_VB_CONTINUE_BOOT_SHORT));
+}
+
+EFI_STATUS
+VerifiedBootMenuShowScreen (
+  OPTION_MENU_INFO *OptionMenuInfo,
+  DISPLAY_MENU_TYPE Type
+  )
+{
+  EFI_STATUS   Status;
+  CONST CHAR8 *Notice = "";
+
+  if (!Is_VERIFIED_BOOT_2 ()) {
+    return EFI_UNSUPPORTED;
+  }
+  if (Type > DISPLAY_MENU_EIO) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  mActiveVbWarnType = Type;
+  mVbFingerprintText[0] = '\0';
+
+  if ((Type == DISPLAY_MENU_YELLOW) || (Type == DISPLAY_MENU_ORANGE)) {
+    Notice = PablStr (STR_VB_PAUSE_BOOT);
+  } else if (Type == DISPLAY_MENU_EIO) {
+    Notice = PablStr (STR_VB_CONTINUE_BOOT_SHORT);
+  }
 
   if (Type == DISPLAY_MENU_YELLOW) {
     UINT8 FingerPrint[MAX_MSG_SIZE];
-    UINTN FingerPrintLen = 0;
-
-    mMenuMsgInfo[Type].Fingerprint.Location = Location;
+    UINTN FingerPrintLen = 0U;
 
     Status = GetCertFingerPrint (FingerPrint, ARRAY_SIZE (FingerPrint),
                                  &FingerPrintLen);
     if (Status == EFI_SUCCESS) {
-      UINTN DisplayStrLen = 0;
-      CHAR8 *DisplayStr = NULL;
-
-      /* Each bytes needs two characters to be shown on display */
-      DisplayStrLen = FingerPrintLen * 2;
-      DisplayStr = AllocateZeroPool (DisplayStrLen);
+      UINTN  DisplayStrLen = FingerPrintLen * 2U;
+      CHAR8 *DisplayStr = AllocateZeroPool (DisplayStrLen);
       if (DisplayStr == NULL) {
         return EFI_OUT_OF_RESOURCES;
       }
-      /* Convert the fingerprint to a charcater string */
       GetHexString (DisplayStr, FingerPrint, FingerPrintLen);
-      /* Save fingerprint in a formated string for display */
-      GetDisplayOutPut (mMenuMsgInfo[Type].Fingerprint.Msg, MAX_MSG_SIZE,
+      GetDisplayOutPut (mVbFingerprintText, sizeof (mVbFingerprintText),
                         DisplayStr, DisplayStrLen);
       FreePool (DisplayStr);
-      DisplayStr = NULL;
     } else {
-      AsciiSPrint (mMenuMsgInfo[Type].Fingerprint.Msg, MAX_MSG_SIZE,
+      AsciiSPrint (mVbFingerprintText, sizeof (mVbFingerprintText),
                    PablStr (STR_VB_ID_UNSUPPORTED_FMT), "unsupported");
     }
-    Status = DrawMenu (&mMenuMsgInfo[Type].Fingerprint, &Height);
-    if (Status != EFI_SUCCESS)
-      return Status;
   }
 
+  ZeroMem (&OptionMenuInfo->Info, sizeof (MENU_OPTION_ITEM_INFO));
+  ZeroMem (&mVbNoticeItem, sizeof (mVbNoticeItem));
+  AsciiStrnCpyS (mVbNoticeItem.Msg, sizeof (mVbNoticeItem.Msg),
+                 Notice, sizeof (mVbNoticeItem.Msg) - 1U);
+  OptionMenuInfo->Info.MsgInfo = &mVbNoticeItem;
   OptionMenuInfo->Info.MenuType = Type;
-  /* Initialize the time out time */
-  if (Type == DISPLAY_MENU_RED || Type == DISPLAY_MENU_EIO)
-    OptionMenuInfo->Info.TimeoutTime = 30;
-  else
-    OptionMenuInfo->Info.TimeoutTime = 10;
+  OptionMenuInfo->Info.TimeoutTime =
+      ((Type == DISPLAY_MENU_RED) || (Type == DISPLAY_MENU_EIO)) ? 30U : 10U;
 
-  return Status;
+  return RenderVbWarnScreenCanvas (Type, Notice);
 }
 
-/**
-  Draw the verified boot menu and start to detect the key's status
-  @param[in] Type     The type of the warning menu:
-                      [DISPLAY_MENU_YELLOW]  ----- Yellow warning menu
-                      [DISPLAY_MENU_ORANGE]  ----- Orange warning menu
-                      [DISPLAY_MENU_RED]     ----- Red warning menu
-                      [DISPLAY_MENU_EIO]     ----- dm-verity EIO warning menu
- @retval EFI_SUCCESS  The entry point is executed successfully.
- @retval other        Some error occurs when executing this entry point.
-**/
 EFI_STATUS
 DisplayVerifiedBootMenu (DISPLAY_MENU_TYPE Type)
 {
-  EFI_STATUS Status = EFI_SUCCESS;
+  EFI_STATUS        Status;
   OPTION_MENU_INFO *OptionMenuInfo;
 
   if (!Is_VERIFIED_BOOT_2 ()) {
     return EFI_UNSUPPORTED;
   }
-
-  if (IsEnableDisplayMenuFlagSupported ()) {
-    OptionMenuInfo = &gMenuInfo;
-    DrawMenuInit ();
-
-    /* Initialize the last_msg_type */
-    OptionMenuInfo->LastMenuType = OptionMenuInfo->Info.MenuType;
-
-    Status = VerifiedBootMenuShowScreen (OptionMenuInfo, Type);
-    if (Status != EFI_SUCCESS) {
-      DEBUG ((EFI_D_ERROR, "Unable to show verified menu on screen: %r\n",
-              Status));
-      return Status;
-    }
-    if (Type != DISPLAY_MENU_RED) {
-      MenuKeysDetectionInit (OptionMenuInfo);
-    }
-  } else {
-    DEBUG ((EFI_D_INFO, "Display menu is not enabled!\n"));
-    Status = EFI_NOT_STARTED;
+  if (!IsEnableDisplayMenuFlagSupported ()) {
+    return EFI_NOT_STARTED;
   }
 
+  OptionMenuInfo = &gMenuInfo;
+  DrawMenuInit ();
+  OptionMenuInfo->LastMenuType = OptionMenuInfo->Info.MenuType;
+
+  Status = VerifiedBootMenuShowScreen (OptionMenuInfo, Type);
+  if (Status != EFI_SUCCESS) {
+    DEBUG ((EFI_D_ERROR, "Unable to show verified menu on screen: %r\n",
+            Status));
+    return Status;
+  }
+  if (Type != DISPLAY_MENU_RED) {
+    MenuKeysDetectionInit (OptionMenuInfo);
+  }
   return Status;
 }

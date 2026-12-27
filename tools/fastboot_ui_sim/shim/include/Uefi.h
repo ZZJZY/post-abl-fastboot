@@ -172,6 +172,14 @@ typedef EFI_STATUS (EFIAPI *EFI_CALCULATE_CRC32) (
   OUT UINT32 *Crc32
   );
 
+typedef EFI_TPL (EFIAPI *EFI_RAISE_TPL) (
+  IN EFI_TPL NewTpl
+  );
+
+typedef VOID (EFIAPI *EFI_RESTORE_TPL) (
+  IN EFI_TPL OldTpl
+  );
+
 typedef struct {
   EFI_HANDLE_PROTOCOL  HandleProtocol;
   EFI_LOCATE_PROTOCOL  LocateProtocol;
@@ -180,6 +188,8 @@ typedef struct {
   EFI_CLOSE_EVENT      CloseEvent;
   EFI_COPY_MEM         CopyMem;
   EFI_CALCULATE_CRC32  CalculateCrc32;
+  EFI_RAISE_TPL        RaiseTPL;
+  EFI_RESTORE_TPL      RestoreTPL;
 } EFI_BOOT_SERVICES;
 
 typedef struct {

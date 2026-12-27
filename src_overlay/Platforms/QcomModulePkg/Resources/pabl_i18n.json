@@ -704,5 +704,357 @@
   "STR_DECLINED_VOLATILE_NOTE": {
     "en": "This choice is temporary. You can review the terms again at any time or after rebooting.\n\n",
     "zh": "此选择不会永久锁定设备，可随时选择「立即重新阅读条款」或重启后再决定。\n\n"
+  },
+  "STR_GUI_HDR_TAGLINE": {
+    "en": "The Fastboot runs after your stock ABL  |  Vol +/-: Browse  |  Power: Select",
+    "zh": "运行于原厂 ABL 之后的 Fastboot  |  音量键: 浏览  |  电源键: 确认"
+  },
+  "STR_GUI_BC_MAIN": {
+    "en": "PABL-FB > Main Menu",
+    "zh": "PABL-FB > 主菜单"
+  },
+  "STR_GUI_BC_REBOOT": {
+    "en": "PABL-FB > Reboot Options",
+    "zh": "PABL-FB > 重启选项"
+  },
+  "STR_GUI_BC_RPMB": {
+    "en": "PABL-FB > RPMB Options",
+    "zh": "PABL-FB > RPMB 选项"
+  },
+  "STR_GUI_BC_DEVINFO": {
+    "en": "PABL-FB > Device Info",
+    "zh": "PABL-FB > 设备信息"
+  },
+  "STR_GUI_BC_SETTINGS": {
+    "en": "PABL-FB > PABL Settings",
+    "zh": "PABL-FB > PABL 设置"
+  },
+  "STR_GUI_BC_CONFIRM": {
+    "en": "PABL-FB > Security Confirmation",
+    "zh": "PABL-FB > 安全操作确认"
+  },
+  "STR_GUI_BC_TERMS": {
+    "en": "PABL-FB > User Agreement",
+    "zh": "PABL-FB > 用户许可协议"
+  },
+  "STR_GUI_BC_DECLINED": {
+    "en": "PABL-FB > Stock Restore Mode",
+    "zh": "PABL-FB > 仅限恢复原厂模式"
+  },
+  "STR_GUI_BC_VBWARN": {
+    "en": "PABL-FB > Verified Boot",
+    "zh": "PABL-FB > 启动完整性告警"
+  },
+  "STR_GUI_THEME_DARK": {
+    "en": "DARK",
+    "zh": "深色"
+  },
+  "STR_GUI_THEME_LIGHT": {
+    "en": "LIGHT",
+    "zh": "浅色"
+  },
+  "STR_GUI_RTC_BADGE_FMT": {
+    "en": "%02u:%02u %a",
+    "zh": "%02u:%02u %a"
+  },
+  "STR_GUI_NORTC_BADGE_FMT": {
+    "en": "NO-RTC %a",
+    "zh": "无RTC %a"
+  },
+  "STR_GUI_STATUS_BAR_FMT": {
+    "en": "Device: %a (%a)  |  Slot: %a  |  State: %a  |  Ver: %a",
+    "zh": "机型: %a (%a)  |  槽位: %a  |  状态: %a  |  版本: %a"
+  },
+  "STR_GUI_STATUS_BAR_NOAVB_OFF_FMT": {
+    "en": "Device: %a (%a)  |  Slot: %a  |  Ver: %a",
+    "zh": "机型: %a (%a)  |  槽位: %a  |  版本: %a"
+  },
+  "STR_GUI_ALERT_UPD_FMT": {
+    "en": "UPDATE AVAILABLE: PABL-FB %a (#%u) is ready via OTA Bridge",
+    "zh": "发现新版本: PABL-FB %a (#%u) 可通过 OTA Bridge 更新"
+  },
+  "STR_GUI_TILE_START": {
+    "en": "START",
+    "zh": "启动系统"
+  },
+  "STR_GUI_TILE_REBOOT": {
+    "en": "Reboot Options",
+    "zh": "重启选项"
+  },
+  "STR_GUI_TILE_RPMB": {
+    "en": "RPMB Options",
+    "zh": "RPMB 选项"
+  },
+  "STR_GUI_TILE_DEVINFO": {
+    "en": "Device Info",
+    "zh": "设备信息"
+  },
+  "STR_GUI_TILE_SETTINGS": {
+    "en": "PABL Settings",
+    "zh": "PABL 设置"
+  },
+  "STR_GUI_TILE_BACK": {
+    "en": "Back",
+    "zh": "返回上级"
+  },
+  "STR_GUI_BADGE_SUBMENU": {
+    "en": "SUBMENU >",
+    "zh": "子菜单 >"
+  },
+  "STR_GUI_BADGE_VIEW": {
+    "en": "INSPECT >",
+    "zh": "查看详情 >"
+  },
+  "STR_GUI_BADGE_ON": {
+    "en": "ON",
+    "zh": "已开启"
+  },
+  "STR_GUI_BADGE_OFF": {
+    "en": "OFF",
+    "zh": "已关闭"
+  },
+  "STR_GUI_BADGE_STUB": {
+    "en": "STUB",
+    "zh": "功能桩"
+  },
+  "STR_GUI_BADGE_BACK": {
+    "en": "< BACK",
+    "zh": "< 返回"
+  },
+  "STR_GUI_BADGE_ACTION": {
+    "en": "EXECUTE",
+    "zh": "立即执行"
+  },
+  "STR_GUI_BADGE_CONFIRM": {
+    "en": "CONFIRM >",
+    "zh": "需确认 >"
+  },
+  "STR_GUI_BADGE_LANG_VAL": {
+    "en": "English",
+    "zh": "简体中文"
+  },
+  "STR_GUI_BADGE_COLOR_AUTO_DARK": {
+    "en": "Auto: Dark [STUB]",
+    "zh": "自动: 深色 [桩]"
+  },
+  "STR_GUI_BADGE_COLOR_AUTO_LIGHT": {
+    "en": "Auto: Light [STUB]",
+    "zh": "自动: 浅色 [桩]"
+  },
+  "STR_GUI_DESC_START_FMT": {
+    "en": "Boot to target system (Current: %a)",
+    "zh": "启动至目标系统（当前默认: %a）"
+  },
+  "STR_GUI_DESC_REBOOT": {
+    "en": "Open reboot targets: PABL-FB, Bootloader, Recovery, FastbootD, Android, UEFI ESP, 9008, Power Off",
+    "zh": "打开重启与电源菜单：PABL-FB、Bootloader、恢复模式、FastbootD、Android、UEFI ESP、9008、关机"
+  },
+  "STR_GUI_DESC_RPMB": {
+    "en": "Manage RPMB bootloader lock, critical unlock, FRP OEM switch, region lock, and rollback indices",
+    "zh": "管理 RPMB Bootloader 解锁/回锁、关键分区解锁、OEM 解锁开关、区域锁与防回滚索引"
+  },
+  "STR_GUI_DESC_DEVINFO": {
+    "en": "View hardware variant, serials, active slot, Trailing Boot, Super health, and battery voltage",
+    "zh": "查看硬件规格、序列号、当前槽位、尾随启动状态、Super 分区健康度与电池电压"
+  },
+  "STR_GUI_DESC_SETTINGS": {
+    "en": "Configure Primary Boot OS, UI language, Verified Boot mode, User Agreement, and Color Mode",
+    "zh": "配置默认启动系统、界面语言、启动校验模式、用户许可协议与色彩模式"
+  },
+  "STR_GUI_REB_PABL": {
+    "en": "PABL-FB",
+    "zh": "PABL-FB"
+  },
+  "STR_GUI_REB_BL": {
+    "en": "Bootloader",
+    "zh": "Bootloader"
+  },
+  "STR_GUI_REB_REC": {
+    "en": "Recovery",
+    "zh": "恢复模式"
+  },
+  "STR_GUI_REB_FBD": {
+    "en": "FastbootD",
+    "zh": "FastbootD"
+  },
+  "STR_GUI_REB_AND": {
+    "en": "Android",
+    "zh": "Android"
+  },
+  "STR_GUI_REB_ESP": {
+    "en": "UEFI ESP",
+    "zh": "UEFI ESP"
+  },
+  "STR_GUI_REB_EDL": {
+    "en": "9008 (EDL)",
+    "zh": "9008 (EDL)"
+  },
+  "STR_GUI_REB_OFF": {
+    "en": "Power Off",
+    "zh": "关机"
+  },
+  "STR_GUI_DESC_REB_PABL": {
+    "en": "Warm-restart and re-enter PABL-FB console via misc one-shot flag",
+    "zh": "写入单次标记并热重启重新进入 PABL-FB 控制台"
+  },
+  "STR_GUI_DESC_REB_BL": {
+    "en": "Enter stock vendor ABL Fastboot bootloader mode",
+    "zh": "重启进入原厂 ABL Fastboot 模式"
+  },
+  "STR_GUI_DESC_REB_REC": {
+    "en": "Cold-restart into Recovery environment",
+    "zh": "冷重启进入 Recovery 恢复模式"
+  },
+  "STR_GUI_DESC_REB_FBD": {
+    "en": "Restart into userspace FastbootD for logical partition flashing",
+    "zh": "重启进入用户态 FastbootD 以刷写动态逻辑分区"
+  },
+  "STR_GUI_DESC_REB_AND": {
+    "en": "One-shot start Android via Trailing Boot kernel",
+    "zh": "单次启动尾随内核进入 Android 系统"
+  },
+  "STR_GUI_DESC_REB_ESP": {
+    "en": "One-shot chainload \\EFI\\BOOT\\BOOTAA64.EFI from ESP partition",
+    "zh": "单次从 ESP 分区链式引导 \\EFI\\BOOT\\BOOTAA64.EFI"
+  },
+  "STR_GUI_DESC_REB_EDL": {
+    "en": "Enter Qualcomm 9008 Emergency Download mode",
+    "zh": "进入高通 9008 紧急下载 (EDL) 救砖模式"
+  },
+  "STR_GUI_DESC_REB_OFF": {
+    "en": "Power down the device completely",
+    "zh": "完全关闭设备电源"
+  },
+  "STR_GUI_DESC_BACK": {
+    "en": "Return to PABL-FB Main Menu",
+    "zh": "返回 PABL-FB 主菜单"
+  },
+  "STR_GUI_RPMB_ROLLBACK": {
+    "en": "Reset Rollback",
+    "zh": "清除防回滚"
+  },
+  "STR_GUI_RPMB_REGION": {
+    "en": "Toggle Region",
+    "zh": "切换区域锁"
+  },
+  "STR_GUI_RPMB_OEM_SW": {
+    "en": "OEM Unlock",
+    "zh": "OEM 解锁开关"
+  },
+  "STR_GUI_RPMB_UNLOCK_BL": {
+    "en": "Unlock BL",
+    "zh": "解锁 BL"
+  },
+  "STR_GUI_RPMB_LOCK_BL": {
+    "en": "Lock BL",
+    "zh": "回锁 BL"
+  },
+  "STR_GUI_RPMB_UNLOCK_CRIT": {
+    "en": "Unlock Critical",
+    "zh": "解锁关键分区"
+  },
+  "STR_GUI_RPMB_LOCK_CRIT": {
+    "en": "Lock Critical",
+    "zh": "回锁关键分区"
+  },
+  "STR_GUI_DESC_RPMB_ROLLBACK": {
+    "en": "Zero all 32 AVB anti-rollback index slots (0..31) in RPMB DeviceInfo",
+    "zh": "将 RPMB DeviceInfo 中的全部 32 个 AVB 防回滚索引槽位 (0..31) 清零"
+  },
+  "STR_GUI_DESC_RPMB_REGION": {
+    "en": "Switch device region code stored in RPMB DeviceInfo (PRC <-> ROW)",
+    "zh": "切换存储在 RPMB DeviceInfo 中的设备区域代码 (PRC <-> ROW)"
+  },
+  "STR_GUI_DESC_RPMB_OEM_FMT": {
+    "en": "Toggle FRP allow-unlock flag in config/frp partition (Current: %a)",
+    "zh": "切换 FRP 分区中的允许 OEM 解锁标记（当前: %a）"
+  },
+  "STR_GUI_DESC_RPMB_UBL": {
+    "en": "Unlock bootloader in RPMB DeviceInfo and wipe userdata via Recovery",
+    "zh": "解锁 Bootloader 并重启至 Recovery 清除用户数据"
+  },
+  "STR_GUI_DESC_RPMB_LBL": {
+    "en": "Relock bootloader in RPMB DeviceInfo and wipe userdata via Recovery",
+    "zh": "回锁 Bootloader 并重启至 Recovery 清除用户数据"
+  },
+  "STR_GUI_DESC_RPMB_UCRIT": {
+    "en": "Allow flashing critical firmware partitions and wipe userdata",
+    "zh": "允许刷写关键固件分区并重启至 Recovery 清除用户数据"
+  },
+  "STR_GUI_DESC_RPMB_LCRIT": {
+    "en": "Relock critical firmware partitions and wipe userdata",
+    "zh": "回锁关键固件分区刷写权限并重启清除用户数据"
+  },
+  "STR_GUI_SET_PRIMARY_OS": {
+    "en": "Primary Boot OS",
+    "zh": "默认启动系统"
+  },
+  "STR_GUI_SET_LANG": {
+    "en": "Language",
+    "zh": "界面语言"
+  },
+  "STR_GUI_SET_AVB2_PT": {
+    "en": "AVB2 Passthrough",
+    "zh": "AVB2 透传"
+  },
+  "STR_GUI_SET_NOAVB_ORA": {
+    "en": "NO_AVB ORANGE",
+    "zh": "NO_AVB ORANGE"
+  },
+  "STR_GUI_SET_USER_AGREEMENT": {
+    "en": "User Agreement",
+    "zh": "用户协议"
+  },
+  "STR_GUI_SET_COLOR_MODE": {
+    "en": "Color Mode",
+    "zh": "色彩模式"
+  },
+  "STR_GUI_DESC_SET_PRIMARY_FMT": {
+    "en": "Cycle persistent default boot target stored in misc (Current: %a)",
+    "zh": "切换保存在 misc 中的持久默认启动目标（当前: %a）"
+  },
+  "STR_GUI_DESC_SET_LANG": {
+    "en": "Switch console display language between English and Simplified Chinese",
+    "zh": "在简体中文与 English 之间切换界面显示语言"
+  },
+  "STR_GUI_DESC_SET_AVB2_FMT": {
+    "en": "Toggle AVB2 Passthrough mode (Current: %a; requires confirmation)",
+    "zh": "切换 AVB2 透传模式（当前: %a；需二次确认）"
+  },
+  "STR_GUI_DESC_SET_NOAVB_ORA_FMT": {
+    "en": "Toggle NO_AVB real ORANGE KeyMint mode (Current: %a; requires confirmation)",
+    "zh": "切换 NO_AVB 真实 ORANGE KeyMint 模式（当前: %a；需二次确认）"
+  },
+  "STR_GUI_DESC_SET_AGREEMENT_STUB": {
+    "en": "Review PABL-FB non-commercial user agreement (Placeholder tile - handler not bound yet)",
+    "zh": "查阅 PABL-FB 非商业个人使用许可协议（占位磁贴，暂未绑定处理函数）"
+  },
+  "STR_GUI_DESC_SET_COLOR_STUB": {
+    "en": "RTC auto dual-theme: 07:00-17:59 Light, otherwise/no-RTC Dark (Manual toggle stub)",
+    "zh": "RTC 自动双色：07:00-17:59 浅色，其余时段或无锚点深色（手动切换桩暂未绑定）"
+  },
+  "STR_GUI_BTN_BACK_MAIN": {
+    "en": "< Back to Main Menu",
+    "zh": "< 返回主菜单"
+  },
+  "STR_GUI_DEVINFO_SEC_ID": {
+    "en": "1. Hardware & Security",
+    "zh": "1. 硬件与安全状态"
+  },
+  "STR_GUI_DEVINFO_SEC_BOOT": {
+    "en": "2. Boot & Partition Health",
+    "zh": "2. 启动与分区健康状态"
+  },
+  "STR_GUI_DEVINFO_LATE_KEY": {
+    "en": "Late-night Tip",
+    "zh": "深夜提示"
+  },
+  "STR_GUI_TERMS_LANG_BTN": {
+    "en": "语言: 中文",
+    "zh": "Lang: EN"
+  },
+  "STR_GUI_WARN_HEADER": {
+    "en": "[!] CRITICAL OPERATION CONFIRMATION",
+    "zh": "[!] 关键操作确认"
   }
 }

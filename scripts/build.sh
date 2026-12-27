@@ -278,7 +278,7 @@ cat > "${FB_VER_TMP}" <<EOF
 #endif /* __FASTBOOT_VERSION_INFO_H__ */
 EOF
 
-echo "[0.7/6] Generating PABL i18n string tables and 24x24 1-bit CJK glyph subset..."
+echo "[0.7/6] Generating PABL i18n string tables and 36px 4-bit AA ASCII+CJK glyph subsets..."
 python3 "${REPO_WIN}/scripts/gen_pabl_i18n.py" \
     --input "${REPO_WIN}/src_overlay/Platforms/QcomModulePkg/Resources/pabl_i18n.json" \
     --ids-out "${REPO_WIN}/src_overlay/Platforms/QcomModulePkg/Include/Library/PablI18nIds.h" \

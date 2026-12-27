@@ -29,6 +29,7 @@
 	Recovery.c
 	BootStats.c
 	DrawUI.c
+	PablCanvas.c
 	MenuKeysDetection.c
 	UnlockMenu.c
 	FastbootMenu.c

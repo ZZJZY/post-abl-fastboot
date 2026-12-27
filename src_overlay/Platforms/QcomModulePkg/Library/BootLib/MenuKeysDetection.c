@@ -180,6 +180,14 @@ SetScreenLogTemporarySuppress (
   ApplyScreenLogDisplaySetting (mScreenLogDisplayCached);
 }
 
+BOOLEAN
+IsScreenLogTemporarilySuppressed (
+  VOID
+  )
+{
+  return mScreenLogTempSuppressed;
+}
+
 STATIC EFI_STATUS
 LocateMiscPartitionBlkIo (
   OUT EFI_BLOCK_IO_PROTOCOL **OutBlkIo
@@ -1898,9 +1906,25 @@ UpdateDeviceStatus (OPTION_MENU_INFO *MsgInfo, INTN Reason)
     mWaitForKeyRelease = TRUE;
     EnterFastbootSubmenu (MsgInfo, FASTBOOT_MENU_PAGE_RPMB);
     return;
+  case FASTBOOT_SUBMENU_DEVINFO:
+    mWaitForKeyRelease = TRUE;
+    EnterFastbootSubmenu (MsgInfo, FASTBOOT_MENU_PAGE_DEVINFO);
+    return;
+  case FASTBOOT_SUBMENU_SETTINGS:
+    mWaitForKeyRelease = TRUE;
+    EnterFastbootSubmenu (MsgInfo, FASTBOOT_MENU_PAGE_SETTINGS);
+    return;
   case FASTBOOT_SUBMENU_BACK:
     mWaitForKeyRelease = TRUE;
     ExitFastbootSubmenu (MsgInfo);
+    return;
+  case NOACTION:
+    mWaitForKeyRelease = TRUE;
+    return;
+  case TOGGLE_PRIMARY_OS:
+    mWaitForKeyRelease = TRUE;
+    TogglePrimaryBootOs ();
+    RefreshFastbootMenuLanguage ();
     return;
   case TOGGLE_UI_LANGUAGE:
     {
@@ -1939,6 +1963,7 @@ UpdateDeviceStatus (OPTION_MENU_INFO *MsgInfo, INTN Reason)
     if (!FixedPcdGetBool (PcdPablNoAvbSupported)) {
       return;
     }
+    mWaitForKeyRelease = TRUE;
     ToggleRpmbOemUnlockSwitch (MsgInfo);
     return;
   case RPMB_UNLOCK_BOOTLOADER:
@@ -2242,32 +2267,9 @@ UpdateDeviceStatus (OPTION_MENU_INFO *MsgInfo, INTN Reason)
     RequestBootToAndroid ();
     ExitMenuKeysDetection ();
     break;
-  case TOGGLE_PRIMARY_OS:
-    TogglePrimaryBootOs ();
-    DisplayFastbootMenu ();
-    break;
   case ALTERNATE_SLOT:
     SwitchToAlternateSlotAndReboot ();
     break;
-  }
-}
-
-STATIC VOID
-UpdateBackground (OPTION_MENU_INFO *MenuInfo,
-                  UINT32 LastIndex,
-                  UINT32 CurentIndex)
-{
-  EFI_STATUS Status, Status0;
-  UINT32 LastOption = MenuInfo->Info.OptionItems[LastIndex];
-  UINT32 CurrentOption = MenuInfo->Info.OptionItems[CurentIndex];
-
-  Status =
-      UpdateMsgBackground (&MenuInfo->Info.MsgInfo[CurrentOption], BGR_BLUE);
-  Status0 = UpdateMsgBackground (&MenuInfo->Info.MsgInfo[LastOption],
-                                 MenuInfo->Info.MsgInfo[LastOption].BgColor);
-  if (Status != EFI_SUCCESS || Status0 != EFI_SUCCESS) {
-    DEBUG ((EFI_D_ERROR, "Failed to update option item's background\n"));
-    return;
   }
 }
 
@@ -2277,13 +2279,13 @@ MenuVolumeUpFunc (OPTION_MENU_INFO *MenuInfo)
 {
   EFI_STATUS Status;
   UINT32 OptionItem = 0;
-
   UINT32 LastIndex = MenuInfo->Info.OptionIndex;
-  UINT32 CurentIndex = LastIndex - 1;
+  UINT32 CurentIndex;
 
   if (LastIndex == 0 || LastIndex > MenuInfo->Info.OptionNum - 1) {
     CurentIndex = MenuInfo->Info.OptionNum - 1;
-    LastIndex = 0;
+  } else {
+    CurentIndex = LastIndex - 1;
   }
 
   MenuInfo->Info.OptionIndex = CurentIndex;
@@ -2295,8 +2297,10 @@ MenuVolumeUpFunc (OPTION_MENU_INFO *MenuInfo)
       DEBUG ((EFI_D_ERROR, "Failed to update fastboot option item\n"));
       return;
     }
+  } else if (MenuInfo->Info.MenuType == DISPLAY_MENU_MORE_OPTION) {
+    RefreshVerifiedBootOptionSelection (MenuInfo);
   } else {
-    UpdateBackground (MenuInfo, LastIndex, CurentIndex);
+    RefreshUnlockConfirmSelection (MenuInfo);
   }
 }
 
@@ -2306,13 +2310,13 @@ MenuVolumeDownFunc (OPTION_MENU_INFO *MenuInfo)
 {
   EFI_STATUS Status;
   UINT32 OptionItem = 0;
-
   UINT32 LastIndex = MenuInfo->Info.OptionIndex;
-  UINT32 CurentIndex = LastIndex + 1;
+  UINT32 CurentIndex;
 
   if (LastIndex >= MenuInfo->Info.OptionNum - 1) {
     CurentIndex = 0;
-    LastIndex = MenuInfo->Info.OptionNum - 1;
+  } else {
+    CurentIndex = LastIndex + 1;
   }
 
   MenuInfo->Info.OptionIndex = CurentIndex;
@@ -2324,8 +2328,10 @@ MenuVolumeDownFunc (OPTION_MENU_INFO *MenuInfo)
       DEBUG ((EFI_D_ERROR, "Failed to update fastboot option item\n"));
       return;
     }
+  } else if (MenuInfo->Info.MenuType == DISPLAY_MENU_MORE_OPTION) {
+    RefreshVerifiedBootOptionSelection (MenuInfo);
   } else {
-    UpdateBackground (MenuInfo, LastIndex, CurentIndex);
+    RefreshUnlockConfirmSelection (MenuInfo);
   }
 }
 

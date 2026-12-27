@@ -370,6 +370,19 @@ UINT64 DivU64x32 (IN UINT64 Dividend, IN UINT32 Divisor) {
   return (Divisor == 0U) ? 0ULL : (Dividend / Divisor);
 }
 
+UINT64 DivU64x32Remainder (IN UINT64 Dividend, IN UINT32 Divisor, OUT UINT32 *Remainder OPTIONAL) {
+  if (Divisor == 0U) {
+    if (Remainder) *Remainder = 0U;
+    return 0ULL;
+  }
+  if (Remainder) *Remainder = (UINT32)(Dividend % Divisor);
+  return Dividend / Divisor;
+}
+
+UINT64 MultU64x32 (IN UINT64 A, IN UINT32 B) {
+  return A * (UINT64)B;
+}
+
 UINT64 MultU64x64 (IN UINT64 A, IN UINT64 B) {
   return A * B;
 }
@@ -1058,6 +1071,15 @@ static EFI_STATUS EFIAPI SimCalculateCrc32 (IN VOID *Data, IN UINTN DataSize, OU
   return EFI_SUCCESS;
 }
 
+static EFI_TPL EFIAPI SimRaiseTpl (IN EFI_TPL NewTpl) {
+  (void)NewTpl;
+  return TPL_CALLBACK;
+}
+
+static VOID EFIAPI SimRestoreTpl (IN EFI_TPL OldTpl) {
+  (void)OldTpl;
+}
+
 static EFI_BOOT_SERVICES gBootServices = {
   SimHandleProtocol,
   SimLocateProtocol,
@@ -1065,7 +1087,9 @@ static EFI_BOOT_SERVICES gBootServices = {
   SimSetTimer,
   SimCloseEvent,
   SimCopyMemBs,
-  SimCalculateCrc32
+  SimCalculateCrc32,
+  SimRaiseTpl,
+  SimRestoreTpl
 };
 
 static EFI_SYSTEM_TABLE     gSystemTable     = { NULL, &gConOut };
@@ -1348,6 +1372,11 @@ EFI_STATUS VerifiedBootMenuShowScreen (OPTION_MENU_INFO *OptionMenuInfo, DISPLAY
 }
 
 EFI_STATUS VerifiedBootMenuUpdateShowScreen (OPTION_MENU_INFO *OptionMenuInfo) {
+  (void)OptionMenuInfo;
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS RefreshVerifiedBootOptionSelection (IN OPTION_MENU_INFO *OptionMenuInfo) {
   (void)OptionMenuInfo;
   return EFI_SUCCESS;
 }

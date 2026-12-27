@@ -23,23 +23,33 @@ flowchart LR
 | 模块职责 | 主要源文件（位于 `src_overlay/Platforms/QcomModulePkg/`） |
 | --- | --- |
 | 启动入口、VerifiedBoot / `devinfo` 只读回退 | `Library/BootLib/LinuxLoaderLib.c`、`Application/LinuxLoader/LinuxLoader.c` |
-| Fastboot 菜单、状态行刷新与按键处理 | `Library/BootLib/FastbootMenu.c`、`Library/BootLib/MenuKeysDetection.c` |
-| UI 绘制、双语渲染与开机提示横幅 | `Library/BootLib/DrawUI.c`、`Resources/pabl_i18n.json` |
+| Fastboot 磁贴菜单、设备信息表与按键处理 | `Library/BootLib/FastbootMenu.c`、`Library/BootLib/MenuKeysDetection.c` |
+| 2D Canvas 渲染引擎、双色主题、双语抗锯齿字库与开机横幅 | `Library/BootLib/PablCanvas.c`、`Library/BootLib/DrawUI.c`、`Resources/pabl_i18n.json` |
 | 重启原因、`PM_PON_SOFT_SPARE` 与 EDL 触发 | `Library/BootLib/ShutdownServices.c` |
 | 尾随内核容器规划、读写与校验 | `Library/BootLib/TrailingBoot.h`、`Library/BootLib/TrailingBoot.c` |
 | `DeviceInfo` 只读读取与数据源记录 | `Library/BootLib/DeviceInfo.h`、`Library/BootLib/DeviceInfo.c` |
 | OEM 扩展信息与 A/B 槽位重试保护 | `Library/BootLib/Board.c`、`Library/BootLib/PartitionTableUpdate.c` |
 | Fastboot 协议命令与 USB 描述符 | `Library/FastbootLib/FastbootCmds.c`、`Library/FastbootLib/UsbDescriptors.c` |
 
-## BDS 与 Fastboot 菜单
+## BDS 与图形化 Fastboot 菜单
 
-BDS 阶段移除多余启动项，直接引导 `LinuxLoader.efi`。Fastboot 主菜单保留 5 项：`START`、`Reboot >`、`RPMB Operations >`、`Toggle Primary Boot OS`、`Language: EN / 中文`。冷重启与电源控制收归 `Reboot >` 二级菜单（`PABL-FB`、`Bootloader`、`Recovery`、`FastbootD`、`Android`、`ESP`、`EDL`、`Power Off`），切换二级菜单时仅重绘顶部选项栏，保留中部设备信息与底部 1/3 调试日志区。
+BDS 阶段移除多余启动项，直接引导 `LinuxLoader.efi`。图形化 Fastboot 界面基于 `PablCanvas.c` 自研 2D 离屏 Canvas 与 `GOP->Blt` 脏矩形局部提交实现，设计语言对齐 OTA Bridge WebUI 的 Breed 极简控制台风格（直角单双线边框、紧凑顶栏矢量徽章与底部 1/3 屏幕黑底串口终端区共存）：
 
-### 双语支持（`PablI18nLib`）
+- 一级主菜单采用单行横向 Metro 大磁贴布局（聚焦项加宽加高并在下方描述栏实时展示当前配置值），包含 5 个入口：`START`、`Reboot Options`、`RPMB Options`（`PcdPablNoAvbSupported == FALSE` 时隐藏）、`Device Info`、`PABL Settings`。
+- `Reboot Options` 二级磁贴菜单收纳 `PABL-FB`、`Bootloader`、`Recovery`、`FastbootD`、`Android`、`UEFI ESP`、`9008 (EDL)`、`Power Off` 与 `Back`，窄竖屏或磁贴溢出视口时随音量键即时左右平移视口（无过渡动画）。
+- `Device Info` 二级页以 Breed 带边框键值表格呈现硬件规格、序列号、槽位、尾随启动、区域锁、Super 健康度与电池电压（横屏高分屏自动左右双栏分表，竖屏单栏全宽表）；同时一级主菜单保留紧凑状态摘要并在触发低电量、OTA 更新或深夜提示时即时展示告警条。
+- `PABL Settings` 二级磁贴菜单收纳 `Primary Boot OS`、`Language`、条件显示的 `AVB2 Passthrough` / `NO_AVB ORANGE` 开关，以及预留的 `User Agreement` 与 `Color Mode` 无动作占位桩磁贴。
+- 所有破坏性确认页（Bootloader 解锁/回锁、关键分区解锁/回锁、清零防回滚索引、切换区域锁、切换校验启动模式）、首次启动用户协议页（标题栏右上角含可循环聚焦的紧凑语言切换钮）及拒绝协议后的恢复原厂模式页均不使用磁贴布局，统一采用上半部 Breed 红色边框警告框 + 底部纵向堆叠矩形按钮。
 
-所有屏幕文案集中定义于 `Resources/pabl_i18n.json`，构建时由 `scripts/gen_pabl_i18n.py` 生成枚举与静态子集字库表（仅收录实际用到的非 ASCII 码点）。全局界面语言默认英文，可运行时切换为简体中文并持久化至 `misc + 0x1000`；首次启动许可条款页则默认以简体中文独立显示（点选不同意进入恢复原厂受限页时会在本次启动内存中继承条款页语言，点选同意后其余页面仍听从 `misc + 0x1000`）。语言切换仅影响屏幕 UI，所有 `fastboot getvar` / `oem` 协议应答与串口 / `logfs` 日志始终保持英文 ASCII。
+### 双语抗锯齿字库与 RTC 日夜双色主题（`PablI18nLib` / `PablCanvas`）
 
-### `RPMB Operations >` 二级菜单
+所有屏幕文案集中定义于 `Resources/pabl_i18n.json`，构建时由 `scripts/gen_pabl_i18n.py` 调用 FreeType 从开源字体 `DejaVuSansMono`（ASCII 常体与粗体）与 `DroidSansFallbackFull`（非 ASCII / CJK 子集）离线烘焙 36px 基准 `4-bit`（16 级灰度 Alpha）抗锯齿紧凑包围盒字形表，运行时按目标字号双线性插值并 Alpha 混合上屏，完全不依赖 `HiiFont` 8x19 点阵字体。
+
+全屏 GUI 界面根据 `misc + 0x2100` 的 `PABL_RTC_ANCHOR` 与 PMIC RTC 原始秒计数自动切换日夜双色主题：存在有效 RTC 锚点且本地时间处于 `07:00` 至 `17:59` 时启用浅色主题（`#EFEFEF` 背景 / `#FFFFFF` 卡片），无锚点或处于 `18:00` 至次日 `06:59` 时默认采用纯黑底深色主题（`#000000` 背景匹配原厂开机第一屏）。正常启动阶段的 `Y = 76%` 第一屏开机叠加提示横幅固定采用纯黑底抗锯齿样式以无缝融入原厂开机 Logo。
+
+全局界面语言默认英文，可在 `PABL Settings` 中运行时切换为简体中文并持久化至 `misc + 0x1000`；首次启动许可条款页默认以简体中文独立显示（点选不同意进入恢复原厂受限页时会在本次启动内存中继承条款页语言，点选同意后其余页面仍听从 `misc + 0x1000`）。语言切换仅影响屏幕 UI，所有 `fastboot getvar` / `oem` 协议应答与串口 / `logfs` 日志始终保持英文 ASCII。
+
+### `RPMB Options` 二级菜单
 
 在物理按键两步确认前提下提供常用 RPMB 管理入口，无需提前通过 USB 开启易失性 `oem allow-rpmb-operations`：
 
@@ -60,16 +70,18 @@ BDS 阶段移除多余启动项，直接引导 `LinuxLoader.efi`。Fastboot 主�
 
 ## `misc` 分区布局与启动提示
 
-UFS `misc` 分区按偏移物理隔离各类跨层状态（结构体字段与 CRC32 校验细节见对应头文件）：
+UFS `misc` 分区按偏移物理隔离各类跨层状态（完整字节偏移表、内部保留字段、剩余空间与扩展分配核查清单详见 [`misc` 分区布局与空间规划](misc-partition-layout.md)）：
 
 | 偏移 | 区域 / 结构 | 读写方 | 用途 |
 | --- | --- | --- | --- |
 | `0x0000` | AOSP BCB | 标准 / PABL-FB | `Recovery` 与 `FastbootD` 引导标志 |
-| `0x1000` | `POST_ABL_MISC_CFG`（`'PABL'`） | PABL-FB 读写 | 默认启动目标（`pabl` / `esp` / `android`）、屏幕日志开关、早期内核日志开关（`ramoops`）、界面语言、`AVB2 Passthrough` / `NO_AVB ORANGE` 开关、一次性跳转标志（启动后即清零） |
+| `0x1000` | `POST_ABL_MISC_CFG`（`'PABL'`） | PABL-FB 读写 / `pabld` 读写 | 默认启动目标（`pabl` / `esp` / `android`）、屏幕日志开关、早期内核日志开关（`ramoops`）、界面语言、`AVB2 Passthrough` / `NO_AVB ORANGE` 开关、一次性跳转标志（启动后即清零） |
 | `0x2000` | `PABL_UPDATE_HINT`（`'PABU'`） | `pabld` 写 / PABL-FB 只读 | 远端最新版本与忽略版本，驱动开机更新提示横幅与菜单 `[Update: ...]` 标记 |
-| `0x2100` | `PABL_RTC_ANCHOR`（`'PABR'`） | `pabld` 写 / PABL-FB 只读 | 配合 PMIC RTC 原始计数器推算本地时间，在 `00:00–05:59` 显示深夜刷机提示（无锚点或异常时静默跳过） |
+| `0x2100` | `PABL_RTC_ANCHOR`（`'PABR'`） | `pabld` 写 / PABL-FB 只读 | 配合 PMIC RTC 原始计数器推算本地时间，驱动 GUI 日夜双色主题（`07:00–17:59` 浅色，其余时段或无锚点纯黑深色）并在 `00:00–05:59` 显示深夜刷机提示 |
 | `0x2200` | `PABL_BOOT_VER_STAMP`（`'PABV'`） | PABL-FB 写 / `pabld` 只读 | 跨层传递当前 PABL-FB 版本，避免向全局可读的 `ro.boot.*` 暴露引导器特征（内容未变时跳过写盘） |
-| `0x8000` | Virtual A/B | Android | 原厂保留 |
+| `0x3000` | `PABL_NO_AVB_VBH_STORE`（`'PVH2'`） | `pabld` 写 / PABL-FB 只读 | NO_AVB 场景下 A/B 双槽原厂整链 VerifiedBootHash 协调记录（兼容升级旧版 `'PVH1'`） |
+| `0x4000` | AOSP `WIPE_PACKAGE` | Android `uncrypt` / Recovery | A/B 设备恢复出厂与擦除暂存区（原厂保留） |
+| `0x8000` | AOSP `SYSTEM_SPACE`（Virtual A/B 等） | Android | 原厂保留 |
 
 启动判定与提示要点：
 

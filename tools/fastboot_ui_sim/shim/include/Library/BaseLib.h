@@ -21,6 +21,8 @@ RETURN_STATUS UnicodeStrToAsciiStrS (IN CONST CHAR16 *Source, OUT CHAR8 *Destina
 
 UINT64 DivU64x64Remainder (IN UINT64 Dividend, IN UINT64 Divisor, OUT UINT64 *Remainder OPTIONAL);
 UINT64 DivU64x32 (IN UINT64 Dividend, IN UINT32 Divisor);
+UINT64 DivU64x32Remainder (IN UINT64 Dividend, IN UINT32 Divisor, OUT UINT32 *Remainder OPTIONAL);
+UINT64 MultU64x32 (IN UINT64 Multiplicand, IN UINT32 Multiplier);
 UINT64 MultU64x64 (IN UINT64 Multiplicand, IN UINT64 Multiplier);
 
 #endif /* _SIM_BASE_LIB_H_ */

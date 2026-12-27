@@ -2,16 +2,17 @@
 
 [返回 README](../../README.md) | [小米设备适配速查](xiaomi.md) | [新设备适配完整指南](new-device-guide.md) | [平台适配与底层补丁](../platform-adaptation.md)
 
-本文档记录本分支为 Redmi Turbo 4 Pro（`onyx`）新增的 `sm8735/xiaomi-onyx` 设备档案、DXE 补丁、内存映射、固件基线与真机验证状态。
+本文档记录 Redmi Turbo 4 Pro（`onyx`）的 `sm8735/xiaomi-onyx` 设备档案、DXE 补丁、内存映射、固件基线与真机验证状态。
 
 ## 状态概览
 
 > [!CAUTION]
-> 本分支适配尚未经过完整测试，刷机存在变砖、数据丢失、硬件损坏等风险，因使用本分支代码或镜像造成的一切直接或间接后果均由使用者自行承担，作者不承担任何责任。
+> 本机型适配基于单一原厂固件基线与有限真机测试，刷机存在变砖、数据丢失、硬件损坏等风险，因使用本适配代码或镜像造成的一切直接或间接后果均由使用者自行承担。
 
-- 设备档案基于 HyperOS 4 `OS4.0.4.0.XOLCNXM`（Android 17）单一固件基线构建，NO_AVB 所需的旧版 `abl` 取自 HyperOS 3 `OS3.0.11.0.WOLCNXM`（Android 16）。
-- 已验证：`extract_dxe.py` 提取与严格哈希校验通过（64 个原厂 DXE、8 个补丁驱动、73 个 RawFiles 与 Android DTB），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`，真机 PABL-FB 菜单启动、尾随内核刷写及尾随引导进入内核正常；清除数据后默认 GREEN 模式首次进系统正常（`/data` 解密、KeyMint、多次重启）；`noavb-orange` 模式下可免清数据解密原 `/data` 并完整开机，配套 `pabl_ota_bridge` 模块（预构建文件 `modules/pabl_ota_bridge_onyx.zip`）在真机上运行正常。
-- 待补测：完整 OTA 流程（全量 A→B / B→A 迁移与切槽、增量 OTA）。
+- 设备档案基于 HyperOS 4 `OS4.0.4.0.XOLCNXM`（Android 17）单一固件基线构建，NO_AVB 所需的旧版 `abl` 取自 HyperOS 3 `OS3.0.11.0.WOLCNXM`（Android 16，bootloader `3.0.306.0`）；仅需刷入 `abl`，无需 `xbl`。
+- 已完成验证：`extract_dxe.py` 提取与严格哈希校验通过（64 个原厂 DXE、8 个补丁驱动、73 个 RawFiles 与 Android DTB），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`；真机完成 PABL-FB 菜单启动、尾随内核刷写与尾随引导进入内核、`OS4.0.4.0` 官方系统与基于其底层的 `OS4.0.100.2` 移植包启动、清除数据后默认 GREEN 模式首次进系统（`/data` 解密、KeyMint、多次重启）、`noavb-orange` 模式免清数据解密原 `/data` 完整开机、全量 OTA（A→B）以及配套 `pabl_ota_bridge` 模块（别名映射、`update_engine` hook、VBH 同步、`ksud_init_boot`、`Full OTA Ready`）。
+- `v3.1.0` 主干（`#244`）已使用同一设备档案重新干净构建与静态校验通过，并已在真机上完成菜单、尾随引导与系统启动复测（竖屏下磁贴页沿用 v3.1 既有横向滑动条布局）。
+- 待补测：增量 OTA、B→A 反向 OTA 等其余 OTA 变体。
 
 ## 硬件与固件基线
 
@@ -35,7 +36,7 @@
 | `vendor_boot.img` | `f95107c4b01912bd3921ec4224ee4fca90c7fd3d042bc7b31e046917557d154a` |
 | Android DTB（`Qualcomm Technologies, Inc. Tuna SoC`） | `1fa1615fe6cfa40c99473cad9ff562a5a6eea7b30836e48a4cb75a1494e0bd35` |
 
-## 本分支新增文件
+## 新增文件
 
 - `config/devices/sm8735/xiaomi-onyx.json`：设备声明档案。
 - `src_overlay/Platforms/PakalaPkg/Device/xiaomi-onyx/`：
@@ -112,7 +113,7 @@ python3 scripts/gpt_tool.py patch <OS4.0.4.0.XOLCNXM>/images/gpt_main4.bin \
 
 ## 刷入与启动流程要点
 
-1. 确认当前活动槽位为槽位 A：原厂 Fastboot 下 `fastboot getvar current-slot` 应为 `a`；若为 `b`，不要在原厂 Fastboot 下直接 `fastboot --set-active=a` 切槽（小米平台直接切槽容易黑砖），请通过系统 OTA 或完整线刷官方固件把设备刷成 A 槽（官方线刷脚本末尾自带 `set_active a`）。本分支的 GPT 更名与旧版 `abl` 流程均按槽位 `a` 适配（如使用槽位 `b` 需以 `--slot b` 重新生成 GPT 并相应刷入）。
+1. 确认当前活动槽位为槽位 A：原厂 Fastboot 下 `fastboot getvar current-slot` 应为 `a`；若为 `b`，不要在原厂 Fastboot 下直接 `fastboot --set-active=a` 切槽（小米平台直接切槽容易黑砖），请通过系统 OTA 或完整线刷官方固件把设备刷成 A 槽（官方线刷脚本末尾自带 `set_active a`）。本机型的 GPT 更名与旧版 `abl` 流程均按槽位 `a` 适配（如使用槽位 `b` 需以 `--slot b` 重新生成 GPT 并相应刷入）。
 2. 刷入旧版 `abl`（`OS3.0.11.0.WOLCNXM` 的 `abl.elf`）与修补后的分区表 `Fastboot_GPT_both4_A.bin`（原厂 Fastboot 的 `fastboot flash abl` / `fastboot flash partition:4`，或 EDL 写入对应分区），无需刷 `xbl`。
 3. 刷入 PABL-FB：将 `uefi_onyx_nosb_v4.img` 写入 `boot_a`（`fastboot flash boot <uefi_onyx_nosb_v4.img>` 或 EDL）。
 4. 刷入尾随内核：重启进入 PABL-FB 菜单并接受首次许可协议，在 PABL-FB 的 fastboot 下执行 `fastboot flash boot <boot.img>`（等价 `kernel_boot`，自动解析活动槽位）。更新 PABL-FB 前段使用 `fastboot flash pabl_fb <uefi_onyx_nosb_v4.img>`，不会触碰尾随内核。
@@ -123,7 +124,22 @@ python3 scripts/gpt_tool.py patch <OS4.0.4.0.XOLCNXM>/images/gpt_main4.bin \
 ## 验证记录
 
 - 提取：`Extracted 64 stock DXEs (8 patched strictly by config) + 73 RawFiles + verified DTB`。
-- 构建：WSL2（Ubuntu 26.04，LLVM 14.0.6，Python 3.11.18，`build.sh --device sm8735/xiaomi-onyx`）干净构建成功，`update.json` 版本 `v3.0.0 #236`；构建输出的镜像 BootImg v4 头 cmdline 含 `pabl_fb.device=sm8735/xiaomi-onyx` 与别名列表。
+- 构建：WSL2（Ubuntu 26.04，LLVM 14.0.6，Python 3.11.18，`build.sh --device sm8735/xiaomi-onyx`）干净构建成功。`v3.1.0` 主干重新构建产物为 `update.json` 版本 `v3.1.0 #244`（`uefi_onyx_nosb_v4.img`，2,686,976 字节，sha256 `e3b9959f54b6d053ba5bf71562dced4b6233446f22fe6e8bd772a01880db2c76`），已真机复测通过；其余实机记录基于此前的 `v3.0.0 #236` 构建。构建输出的镜像 BootImg v4 头 cmdline 含 `pabl_fb.device=sm8735/xiaomi-onyx` 与别名列表。
 - 静态校验：`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`（含 EXFG / FontDxe / PmicDxe / QcomChargerDxeLA 必需项、Panel RawFiles、8 个补丁后哈希、9 个内存映射区域与 SMBIOS 断言）；`init_boot` 的 `/init` 中已核对存在 `InjectMiProductMountEntries` 与 `0x0004D401` 指令对。
 - 真机：按安装步骤先切到槽位 A，刷入修补后的分区表与旧版 `abl`，再刷入 PABL-FB 后成功启动菜单；尾随内核刷入成功并引导进入内核；默认 GREEN 模式下解锁态加密的 `/data` 解密失败落回 recovery；改用 `noavb-orange` 后无需清除数据，`vold` 正常解密并挂载 `/data`、`boot_completed` 约 20s 完成。`pabl_ota_bridge` 模块在真机运行正常：更名分区别名（`xbmeta_a` / `qvmfw_a` / `qvmfw_b`）建立、`update_engine` 瞬态 hook 成功、VBH 记录 `live_match=YES`、`boot_a` / `init_boot_a` RO shadow 就绪；`stock/slot_a/abl` 与 `xbl` 基线缺失，增量 OTA 待补基线。
-- 真机（默认 GREEN 清数据首次启动）：清除 `metadata` / `userdata` 后默认模式首次开机成功，`/proc/bootconfig` 为 `verifiedbootstate=green`、`keymaster=1`（无 `vbmeta.*` / `veritymode` 行），`/data` 正常解密挂载，KeyMint / 锁屏正常，多次重启稳定；重刷后的新系统中 `pabl_ota_bridge` 模块运行正常（`alias-map(3)`、`UpdateEngine Hook ACTIVE`、`Full OTA Ready: READY`），`Incr OTA Ready` 待导入原厂 `abl` / `xbl` 基线；完整 OTA 流程尚未实测。
+- 真机（默认 GREEN 清数据首次启动）：清除 `metadata` / `userdata` 后默认模式首次开机成功，`/proc/bootconfig` 为 `verifiedbootstate=green`、`keymaster=1`（无 `vbmeta.*` / `veritymode` 行），`/data` 正常解密挂载，KeyMint / 锁屏正常，多次重启稳定；重刷后的新系统中 `pabl_ota_bridge` 模块运行正常（`alias-map(3)`、`UpdateEngine Hook ACTIVE`、`Full OTA Ready: READY`），`Incr OTA Ready` 待导入原厂 `abl` / `xbl` 基线。
+- 真机（系统兼容与全量 OTA）：`OS4.0.4.0` 官方系统与基于其底层的 `OS4.0.100.2` 移植包均可正常启动，日常使用（含 Google 服务与 Play Integrity 检查）正常；经系统更新执行全量 OTA（A→B），`pabl_ota_bridge` 接管 `update_engine` 并完成迁移，重启后活动槽切换到 B 且正常进入系统，用户数据与 Root 保留。
+
+## 实机照片
+
+HyperOS 4.0.100.2 移植包（基于 `OS4.0.4.0.XOLCNXM`）、槽位 A、PABL-FB `v3.1.0`（`#244`）与配套 `pabl_ota_bridge` `v3.1.0`（`#246`）：
+
+![onyx 运行 HyperOS 4.0.100.2 关于本机页面](../assets/xiaomi-onyx-about.jpg)
+
+![PABL-FB v3.1.0 主菜单](../assets/xiaomi-onyx-pabl-fb.jpg)
+
+![Key Attestation 检查与 Root 环境](../assets/xiaomi-onyx-key-attestation.jpg)
+
+![pabl_ota_bridge 运行状态与诊断](../assets/xiaomi-onyx-ota-bridge-status.jpg)
+
+![pabl_ota_bridge WebUI 设备与版本状态](../assets/xiaomi-onyx-ota-bridge-webui.jpg)
