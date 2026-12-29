@@ -1,0 +1,353 @@
+name: Sync Upstream & Build zorn
+
+on:
+  schedule:
+    - cron: "17 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      force_build:
+        description: "Build even if upstream main has no new commits"
+        type: boolean
+        required: false
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: zorn-auto-build
+  cancel-in-progress: false
+
+env:
+  WORK_DIR: /home/runner/edkii_tb522_work
+  MU_ALOHA_COMMIT: 14ef986c8dd29dd82ef3067a1ebaa9cdd02450c1
+  CLO_ABL_TAG: KERNEL.PLATFORM.4.0.r1-15000-kernel.0
+  CLO_ABL_COMMIT: c63d5920b04d93c182adeb764d8befa796406ae6
+  NUGET_VERSION: "8.0.1"
+  NUGET_SHA256: 9d5477e6945035f9200391f20e42446590f8eab173a0fef5dd34c00e6f2e67b7
+  ANDROID_NDK_RELEASE: r29
+  ANDROID_NDK_REVISION: "29.0.14206865"
+  ANDROID_NDK_SHA256: 4abbbcdc842f3d4879206e9695d52709603e52dd68d3c1fff04b3b5e7a308ecf
+  CLANG_BIN: /usr/lib/llvm-14/bin/
+  CLANGPDB_BIN: /usr/lib/llvm-14/bin/
+  TARGET: sm8650/xiaomi-zorn
+  SEED_ASSET: sm8650-xiaomi-zorn.tar.xz
+
+jobs:
+  sync:
+    name: Sync fork zorn-support from upstream
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    outputs:
+      should_build: ${{ steps.sync.outputs.should_build }}
+      sha: ${{ steps.sync.outputs.sha }}
+      changed: ${{ steps.sync.outputs.changed }}
+
+    steps:
+      - name: Checkout fork zorn-support
+        uses: actions/checkout@v4
+        with:
+          ref: zorn-support
+          fetch-depth: 0
+          token: ${{ secrets.CI_PAT || secrets.FW_SEED_GH_TOKEN || github.token }}
+
+      - name: Merge upstream main
+        id: sync
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          FORCE_BUILD: ${{ inputs.force_build }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/WASDDestroy/post-abl-fastboot.git
+          git fetch upstream main --no-tags
+          upstream_sha="$(git rev-parse upstream/main)"
+          behind="$(git rev-list --count HEAD..upstream/main)"
+          changed=false
+          if [ "${behind}" -gt 0 ]; then
+            echo "Upstream main is ${behind} commit(s) ahead; merging ${upstream_sha}..."
+            if ! git merge --no-edit upstream/main -m "chore(ci): sync upstream main ${upstream_sha}"; then
+              echo "::error::Merge conflict while syncing upstream/main into zorn-support. Resolve manually."
+              exit 1
+            fi
+            git push origin HEAD:zorn-support
+            changed=true
+          else
+            echo "Fork zorn-support is already up to date with upstream/main (${upstream_sha})."
+          fi
+
+          should_build=false
+          if [ "${changed}" = "true" ] || { [ "${EVENT_NAME}" = "workflow_dispatch" ] && [ "${FORCE_BUILD:-false}" = "true" ]; }; then
+            should_build=true
+          fi
+          echo "changed=${changed}"
+          echo "should_build=${should_build}"
+          sha="$(git rev-parse HEAD)"
+          {
+            echo "changed=${changed}"
+            echo "should_build=${should_build}"
+            echo "sha=${sha}"
+          } >> "${GITHUB_OUTPUT}"
+
+  build-image:
+    name: Build & verify zorn image
+    needs: [sync]
+    if: needs.sync.outputs.should_build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+
+    steps:
+      - name: Free disk space on runner
+        run: |
+          df -h
+          sudo rm -rf \
+            /usr/local/lib/android \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout synced zorn-support
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install LLVM-14 and EDK2 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-14 \
+            lld-14 \
+            llvm-14 \
+            gcc-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu \
+            libc6-dev-arm64-cross \
+            linux-libc-dev-arm64-cross \
+            mono-devel \
+            ca-certificates-mono \
+            build-essential \
+            uuid-dev \
+            nasm \
+            acpica-tools \
+            rsync \
+            curl \
+            git \
+            xz-utils \
+            ca-certificates \
+            fonts-dejavu-core \
+            fonts-droid-fallback \
+            libfreetype6
+          /usr/lib/llvm-14/bin/clang --version | grep -q "14\."
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
+          test -f /usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf
+
+      - name: Restore pinned mu_aloha_platforms + key submodules cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WORK_DIR }}/mu_aloha_platforms
+          key: mu-aloha-submods-${{ env.MU_ALOHA_COMMIT }}-${{ hashFiles('scripts/init_mu_submodules.sh') }}
+
+      - name: Cache CLO ABL EDK2 baseline
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WORK_DIR }}/clo_abl_edk2
+          key: clo-abl-${{ env.CLO_ABL_TAG }}-${{ env.CLO_ABL_COMMIT }}
+
+      - name: Cache NuGet binary and packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.WORK_DIR }}/bin
+            ${{ env.WORK_DIR }}/.nuget/packages
+          key: nuget-${{ env.NUGET_VERSION }}-${{ env.NUGET_SHA256 }}-${{ env.MU_ALOHA_COMMIT }}
+
+      - name: Cache pip downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-ubuntu2404-py311-${{ hashFiles('scripts/requirements.lock.txt') }}
+
+      - name: Setup pinned upstream repositories and Python venv
+        run: bash scripts/setup_wsl_env.sh
+
+      - name: Fetch firmware seed & extract DXE
+        env:
+          GH_TOKEN: ${{ secrets.FW_SEED_GH_TOKEN || secrets.CI_PAT }}
+          SEED_REPO: ${{ vars.FW_SEED_REPO || 'ZZJZY/post-abl-fastboot-seeds' }}
+          SEED_TAG: ${{ vars.FW_SEED_TAG || 'seeds-v1' }}
+          SEED_PASSPHRASE: ${{ secrets.FW_SEED_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::Repository secret FW_SEED_GH_TOKEN is not configured; it must be able to read ${SEED_REPO}@${SEED_TAG}."
+            exit 1
+          fi
+          SEED_TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${SEED_TMP_DIR}"' EXIT
+          SEED_PATH="${SEED_TMP_DIR}/${SEED_ASSET}"
+          echo "Downloading firmware seed ${SEED_ASSET} from ${SEED_REPO}@${SEED_TAG}..."
+          if gh release download "${SEED_TAG}" \
+            --repo "${SEED_REPO}" \
+            --pattern "${SEED_ASSET}" \
+            --dir "${SEED_TMP_DIR}"; then
+            :
+          elif [[ -n "${SEED_PASSPHRASE:-}" ]] && gh release download "${SEED_TAG}" \
+            --repo "${SEED_REPO}" \
+            --pattern "${SEED_ASSET}.enc" \
+            --dir "${SEED_TMP_DIR}"; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+              -pass env:SEED_PASSPHRASE \
+              -in "${SEED_PATH}.enc" \
+              -out "${SEED_PATH}"
+            rm -f "${SEED_PATH}.enc"
+          else
+            echo "ERROR: Failed to download ${SEED_ASSET} from ${SEED_REPO}@${SEED_TAG}." >&2
+            exit 1
+          fi
+          test -s "${SEED_PATH}"
+          python3 scripts/extract_dxe.py --device "${TARGET}" --firmware "${SEED_PATH}"
+
+      - name: Clean build zorn image
+        env:
+          CLEAN_BUILD: "1"
+          GENERATE_UPDATE_JSON: "0"
+          EXPORT_PATCH: "0"
+        run: bash scripts/build.sh --target "${TARGET}" --clean
+
+      - name: Verify rebuilt zorn image
+        run: python3 scripts/verify_rebuilt_images.py --device-spec "${TARGET}"
+
+      - name: Package image and compute checksums
+        id: package
+        run: |
+          LLVM_VER="$(/usr/lib/llvm-14/bin/clang --version | head -n 1)"
+          GCC_VER="$(aarch64-linux-gnu-gcc --version | head -n 1)"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          BUILD_DATE="$(date -u +%Y%m%d)"
+          BUILD_TS="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+          python3 scripts/package_release.py \
+            --device-spec "${TARGET}" \
+            --variant nosb_debug \
+            --build-date "${BUILD_DATE}" \
+            --llvm-version "${LLVM_VER}" \
+            --gcc-version "${GCC_VER}" \
+            --build-timestamp "${BUILD_TS}" \
+            --short-sha "${SHORT_SHA}" \
+            --meta-out "output/dist/${TARGET}/BUILD_META.env"
+          ls -lh "output/dist/${TARGET}/"
+          cat "output/dist/${TARGET}/SHA256SUMS.txt"
+          echo "short_sha=${SHORT_SHA}" >> "${GITHUB_OUTPUT}"
+
+      - name: Upload zorn image artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pabl-fb-zorn-${{ needs.sync.outputs.sha }}
+          path: output/dist/sm8650/xiaomi-zorn
+          retention-days: 7
+          if-no-files-found: error
+
+  build-module:
+    name: Build companion Magisk module
+    needs: [sync]
+    if: needs.sync.outputs.should_build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout synced zorn-support
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.sync.outputs.sha }}
+          fetch-depth: 0
+
+      - name: Install host test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang llvm zlib1g-dev python3 curl unzip
+
+      - name: Check preinstalled pinned Android NDK
+        id: check-ndk
+        run: |
+          set -euo pipefail
+          PRE_DIR="/usr/local/lib/android/sdk/ndk/${ANDROID_NDK_REVISION}"
+          PRE_REV=""
+          if [[ -f "${PRE_DIR}/source.properties" ]]; then
+            PRE_REV="$(awk -F= '/^[[:space:]]*Pkg\.Revision[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "${PRE_DIR}/source.properties")"
+          fi
+          if [[ "${PRE_REV}" == "${ANDROID_NDK_REVISION}" ]] && \
+             [[ -x "${PRE_DIR}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang" ]]; then
+            echo "preinstalled=true" >> "${GITHUB_OUTPUT}"
+            echo "ndk_root=${PRE_DIR}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "preinstalled=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Cache pinned Android NDK
+        if: steps.check-ndk.outputs.preinstalled != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WORK_DIR }}/ndk/android-ndk-${{ env.ANDROID_NDK_RELEASE }}
+          key: android-ndk-${{ env.ANDROID_NDK_RELEASE }}-${{ env.ANDROID_NDK_REVISION }}-${{ env.ANDROID_NDK_SHA256 }}
+
+      - name: Provision pinned Android NDK
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.check-ndk.outputs.preinstalled }}" == "true" ]]; then
+            NDK_ROOT="${{ steps.check-ndk.outputs.ndk_root }}"
+          else
+            NDK_BASE="${WORK_DIR}/ndk"
+            NDK_ROOT="${NDK_BASE}/android-ndk-${ANDROID_NDK_RELEASE}"
+            mkdir -p "${NDK_BASE}"
+            CACHED_REV=""
+            if [[ -f "${NDK_ROOT}/source.properties" ]]; then
+              CACHED_REV="$(awk -F= '/^[[:space:]]*Pkg\.Revision[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "${NDK_ROOT}/source.properties")"
+            fi
+            if [[ "${CACHED_REV}" != "${ANDROID_NDK_REVISION}" ]]; then
+              rm -rf "${NDK_ROOT}" "${NDK_BASE}/.unpack.tmp"
+              ZIP_TMP="/tmp/android-ndk-${ANDROID_NDK_RELEASE}-linux.zip"
+              NDK_URL="https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELEASE}-linux.zip"
+              curl -fsSL --retry 3 --retry-delay 5 -o "${ZIP_TMP}" "${NDK_URL}"
+              echo "${ANDROID_NDK_SHA256}  ${ZIP_TMP}" | sha256sum -c -
+              mkdir -p "${NDK_BASE}/.unpack.tmp"
+              unzip -q "${ZIP_TMP}" -d "${NDK_BASE}/.unpack.tmp"
+              rm -f "${ZIP_TMP}"
+              mv "${NDK_BASE}/.unpack.tmp/android-ndk-${ANDROID_NDK_RELEASE}" "${NDK_ROOT}"
+              rm -rf "${NDK_BASE}/.unpack.tmp"
+            fi
+          fi
+          ACTUAL_REV="$(awk -F= '/^[[:space:]]*Pkg\.Revision[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "${NDK_ROOT}/source.properties")"
+          if [[ "${ACTUAL_REV}" != "${ANDROID_NDK_REVISION}" ]]; then
+            echo "ERROR: Provisioned NDK revision '${ACTUAL_REV}' != expected '${ANDROID_NDK_REVISION}'" >&2
+            exit 1
+          fi
+          NDK_BIN_PATH="${NDK_ROOT}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "${NDK_BIN_PATH}/aarch64-linux-android35-clang"
+          echo "NDK_BIN=${NDK_BIN_PATH}" >> "${GITHUB_ENV}"
+          echo "EXPECTED_NDK_REVISION=${ANDROID_NDK_REVISION}" >> "${GITHUB_ENV}"
+
+      - name: Build module & run host tests
+        run: |
+          bash scripts/build.sh --target ota_module
+          test -f output/target/common/pabl_ota_bridge.zip
+          sha256sum output/target/common/pabl_ota_bridge.zip
+
+      - name: Upload companion module ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: pabl-ota-bridge-zorn-${{ needs.sync.outputs.sha }}
+          path: output/target/common/pabl_ota_bridge.zip
+          retention-days: 7
+          if-no-files-found: error
