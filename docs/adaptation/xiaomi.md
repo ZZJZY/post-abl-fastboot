@@ -10,6 +10,7 @@
 - Redmi K90 Ultra（`sm8750/xiaomi-warsaw`）
 - Redmi K90（`sm8750/xiaomi-annibale`）
 - Redmi Turbo 4 Pro（`sm8735/xiaomi-onyx`）
+- Redmi K80（`sm8650/xiaomi-zorn`）
 - Xiaomi Pad 8 Pro（`sm8750/xiaomi-piano`）
 - Xiaomi 12S（`sm8475/xiaomi-mayfly`）
 
@@ -121,6 +122,20 @@
     - BootImg v4 输出。
   - 运行环境与注意事项：
     - 启动 `NO_AVB` 需配对取自 `OS3.0.11.0.WOLCNXM`（bootloader `3.0.306.0`）的旧版 `abl`（仅需 `abl`，无需 `xbl`）。
+- `sm8650/xiaomi-zorn`（Redmi K80 / `zorn` / 型号 `24117RK2CC`，SM8650 / `LanaiPkg`（`silicon: Sm8650`））：
+  - 锁定 HyperOS `OS4.0.3.0.XOKCNXM` 单一原厂固件基线提取构建，干净构建与静态校验通过，尚未实机验证（详见下文专项说明）。
+  - 已实现：
+    - 新建 `LanaiPkg` 平台包与 `Sm8650` `QcomPkg` 参数覆盖（GIC `0x17100000` / GICR `0x17180000` / ITS `0x17140000`、SM8650、8 Gen 3）
+    - `1440x3200` LTPO OLED 屏幕适配（原厂 `Panel_O11_42_02_0a_amoled_dsc_cmd.xml` / `Panel_O11_42_02_0b_amoled_dsc_cmd.xml`）
+    - 开源 `AndromedaPkg/Driver/FontDxe/FontDxe.inf`
+    - 36 字节开源 `ACPI/DSDT.aml` 头部桩
+    - `HWFence Shmem` 内存隔离
+    - 7 个针对 `OS4.0.3.0.XOKCNXM` 驱动重新定位的 Post-ABL DXE 补丁（无 `EXFG` / `QupDxe`；`PmicDxe` 内以 4 字节分支重定向到只读 QBG `pon_ocv` 电压估算）
+    - `OemPlatformLibXiaomi` 厂商扩展
+    - Pineapple v2 SoC DTB 校验
+    - BootImg v4 输出。
+  - 运行环境与注意事项：
+    - 启动 `NO_AVB` 预计需配对旧版支持 NO_AVB 的零售 `abl`（取自 2024-12 旧固件，仅需刷入 `abl`，无需刷 `xbl`），该组合尚未实机验证。
 - `sm8475/xiaomi-mayfly`（Xiaomi 12S / `mayfly` / 内部代号 `L3S`，SM8475 / Cape / `WaipioPkg`）：
   - 锁定 `FACTORY-MAYFLY-22.06.22_12.0` 单一工厂固件基线提取构建并在 HyperOS `OS3.0.3.0.VLTCNXM` 真机上完成全功能实测验证。
   - 已实现：
@@ -485,6 +500,128 @@ bash scripts/build.sh --target sm8735/xiaomi-onyx
 
 ```powershell
 python scripts\verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx
+```
+
+## Redmi K80（`sm8650/xiaomi-zorn`）专项说明
+
+`sm8650/xiaomi-zorn` 基于 Qualcomm SM8650（Lanai），新建平台包 `LanaiPkg`（`silicon: Sm8650`，`QcomPkg` 种子仍为 `Silicon/QC/Sm8850/QcomPkg`，并以 `src_overlay/Silicon/QC/Sm8650/QcomPkg/QcomPkg.dsc.inc` 覆盖平台参数）与 HyperOS `OS4.0.3.0.XOKCNXM` 适配，复用 `haotian` / `dada` / `onyx` 的 NO_AVB 流程（`supports_no_avb: true`、`has_xiaomi_miproduct_noavb_patch: true`），不加载 `GlinkDxe`，`TzDxeLA.efi` 保持原厂未修改。当前固件基线不含 `QupDxe` 与 `EXFG`，因此不再使用 176 字节 `EXFG` 跳板，改为在 `PmicDxe` 内部将 `pm_chg_get_vbatt` 重定向到同驱动只读 QBG 电压估算函数。
+
+当前状态：干净构建与 `verify_rebuilt_images.py` 静态校验通过，尚未实机验证。
+
+### 硬件与固件基线
+
+| 项目 | 参数 |
+| --- | --- |
+| 机型 / 代号 / 型号 | Redmi K80 / `zorn` / `24117RK2CC` |
+| SoC / 平台包 | SM8650 / `LanaiPkg`（`silicon: Sm8650`） |
+| 固件基线 | `OS4.0.3.0.XOKCNXM`（`uefi.elf`、`vendor_boot.img`、`Qualcomm Technologies, Inc. Pineapple v2 SoC` DTB） |
+| 显示 | `1440x3200` LTPO OLED（原厂 `Panel_O11_42_02_0a_amoled_dsc_cmd.xml` / `Panel_O11_42_02_0b_amoled_dsc_cmd.xml`），控制台 `180` 列 x `168` 行，SMBIOS `Xiaomi` / `Redmi K80` / `zorn` |
+| UEFI 加载窗口 / 输出镜像 | `0xFF400000`（`0x00400000`）；`uefi_zorn_nosb_v4.img`（BootImg v4，pagesize 4096，os_version 14.0.0，2026-10-01） |
+| OEM 配置 | `OemPlatformLibXiaomi.inf`，`has_xiaomi_miproduct_noavb_patch: true`，`fastboot_hotkey: vol_up_down`（`SCAN_ESC`），`supports_no_avb: true` |
+| 字体与未加载驱动 | 开源 `AndromedaPkg/Driver/FontDxe/FontDxe.inf` 与 36 字节开源 `ACPI/DSDT.aml` 桩、72 字节 `linux-zorn.dtb` 桩；不加载 `GlinkDxe`（GUID `7942a7eb-b7d5-4e2e-b908-831e4de55b58`） |
+
+原厂固件基线哈希：
+
+| 文件 | SHA-256 |
+| --- | --- |
+| `uefi.elf` | `32d132d28c9885df5a5793d4200f282c153dfebd841c4e5ee33ee621a157ef10` |
+| `vendor_boot.img` | `88a64734feb09f1c1fe99447a32942b2860a398b769e23eec58efea1264d1fce` |
+| Android DTB（`Qualcomm Technologies, Inc. Pineapple v2 SoC`） | `451d15ec5932f66ff21728fb128e741fefb59c795730bdb31e2ceceb9e40b231` |
+
+新增声明与覆盖层文件：
+
+- `config/devices/sm8650/xiaomi-zorn.json`：设备声明档案。
+- `src_overlay/Platforms/LanaiPkg/`：`LanaiNoSb.dsc`、`Lanai.dsc`、`Lanai.fdf`（`[FD.SM8650_EFI]`，基址 `0xFF400000`，`0x00400000`）、`LanaiPkg.dec`、`PlatformBuild*.py`（`SiliconName = Sm8650`、`PlatformName = Lanai`）、`Library/SecProtocolFinderLib/`（`LanaiSecFinder`）、`Include/ACPI.inc`、`Include/FDT.inc`、`Include/ACPI/*.aml`、`Include/Resources/RegulatoryLogos.png`。
+- `src_overlay/Platforms/LanaiPkg/Device/xiaomi-zorn/`：`DXE.dsc.inc`（63 个组件：62 个原厂 DXE + 开源 `FontDxe`）、`DXE.inc`（63 条 INF + 71 个去重 RawFiles，连同 `uefiplat.cfg` 共 72 项）、`APRIORI.inc`（84 条 INF）、`Defines.dsc.inc`、`PcdsFixedAtBuild.dsc.inc`（`1440x3200`、`PcdABLProduct = zorn`、`PcdBootHwWdogGuard = TRUE`、`PcdPablNoAvbSupported = TRUE` 等）、`Library/PlatformMemoryMapLib/`、`Library/PlatformConfigurationMapLib/`、36 字节 `ACPI/DSDT.aml` 桩与 72 字节 `DeviceTreeBlob/Linux/linux-zorn.dtb` 桩。
+- `src_overlay/Silicon/QC/Sm8650/QcomPkg/QcomPkg.dsc.inc`：GIC `0x17100000` / GICR `0x17180000` / ITS `0x17140000`（取自 `OS4.0.3.0.XOKCNXM` vendor_boot DTB）、`PcdSystemMemoryBase = 0x80000000`、`PcdCpuVectorBaseAddress = 0xA7600000`、PrePi 栈 `0xA760D000` / `0x00040000`、UART `0x00A9C000`、`Snapdragon (TM) 8 Gen 3` / `SM8650`、8 核 2 簇。
+- `src_overlay/build_cfg/sm8650.json`：PostBuild boot 打包配置（`Sm8650` / `LanaiPkg` / `0xFF400000`）。
+- `config/devices/qcom_dxe_guids.json`：新增 `by_package.LanaiPkg`（与 `PakalaPkg` 一致的 `FvUtilsDxe` / `ShmBridgeDxeLA` / `VerifiedBootDxe` GUID）。
+
+### Redmi K80（`zorn` / `OS4.0.3.0.XOKCNXM`）补丁偏移
+
+- `ClockDxe.efi`（`@0x07D3C -> 00008052`）：将 `Clock_InitCESTA` 调用替换为 `mov w0, #0`，跳过二次时钟重初始化失败分支。
+- `SPMIDxe.efi`（`@0x0154C -> 00008052c0035fd6`、`@0x02E58 -> 00008052c0035fd6`）：拦截 SPMI 写路径并跳过 Post-ABL 二次初始化。
+- `QcomWDogDxe.efi`（`@0x022A4 -> 00008052c0035fd6`）：跳过二次看门狗初始化。
+- `UFSDxe.efi`（`@0x0B008 -> 210080d2db060094`、`@0x12164 -> 06000014`、`@0x1A4B0 -> 00008052c0035fd6`）：保留原厂 ABL 初始化好的 UFS 控制器状态并跳过二次 IOMMU / UFS 初始化。
+- `UsbConfigDxe.efi`（`@0x041E8 -> 96000014`、`@0x0561C -> 0d000014`）：跳过二次 USB IOMMU 绑定并在 `ExitBootServices` 时保留 USB0 控制器状态。
+- `PmicDxe.efi`（`@0x143EC -> 00008052c0035fd6`、`@0x1DAB4 -> 00008052c0035fd6`、`@0x191D4 -> a8000014`）：跳过二次 PMIC 初始化并对 SPMI 长写包装函数实施写保护；`pm_chg_get_vbatt`（原 VADC 采样路径）经 4 字节分支重定向至同驱动内的只读 QBG `ACC0` / `ACC1` `pon_ocv` 电压估算函数（`0x19474`，仅使用只读 SPMI 读与 PMIC 电池信息协议，输出 mV）。本基线无 `EXFG` 驱动。
+- `QcomChargerDxeLA.efi`（`@0x0F00C -> e0031faa`、`@0x0F014 -> 22038052`）：跳过 `BATT_THERM` ADC 查询并固定返回 `25` °C。
+- 全部 7 个驱动补丁区间已核实无 `.reloc` 重定位冲突；补丁偏移、字节与打补丁后 SHA-256 均锁定在 `config/devices/sm8650/xiaomi-zorn.json` 的 `verify.dxe_binary_patches` 与 `firmware_extract.patched_dxe_sha256` 中，提取阶段由 `scripts/extract_dxe.py` 严格校验。
+
+### 内存映射校验（`PlatformMemoryMapLib`）
+
+内存映射取自 `OS4.0.3.0.XOKCNXM` 的 `xbl_config` memorymap 与 vendor_boot DTB 保留区（`NOMAP`、`RSRV0`、`XBL DT`、`Minidump`、`AOP`、`UEFI Log`、`SMEM`、`PvmFw`、`Global SYNC`、`XBL Ramdump`、`PIL Reserved`、`Display Demura`、`DBI Dump`、`FD Reserved I/II`、`CPU Vectors`、`Info Blk`、`MMU PageTables`、`Log Buffer`、`UEFI Stack`、`SEC Heap`、`Sched Heap`、`FV Region`、`UEFI RESV`、`Kernel`、`DXE Heap`、`Display Reserved`、`Kernel Log`、`HWFence Shmem`、`UEFI FD` 以及 IMEM / 外设寄存器区）。`verify_rebuilt_images.py` 按 `verify.memory_map_checks` 校验以下 9 个区域：
+
+| 区域 | 起始地址 / 大小 |
+| --- | --- |
+| Global SYNC | `0x82600000` / `0x00100000` |
+| FD Reserved I | `0xA7000000` / `0x00400000` |
+| UEFI Stack | `0xA760D000` / `0x00040000` |
+| Display Demura | `0xA3600000` / `0x02B00000` |
+| DXE Heap | `0xB8000000` / `0x1BA00000` |
+| Display Reserved | `0xFC400000` / `0x02B00000` |
+| Kernel Log | `0xFEF00000` / `0x00200000` |
+| HWFence Shmem | `0xFF100000` / `0x002DD000` |
+| UEFI FD | `0xFF400000` / `0x00400000` |
+
+`PlatformConfigurationMapLib` 配置 `DloadCookieAddr = 0x01FD9000`。其中 `Kernel Log`（位于 `Display Reserved` 末尾 `0xFEF00000` 与 `HWFence Shmem` 起始 `0xFF100000` 之间的 2 MiB 空隙）与 `UEFI FD` 窗口（`HWFence Shmem` 末尾 `0xFF3DD000` 与 `llcc_lpi_region` 起始 `0xFF800000` 之间的 4 MiB 空隙）为按新固件内存分布规划的空闲区间，尚未实机验证。
+
+### NO_AVB 静态 VBH 兜底（`no_avb_vbh`）
+
+首次安装且 `misc + 0x3000` 尚无 `PVH2` 记录时，使用由 `OS4.0.3.0.XOKCNXM` 原厂链计算的静态基线：
+
+- `vbmeta_chain_size`: `13504`（`vbmeta` 7424 + `boot` 1728 + `recovery` 1472 + `vbmeta_system` 2880）
+- `os_version`: `229376`（14.0.0），`security_patch`: `2474`（2026-10）
+- `digest_sha256`: `9965cef18587994fc38bd8c8a467f0770b3dc82f483a1918ec90a2333ef01404`
+
+手动更换固件版本后需通过 `pabld capture-vbh` 将新原厂链写入 `PVH2` 记录，或重新生成该静态兜底。
+
+### GPT 与旧版引导组件
+
+启动 NO_AVB 需配对旧版支持 NO_AVB 的零售 `abl`（取自 2024-12 旧固件 `abl.elf`；仅需刷入 `abl`，无需刷 `xbl`，与 `OS4.0.3.0.XOKCNXM` 的 `xbl` 组合尚未实机验证）。一键解锁工具附带的 `gpt_both4.bin` 使用另一种更名方式（`vbmeta` 改为 `sbxiaomi`），与 PABL-FB 的 `noavb-rename` 不兼容，不要混用。
+
+| 文件 | SHA-256 |
+| --- | --- |
+| 旧版 `abl.elf`（2024-12 旧固件） | `2aa07e74f5b645d15e3133259254e2b141a05b69d8d5c527fe7ec9819272b986` |
+| 新固件 `OS4.0.3.0.XOKCNXM` `abl.elf`（非本适配所需旧版 `abl`） | `177f22c446cd8af9d8df13f21f5759d132a195c227c492e974b77a9178df7306` |
+
+槽位 `a` 的零空洞更名 GPT（由 `OS4.0.3.0.XOKCNXM` 的 `gpt_main4.bin` 生成）：
+
+```bash
+python3 scripts/gpt_tool.py patch <OS4.0.3.0.XOKCNXM>/images/gpt_main4.bin \
+  --mode noavb-rename --slot a --fastboot-both --out-dir out/gpt_zorn
+```
+
+- `out/gpt_zorn/Fastboot_GPT_both4_A.bin`：45056 字节，`sha256 = 75cd206569d6c7531af11a5ab9c5044a2e8df9bccc4ca6a9b8c99c6c7e659fcc`，用于原厂 Fastboot `fastboot flash partition:4` 或 EDL 写入 LUN4 PrimaryGPT；`gpt_tool.py verify` 通过。
+- 更名内容：仅 `vbmeta_a -> xbmeta_a`（设回非活动 TypeGUID）；Zorn 原厂 GPT 不存在 `pvmfw` 分区，`vbmeta_b` 保持原名与分区表项不变。
+- `out/gpt_zorn/NoAvb_GPT_main4_A.bin` 为中间产物，不能脱离配套 `gpt_backup4` 与 `patch4_disk.xml` 直接单独刷入。
+
+### 刷入与启动流程要点
+
+1. 确认当前活动槽位为槽位 A（`fastboot getvar current-slot` 应为 `a`）；若为 `b`，请先通过官方完整线刷恢复 A 槽，不要在原厂 Fastboot 直接切槽。
+2. 刷入旧版 `abl`（2024-12 旧固件 `abl.elf`）与修补后的分区表 `Fastboot_GPT_both4_A.bin`（原厂 Fastboot 的 `fastboot flash abl` / `fastboot flash partition:4`，或 EDL 写入对应分区），无需刷 `xbl`。
+3. 刷入 PABL-FB：将 `uefi_zorn_nosb_v4.img` 写入 `boot_a`。更新 PABL-FB 前段使用 `fastboot flash pabl_fb <uefi_zorn_nosb_v4.img>`，不会触碰尾随内核。
+4. 刷入尾随内核：进入 PABL-FB 后在其 fastboot 下执行 `fastboot flash boot <boot.img>`（等价 `kernel_boot`）。
+5. 默认 NO_AVB 模式的 GREEN / `noavb-orange` 行为、`fastboot oem set-primary-boot` 与音量加 + 音量减热键与其他小米 NO_AVB 机型一致，详见上文 onyx 与通用小米适配说明。
+
+### 验证记录
+
+- 提取：`Extracted 62 stock DXEs (7 patched strictly by config) + 72 RawFiles + verified DTB for sm8650/xiaomi-zorn (OS4.0.3.0.XOKCNXM)`。
+- 构建与静态校验：WSL2 干净构建 `bash scripts/build.sh --target sm8650/xiaomi-zorn --clean` 成功（BootImg v4，`uefi_zorn_nosb_v4.img` 2,662,400 字节，`sha256 = 8cbf68cac325912e634cf1258cdbe97ae7cf39179cdaefe7bf58cf8a2f5e3fd9`，`v3.1.0 #277`）；`python3 scripts/verify_rebuilt_images.py --device-spec sm8650/xiaomi-zorn` 输出 `ALL VERIFICATION CHECKS PASSED.`（含 7 个补丁后哈希、72 个 RawFiles、FontDxe / PmicDxe / QcomChargerDxeLA 必需项、APRIORI 顺序、9 个内存映射区域、SMBIOS / 1440x3200 断言、DTB SHA 与 NO_AVB VBH 摘要 / 链大小 / 版本门控嵌入校验）。
+- 尚未实机验证：菜单显示与面板初始化、USB Fastboot、尾随内核与 Android 启动、NO_AVB VBH 链、`PmicDxe` QBG `pon_ocv` 只读电压重定向（依赖 QBG 数据就绪与只读 SPMI 读可用）、`Kernel Log` 与 `UEFI FD` 空闲窗口、旧版 `abl` + `OS4.0.3.0.XOKCNXM` `xbl` 组合、`HWFence Shmem` 区域映射。首次试机前请先完成关键分区完整备份并优先使用内存引导验证。
+
+### 构建与校验
+
+```powershell
+python scripts\extract_dxe.py --device sm8650/xiaomi-zorn --firmware <path_to_zorn_images_OS4.0.3.0.XOKCNXM> --skip-if-cached
+```
+
+```bash
+bash scripts/build.sh --target sm8650/xiaomi-zorn
+```
+
+```powershell
+python scripts\verify_rebuilt_images.py --device-spec sm8650/xiaomi-zorn
 ```
 
 ## Xiaomi 12S（`sm8475/xiaomi-mayfly` / `L3S`）专项说明

@@ -1,0 +1,258 @@
+{
+  "soc": "sm8650",
+  "silicon": "Sm8650",
+  "device": "xiaomi-zorn",
+  "product_tag": "ZORN",
+  "aliases": [
+    "zorn",
+    "24117RK2CC",
+    "Redmi K80",
+    "xiaomi-zorn"
+  ],
+  "package": "LanaiPkg",
+  "platform_build_script": "Platforms/LanaiPkg/PlatformBuildNoSb.py",
+  "fd_filename": "SM8650_EFI.fd",
+  "silicon_seed_from": "Silicon/QC/Sm8850/QcomPkg",
+  "extra_submodules": [],
+  "bootshim": {
+    "mode": "default",
+    "uefi_base": "0xFF400000",
+    "uefi_size": "0x00400000",
+    "custom_src": null
+  },
+  "bootimg": {
+    "header_version": 4,
+    "pagesize": 4096,
+    "os_version": "14.0.0",
+    "os_patch_level": "2026-10-01",
+    "payload_mode": "postbuild_bootpayload",
+    "append_dtb": null,
+    "output_image_name": "uefi_zorn_nosb_v4.img",
+    "intermediate_fd_name": "SM8650_EFI_ZORN_NOSB.fd",
+    "intermediate_dtb": {
+      "src": "Platforms/LanaiPkg/Device/xiaomi-zorn/DeviceTreeBlob/Android/android-zorn.dtb",
+      "dst": "zorn_sm8650.dtb"
+    }
+  },
+  "oem_profile": {
+    "library": "xiaomi",
+    "has_oemowninfo": false,
+    "has_rpmb_region": false,
+    "has_boardid_dxe": false,
+    "has_bl_unlock_sn": false,
+    "wifi_only_no_imei": false,
+    "has_xiaomi_miproduct_noavb_patch": true,
+    "fastboot_hotkey": "vol_up_down",
+    "boot_hw_wdog_guard": true,
+    "supports_no_avb": true
+  },
+  "no_avb_vbh": {
+    "digest_sha256": "9965cef18587994fc38bd8c8a467f0770b3dc82f483a1918ec90a2333ef01404",
+    "vbmeta_chain_size": 13504,
+    "os_version": 229376,
+    "security_patch": 2474,
+    "source": "First-install-only static fallback for OS 4.0.3.0.XOKCNXM (2026-10 patch): stock zorn chain vbmeta(7424) + boot(1728) + recovery(1472) + vbmeta_system(2880). OTA migration captures the target stock chain into pabl_noavb_vbh (misc+0x3000); after a manual firmware change run 'pabld capture-vbh' with the new unmodified stock images."
+  },
+  "firmware_extract": {
+    "baseline_version": "OS4.0.3.0.XOKCNXM",
+    "uefi_elf_sha256": "32d132d28c9885df5a5793d4200f282c153dfebd841c4e5ee33ee621a157ef10",
+    "vendor_boot_sha256": "88a64734feb09f1c1fe99447a32942b2860a398b769e23eec58efea1264d1fce",
+    "android_dtb_model": "Qualcomm Technologies, Inc. Pineapple v2 SoC",
+    "android_dtb_sha256": "451d15ec5932f66ff21728fb128e741fefb59c795730bdb31e2ceceb9e40b231",
+    "expected_raw_files_count": 72,
+    "patched_dxe_sha256": {
+      "SPMIDxe": "92d56a018f295fb78e75aee272b27ea1e70466996c8d92194a9d088a95377562",
+      "QcomWDogDxe": "a46318a52aa819d6711c4d418a6886effb8843b91aa2dc1788a6808604d664a3",
+      "ClockDxe": "6a43e4f451fadfc376fbb7ea7cc9ad3ebd4fc1e25b8b76fd814806cfff430db2",
+      "UFSDxe": "0493d117ddbe5aaf7ce0667a9279da08e0d38bc2b4c7f1354bd6bc25f3b2b3c6",
+      "UsbConfigDxe": "3a56a600921f05fa9b30dc9cd410f02b57643c159b06239bda00483809a77a23",
+      "PmicDxe": "66e9350f358c82fb88a6485adcb60a93b291c38556000ec4dcc96787fab0cef6",
+      "QcomChargerDxeLA": "324a14ddacf81dc080f7390c2b05017205b322faaa948ed2d64b7325a08aca55"
+    }
+  },
+  "verify": {
+    "expected_resolution": [
+      1440,
+      3200
+    ],
+    "smbios_tokens": [
+      "Xiaomi",
+      "Redmi K80",
+      "zorn"
+    ],
+    "abl_product": "zorn",
+    "banner_model": "Redmi K80",
+    "local_extracted_dir": null,
+    "omitted_dxe_guids": [
+      "7942a7eb-b7d5-4e2e-b908-831e4de55b58"
+    ],
+    "required_dxe_guids": {
+      "FontDxe": "4f8b9c12-7a3e-4d56-9b21-6c4e8a10f3d5",
+      "PmicDxe": "5776232e-082d-4b75-9a0e-fe1d13f7a5d9",
+      "QcomChargerDxeLA": "4bce7f36-428e-4393-99e3-7e0844404dba"
+    },
+    "required_raw_files": [
+      "Panel_O11_42_02_0a_amoled_dsc_cmd.xml",
+      "Panel_O11_42_02_0b_amoled_dsc_cmd.xml",
+      "QcomChargerCfg.cfg"
+    ],
+    "apriori_order": [
+      [
+        "I2CDxe",
+        "04de8591-d2b3-4077-bbbe-b12070094eb6"
+      ],
+      [
+        "SPMIDxe",
+        "2a7b4bef-80cd-49e1-b473-374ba4d673fc"
+      ],
+      [
+        "PmicDxe",
+        "5776232e-082d-4b75-9a0e-fe1d13f7a5d9"
+      ],
+      [
+        "UsbPwrCtrlDxe",
+        "11faed4c-b21f-4d88-8e48-c4c28a1e50df"
+      ],
+      [
+        "QcomChargerDxeLA",
+        "4bce7f36-428e-4393-99e3-7e0844404dba"
+      ],
+      [
+        "ChargerExDxe",
+        "2e3042f3-2bb9-463f-8866-56d75b7c4ab0"
+      ],
+      [
+        "UsbfnDwc3Dxe",
+        "94f8a6a7-dc34-4101-88c1-99179cceae83"
+      ]
+    ],
+    "dxe_binary_patches": {
+      "SPMIDxe": [
+        [
+          "0x0154C",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x02E58",
+          "00008052c0035fd6"
+        ]
+      ],
+      "QcomWDogDxe": [
+        [
+          "0x022A4",
+          "00008052c0035fd6"
+        ]
+      ],
+      "ClockDxe": [
+        [
+          "0x07D3C",
+          "00008052"
+        ]
+      ],
+      "UFSDxe": [
+        [
+          "0x0B008",
+          "210080d2db060094"
+        ],
+        [
+          "0x12164",
+          "06000014"
+        ],
+        [
+          "0x1A4B0",
+          "00008052c0035fd6"
+        ]
+      ],
+      "UsbConfigDxe": [
+        [
+          "0x041E8",
+          "96000014"
+        ],
+        [
+          "0x0561C",
+          "0d000014"
+        ]
+      ],
+      "PmicDxe": [
+        [
+          "0x143EC",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x1DAB4",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x191D4",
+          "a8000014"
+        ]
+      ],
+      "QcomChargerDxeLA": [
+        [
+          "0x0F00C",
+          "e0031faa"
+        ],
+        [
+          "0x0F014",
+          "22038052"
+        ]
+      ]
+    },
+    "memory_map_checks": [
+      {
+        "name": "Global SYNC",
+        "addr": "0x82600000",
+        "length": "0x00100000"
+      },
+      {
+        "name": "FD Reserved I",
+        "addr": "0xA7000000",
+        "length": "0x00400000"
+      },
+      {
+        "name": "UEFI Stack",
+        "addr": "0xA760D000",
+        "length": "0x00040000"
+      },
+      {
+        "name": "Display Demura",
+        "addr": "0xA3600000",
+        "length": "0x02B00000"
+      },
+      {
+        "name": "DXE Heap",
+        "addr": "0xB8000000",
+        "length": "0x1BA00000"
+      },
+      {
+        "name": "Display Reserved",
+        "addr": "0xFC400000",
+        "length": "0x02B00000"
+      },
+      {
+        "name": "Kernel Log",
+        "addr": "0xFEF00000",
+        "length": "0x00200000"
+      },
+      {
+        "name": "HWFence Shmem",
+        "addr": "0xFF100000",
+        "length": "0x002DD000"
+      },
+      {
+        "name": "UEFI FD",
+        "addr": "0xFF400000",
+        "length": "0x00400000"
+      }
+    ],
+    "sec_finder_token": "LanaiSecFinder",
+    "dload_cookie_addr": "0x01FD9000",
+    "check_bds_linuxloader_only": true,
+    "check_sec_finder_unit": false,
+    "check_gpt4_templates": false
+  },
+  "release": {
+    "include_gpt_tool": false,
+    "generate_update_json": true
+  }
+}

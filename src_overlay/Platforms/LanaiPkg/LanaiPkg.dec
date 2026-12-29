@@ -1,0 +1,11 @@
+[Defines]
+  DEC_SPECIFICATION              = 0x00010005
+  PACKAGE_NAME                   = LanaiPkg
+  PACKAGE_GUID                   = 7b2e5c19-4a8d-4f63-b9e1-2d6a8c0f3e57
+  PACKAGE_VERSION                = 0.1
+
+[Includes.common]
+  Include                        # Root include for the package
+
+[Guids.common]
+  gLanaiPkgTokenSpaceGuid = { 0x9e4a7c61, 0x3d52, 0x4b8f, { 0xa6, 0x1d, 0x72, 0xe8, 0x54, 0xb9, 0x0f, 0xc3 } }

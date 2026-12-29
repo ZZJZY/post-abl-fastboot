@@ -1,0 +1,31 @@
+[Defines]
+  INF_VERSION                    = 0x00010005
+  BASE_NAME                      = LanaiSecProtocolFinderLib
+  FILE_GUID                      = E4C7A1D9-6B2F-4A83-9D15-7C8E3F0A2B64
+  MODULE_TYPE                    = BASE
+  VERSION_STRING                 = 1.0
+  LIBRARY_CLASS                  = SecProtocolFinderLib
+
+[Sources]
+  SecProtocolFinderLib.c
+
+[Packages]
+  ArmPkg/ArmPkg.dec
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  QcomPkg/QcomPkg.dec
+  AndromedaPkg/AndromedaPkg.dec
+  LanaiPkg/LanaiPkg.dec
+
+[Guids]
+  gEfiSchedIntfGuid
+  gEfiSecDtbGuid
+
+[LibraryClasses]
+  BaseLib
+  BaseMemoryLib
+  DebugLib
+  MemoryMapHelperLib
+  ConfigurationMapHelperLib
+  CacheMaintenanceLib

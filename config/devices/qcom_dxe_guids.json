@@ -78,6 +78,11 @@
       "FvUtilsDxe": "e2534a24-1d9a-4a54-aaec-be8836d0f45d",
       "ShmBridgeDxeLA": "9c1eb71f-dd6c-4ed5-9f6a-5cc0ca789f16",
       "VerifiedBootDxe": "a25f5839-4d55-428f-8f0b-5ce1d565f53e"
+    },
+    "LanaiPkg": {
+      "FvUtilsDxe": "16ae0290-fd71-4e89-8fe1-39a838cb538d",
+      "ShmBridgeDxeLA": "41ebb6a6-2c19-4c02-841d-848ce004a282",
+      "VerifiedBootDxe": "fd975fb5-92c3-40b3-b05c-9c434326ab64"
     }
   },
   "by_soc": {}
