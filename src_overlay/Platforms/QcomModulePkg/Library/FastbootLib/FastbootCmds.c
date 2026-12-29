@@ -192,6 +192,7 @@ STATIC CHAR8 BootWdogVarStr[24] = "off (default)";
 STATIC CHAR8 UiLangVarStr[8] = "en";
 STATIC CHAR8 UiModeVarStr[16] = "auto";
 STATIC CHAR8 ColorModeVarStr[16] = "auto";
+STATIC CHAR8 BootSplashVarStr[16] = "executing";
 STATIC CHAR8 Avb2PassthroughVarStr[8] = "no";
 STATIC CHAR8 NoAvbOrangeVarStr[8] = "no";
 STATIC CHAR8 NoAvbSupportedVarStr[8] = "yes";
@@ -3571,6 +3572,16 @@ RefreshColorModeVar (VOID)
 }
 
 STATIC VOID
+RefreshBootSplashVar (VOID)
+{
+  UINT8 Effective = IsBootSplashStateWarnActive ()
+                        ? PABL_BOOT_SPLASH_STATE_WARN
+                        : PABL_BOOT_SPLASH_EXECUTING;
+  AsciiStrCpyS (BootSplashVarStr, sizeof (BootSplashVarStr),
+                GetBootSplashModeName (Effective));
+}
+
+STATIC VOID
 RefreshVbModeVars (VOID)
 {
   AsciiStrCpyS (Avb2PassthroughVarStr, sizeof (Avb2PassthroughVarStr),
@@ -3594,6 +3605,7 @@ RefreshPostAblMiscVars (VOID)
   RefreshUiLangVar ();
   RefreshUiModeVar ();
   RefreshColorModeVar ();
+  RefreshBootSplashVar ();
   RefreshVbModeVars ();
   RefreshTrailingBootVars ();
   RefreshFastbootUiProfile ();
@@ -6331,6 +6343,77 @@ CmdOemSetColorMode (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
   FastbootOkay (RspBuf);
 }
 
+STATIC VOID
+CmdOemSetBootSplash (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
+{
+  CHAR8       ArgBuf[32];
+  CHAR8       RspBuf[MAX_RSP_SIZE];
+  CONST CHAR8 *Ptr;
+  UINT8       NewMode;
+  EFI_STATUS  Status;
+
+  if ((Arg != NULL) && (Arg[0] != '\0') && (Arg[0] != ' ')) {
+    FastbootFail ("Unknown command");
+    return;
+  }
+
+  RefreshBootSplashVar ();
+  if ((Arg == NULL) || (Arg[0] == '\0')) {
+    if (!IsBootSplashStateWarnSupported ()) {
+      AsciiSPrint (RspBuf, sizeof (RspBuf),
+                   "boot-splash: executing (passthrough; state-warn unsupported)");
+    } else {
+      AsciiSPrint (RspBuf, sizeof (RspBuf), "boot-splash: %a",
+                   GetBootSplashModeName (GetBootSplashModeConfig ()));
+    }
+    FastbootOkay (RspBuf);
+    return;
+  }
+
+  Ptr = OemArgTrim (Arg, ArgBuf, sizeof (ArgBuf));
+  if (*Ptr == '\0') {
+    if (!IsBootSplashStateWarnSupported ()) {
+      AsciiSPrint (RspBuf, sizeof (RspBuf),
+                   "boot-splash: executing (passthrough; state-warn unsupported)");
+    } else {
+      AsciiSPrint (RspBuf, sizeof (RspBuf), "boot-splash: %a",
+                   GetBootSplashModeName (GetBootSplashModeConfig ()));
+    }
+    FastbootOkay (RspBuf);
+    return;
+  }
+
+  if ((AsciiStriCmp (Ptr, "0") == 0) ||
+      (AsciiStriCmp (Ptr, "executing") == 0)) {
+    NewMode = PABL_BOOT_SPLASH_EXECUTING;
+  } else if ((AsciiStriCmp (Ptr, "1") == 0) ||
+             (AsciiStriCmp (Ptr, "state-warn") == 0) ||
+             (AsciiStriCmp (Ptr, "state") == 0)) {
+    NewMode = PABL_BOOT_SPLASH_STATE_WARN;
+  } else {
+    FastbootFail ("Usage: fastboot oem set-boot-splash <executing|state-warn|0|1>");
+    return;
+  }
+
+  if ((NewMode == PABL_BOOT_SPLASH_STATE_WARN) &&
+      !IsBootSplashStateWarnSupported ()) {
+    FastbootFail ("state-warn unsupported on AVB2 Passthrough devices");
+    return;
+  }
+
+  Status = SetBootSplashModeConfig (NewMode);
+  if (EFI_ERROR (Status)) {
+    FastbootFail ("Failed to persist boot-splash to misc");
+    return;
+  }
+
+  RefreshBootSplashVar ();
+  RefreshFastbootMenuLanguage ();
+  AsciiSPrint (RspBuf, sizeof (RspBuf), "boot-splash: %a (persistent)",
+               GetBootSplashModeName (NewMode));
+  FastbootOkay (RspBuf);
+}
+
 #if (defined(ENABLE_DEVICE_CRITICAL_LOCK_UNLOCK_CMDS) ||                       \
      defined(ENABLE_UPDATE_PARTITIONS_CMDS))
 STATIC UINT8
@@ -7555,6 +7638,7 @@ FastbootCommandSetup (IN VOID *Base, IN UINT64 Size)
       {"oem set-ui-lang", CmdOemSetUiLang},
       {"oem set-ui-mode", CmdOemSetUiMode},
       {"oem set-color-mode", CmdOemSetColorMode},
+      {"oem set-boot-splash", CmdOemSetBootSplash},
       {"oem allow-rpmb-operations", CmdOemAllowRpmbOperations},
       {"oem rpmb-info", CmdOemRpmbInfo},
       {"oem clearindex", CmdOemClearIndex},
@@ -7609,6 +7693,8 @@ FastbootCommandSetup (IN VOID *Base, IN UINT64 Size)
   FastbootPublishVar ("ui-mode", UiModeVarStr);
   RefreshColorModeVar ();
   FastbootPublishVar ("color-mode", ColorModeVarStr);
+  RefreshBootSplashVar ();
+  FastbootPublishVar ("boot-splash", BootSplashVarStr);
   RefreshTermsStatusVar ();
   FastbootPublishVar ("terms-status", TermsStatusVarStr);
   FastbootPublishVar ("stock-restore-targets",

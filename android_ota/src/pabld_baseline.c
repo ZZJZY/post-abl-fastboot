@@ -1292,7 +1292,7 @@ int pabld_cmd_init_baseline(int argc, char **argv)
         pabld_clear_last_error();
     }
     if (!no_reload && !custom_dirs && (imported_stock || pinned_part_cnt > 0)) {
-        (void)pabld_send_daemon_reload(NULL, 0);
+        (void)pabld_send_daemon_reload_ex(1, NULL, 0);
     }
     if (!custom_dirs) {
         pabld_update_module_prop_description(NULL);
@@ -1332,7 +1332,7 @@ int pabld_cmd_restore_init_boot(int argc, char **argv)
 
     if (!no_reload) {
         char reply[256] = {0};
-        (void)pabld_send_daemon_reload(reply, sizeof(reply));
+        (void)pabld_send_daemon_reload_ex(1, reply, sizeof(reply));
     }
 
     pabld_log_msg("INFO", "Restored stock init_boot%s to RO shadow baseline (sha256=%s)",

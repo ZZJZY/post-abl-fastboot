@@ -22,6 +22,9 @@ This document fulfills the attribution, copyright, license, and `NOTICE` retenti
 | `DroidSansFallbackFull.ttf` (rasterized glyph subset) | Google Corp. (Android Droid Fonts) | `Apache-2.0` | 36px 4-bit anti-aliased grayscale CJK glyph subset generated into `src_overlay/Platforms/QcomModulePkg/Library/PablI18nLib/PablI18nData.h` |
 | `DejaVuSansMono.ttf` & `DejaVuSansMono-Bold.ttf` (rasterized glyph subset) | Bitstream, Inc. & DejaVu Fonts Contributors | Bitstream Vera License & Public Domain | 36px 4-bit anti-aliased grayscale ASCII glyph subset generated into `src_overlay/Platforms/QcomModulePkg/Library/PablI18nLib/PablI18nData.h` |
 | Upstream CLO baseline-only libraries (`aes`, `OpenDice`/`boringssl`, `lz4`) | OpenSSL / Eric Young (SSLeay), Google `open-dice`, Yann Collet `lz4` | `Apache-2.0`, OpenSSL / SSLeay, `BSD-2-Clause`, `ISC`, `MIT` | Present in fetched `clo_abl_edk2/QcomModulePkg/Library/{aes,OpenDice,lz4}` baseline (**not linked into PABL-FB binaries**); upstream `NOTICE` preserved verbatim below |
+| `miuix-vue` | `https://github.com/YuKongA/miuix-vue` (YuKongA & `miuix-vue` contributors) | `Apache-2.0` | Bundled at build time into Android OTA Bridge WebUI Miuix theme (`android_ota/webui_src/` -> packaged `webroot/miuix/`) |
+| `vue` (`@vue/runtime-dom`, `@vue/runtime-core`, `@vue/reactivity`, `@vue/shared`) | `https://github.com/vuejs/core` (Yuxi (Evan) You & Vue.js contributors) | `MIT` | Runtime framework bundled into Android OTA Bridge WebUI Miuix theme |
+| `motion-v` & Motion runtime (`framer-motion`, `motion-dom`, `motion-utils`, `hey-listen`) | `https://github.com/unovue/motion-v`, `https://github.com/motiondivision/motion`, `https://github.com/Popmotion/hey-listen` | `MIT` | Spring animation peer dependency of `miuix-vue` bundled into Android OTA Bridge WebUI Miuix theme |
 
 > **Election Note for Dual-Licensed `libfdt`**: Where `libfdt` (`FdtRw.c` and `BaseFdtLib/libfdt`) is dual-licensed under `GPL-2.0-or-later OR BSD-2-Clause`, this project explicitly elects the **`BSD-2-Clause`** license terms.
 
@@ -555,11 +558,12 @@ SOFTWARE.
 
 ---
 
-### 2.5 Apache License, Version 2.0 (Applicable to `DroidSansFallbackFull.ttf` Glyphs, `SparseFormat.h`, and Upstream Baseline `open-dice` / OpenSSL AES)
+### 2.5 Apache License, Version 2.0 (Applicable to `DroidSansFallbackFull.ttf` Glyphs, `SparseFormat.h`, `miuix-vue`, and Upstream Baseline `open-dice` / OpenSSL AES)
 
 Applicable copyright notices:
 - `DroidSansFallbackFull.ttf` (24x24 1-bit CJK glyph subset in `src_overlay/Platforms/QcomModulePkg/Library/PablI18nLib/PablI18nData.h`): `Copyright (c) 2006, 2007, 2008, 2009, 2010 Google Corp.` (subsetted and rasterized to 24x24 1-bit bitmaps by `scripts/gen_pabl_i18n.py`)
 - `SparseFormat.h`: `Copyright (C) 2010 The Android Open Source Project`
+- `miuix-vue` (Android OTA Bridge WebUI Miuix theme UI component library, `https://github.com/YuKongA/miuix-vue`): `Copyright 2026, miuix-vue contributors` (independent community project; not affiliated with, endorsed by, or sponsored by Xiaomi Corporation; no upstream `NOTICE` file as of v0.1.1)
 - Upstream baseline-only `open-dice`: `Copyright 2020-2023 Google LLC`
 - Upstream baseline-only `QcomModulePkg/Library/aes`: `Copyright 2010-2021 The OpenSSL Project Authors`
 
@@ -793,6 +797,46 @@ otherwise to promote the sale, use or other dealings in this Font Software
 without prior written authorization from the Gnome Foundation or Bitstream
 Inc., respectively. For further information, contact: fonts at gnome dot
 org.
+```
+
+---
+
+### 2.11 Android OTA Bridge WebUI Frontend Runtime Libraries (`vue`, `motion-v`, `framer-motion` / `motion-dom` / `motion-utils`, `hey-listen` — `MIT`)
+
+```text
+vue (@vue/runtime-dom, @vue/runtime-core, @vue/reactivity, @vue/shared):
+Copyright (c) 2018-present, Yuxi (Evan) You
+SPDX-License-Identifier: MIT
+
+motion-v:
+Copyright (c) 2024-present, unovue & motion-v contributors
+SPDX-License-Identifier: MIT
+
+framer-motion, motion-dom, motion-utils:
+Copyright (c) 2018 Framer B.V.
+SPDX-License-Identifier: MIT
+
+hey-listen:
+Copyright (c) 2019 Matt Perry
+SPDX-License-Identifier: MIT
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
 ```
 
 ---

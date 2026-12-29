@@ -6,6 +6,31 @@ window.PablI18n.register("zh-CN", {
   "header.tagline": "运行于原厂 ABL 之后的 Fastboot",
   "header.langLabel": "语言：",
   "header.langAria": "选择显示语言",
+  "header.langAuto": "跟随系统",
+
+  "theme.label": "主题：",
+  "theme.aria": "选择界面主题",
+  "theme.miuix": "Miuix",
+  "theme.console": "经典控制台",
+  "theme.colorModeLabel": "色彩模式",
+  "theme.colorSystem": "跟随系统",
+  "theme.colorLight": "浅色",
+  "theme.colorDark": "深色",
+
+  "nav.home": "主页",
+  "nav.update": "更新",
+  "nav.settings": "OTA 设置",
+  "nav.plugins": "插件",
+  "nav.diag": "诊断",
+
+  "home.moreInfo": "更多信息",
+  "home.showLess": "收起",
+  "home.heroOk": "PABL-FB 运行正常",
+  "home.heroNoPabl": "当前槽位未安装",
+  "home.heroNoKsu": "预览模式",
+  "home.heroVbhWarn": "VBHash 待修复",
+
+  "settings.appearanceTitle": "外观与语言",
 
   "banner.ksuNoRestoreNeeded": "提示：安装系统 OTA 前无需在 KernelSU 管理器中点击“恢复原厂镜像 / 卸载”。本模块会自动准备好更新所需的原厂备份，并在更新后自动保留 Root。",
   "banner.dismissBtn": "不再提示",
@@ -262,8 +287,11 @@ window.PablI18n.register("zh-CN", {
   "plugins.msgRemoved": "已移除插件“{id}”。",
   "plugins.msgRemoveFailed": "移除插件“{id}”失败：{error}",
   "plugins.logInstalling": "正在安装 {path}...",
+  "plugins.syncingTag": "（保存中...）",
   "msg.pluginToggled": "插件“{id}”状态已更新。",
   "msg.pluginToggleFailed": "更新插件“{id}”失败：{error}",
+  "msg.pluginsBatchToggled": "已更新 {count} 个插件状态。",
+  "msg.pluginsBatchFailed": "更新插件状态失败：{error}",
 
   "vbh.bannerWarn": "检测到当前系统关闭了引导校验或缺少有效的 VBHash 摘要（常见于移植或自改 ROM，会导致密钥认证出现全零序列）。可在下方“VBHash 引导摘要修复”卡片中一键重建。",
   "vbh.bannerJumpBtn": "前往修复",
@@ -308,5 +336,16 @@ window.PablI18n.register("zh-CN", {
   "vbh.msgRestoreOk": "已还原原始镜像，重启系统后生效。",
   "vbh.msgRestoreFailed": "还原原始镜像失败：{error}",
   "vbh.msgRebootingSystem": "正在重启系统...",
-  "vbh.msgRebootSystemFailed": "重启系统失败：{error}"
+  "vbh.msgRebootSystemFailed": "重启系统失败：{error}",
+
+  "splash.title": "开机提示（PABL-FB）",
+  "splash.modeLabel": "开机提示样式",
+  "splash.optExecuting": "PABL-FB 正在运行（横幅）",
+  "splash.optStateWarn": "GREEN / ORANGE STATE（阻塞 5 秒）",
+  "splash.warn5s": "提示：ORANGE STATE 系列提示（含致敬版 GREEN STATE）会阻塞启动流程 5 秒（按一次电源键可立即继续启动）。已上锁或 Spoof GREEN 设备显示 GREEN STATE；已解锁且开启 ORANGE 兼容模式的设备显示 ORANGE STATE。",
+  "splash.unsupportedPassthrough": "AVB2 Passthrough 设备不支持显示状态警告画面，仅支持 PABL-FB 运行横幅。",
+  "splash.applyBtn": "应用开机提示",
+  "splash.msgSaving": "正在写入开机提示设置到 misc...",
+  "splash.msgSaved": "开机提示已更新（{mode}），下次重启生效。",
+  "splash.msgFailed": "更新开机提示失败：{error}"
 });

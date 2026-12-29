@@ -327,6 +327,8 @@
         <button class="scene-btn" data-scene="license_terms" onclick="switchScene('license_terms')">首次启动 · 许可条款</button>
         <button class="scene-btn" data-scene="fastboot_declined" onclick="switchScene('fastboot_declined')">未同意 · 恢复原厂</button>
         <button class="scene-btn" data-scene="boot_executing" onclick="switchScene('boot_executing')">开机画面 · 执行提示</button>
+        <button class="scene-btn" data-scene="boot_green_state" onclick="switchScene('boot_green_state')">开机画面 · GREEN STATE</button>
+        <button class="scene-btn" data-scene="boot_orange_state" onclick="switchScene('boot_orange_state')">开机画面 · ORANGE STATE</button>
         <button class="scene-btn" data-scene="boot_update" onclick="switchScene('boot_update')">开机画面 · 更新提示</button>
         <button class="scene-btn" data-scene="boot_clean" onclick="switchScene('boot_clean')">开机画面 · 纯净 Logo</button>
         <span class="spacer"></span>
@@ -409,6 +411,8 @@
               <option value="license_terms">首次启动 · 许可条款 (license_terms)</option>
               <option value="fastboot_declined">未同意 · 恢复原厂 (fastboot_declined)</option>
               <option value="boot_executing">开机画面 · 执行提示 (boot_executing)</option>
+              <option value="boot_green_state">开机画面 · GREEN STATE (boot_green_state)</option>
+              <option value="boot_orange_state">开机画面 · ORANGE STATE (boot_orange_state)</option>
               <option value="boot_update">开机画面 · 更新提示 (boot_update)</option>
               <option value="boot_clean">开机画面 · 纯净 Logo (boot_clean)</option>
             </select>
@@ -785,6 +789,10 @@
         }
       } else if (currentScene === 'boot_executing') {
         sceneHintEl.textContent = '复现 DisplayBootExecutingOverlay() 在 Y=76% 绘制的启动运行横幅';
+      } else if (currentScene === 'boot_green_state') {
+        sceneHintEl.textContent = '复现 RenderBootStateWarningFrame(FALSE, 5) 致敬 AOSP 的 GREEN STATE 5秒阻塞提示';
+      } else if (currentScene === 'boot_orange_state') {
+        sceneHintEl.textContent = '复现 RenderBootStateWarningFrame(TRUE, 5) 的 ORANGE STATE 5秒阻塞警告';
       } else if (currentScene === 'boot_clean') {
         sceneHintEl.textContent = '纯净原厂开机 Logo（无叠加提示）';
       } else {

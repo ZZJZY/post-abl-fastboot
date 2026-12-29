@@ -252,6 +252,13 @@
     },
     {
       "category": "cfg",
+      "registered_cmds": ["oem set-boot-splash"],
+      "usage": "oem set-boot-splash [executing|state-warn|0|1]",
+      "desc": "Query/set boot prompt (5s GREEN/ORANGE warn; NO_AVB only)",
+      "require_no_avb": true
+    },
+    {
+      "category": "cfg",
       "registered_cmds": ["oem boot-wdog"],
       "usage": "oem boot-wdog [0|1|default]",
       "desc": "Query/set boot HW watchdog guard (persistent)"

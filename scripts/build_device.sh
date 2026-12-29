@@ -62,6 +62,17 @@ if [ -z "${DEVICE_SPEC}" ]; then
     DEVICE_SPEC="${BUILD_SOC:-sm8750}/${TARGET_DEVICE:-lenovo-tb522}"
 fi
 
+if [ ! -f "${WORK_DIR}/venv/bin/activate" ] || [ ! -x "${WORK_DIR}/venv/bin/python3" ]; then
+    echo "ERROR: Missing isolated EDK2 Python venv at ${WORK_DIR}/venv." >&2
+    echo "       Run 'bash scripts/setup_wsl_env.sh' first." >&2
+    exit 1
+fi
+export PYTHONNOUSERSITE=1
+set +u
+# shellcheck disable=SC1091
+source "${WORK_DIR}/venv/bin/activate"
+set -u
+
 eval "$(python3 "${SCRIPT_DIR}/device_config.py" --device "${DEVICE_SPEC}" --shell-env)"
 
 BUILD_SOC="${CFG_SOC}"
@@ -103,9 +114,7 @@ for tool in clang lld-link llvm-objcopy; do
 done
 echo "=== PABL-FB Build: ${BUILD_SOC}/${TARGET_DEVICE} (${CFG_PACKAGE}, ${BUILD_VARIANT}) ==="
 echo "Using LLVM toolchain: $("${CLANG_BIN%/}/clang" --version | head -n 1)"
-
-# shellcheck disable=SC1091
-source "${WORK_DIR}/venv/bin/activate"
+echo "Using Python venv: $(which python3) ($(python3 --version))"
 
 retry_cmd() {
     local attempt=1

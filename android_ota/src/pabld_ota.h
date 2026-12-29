@@ -108,6 +108,9 @@ int pabld_inspect_vbh_rebuild(int target_slot,
                               size_t max_synth_buf,
                               size_t *out_synth_len);
 
+void pabld_emit_vbh_rebuild_json_body(const char *action, int ok, const char *err_msg,
+                                      const pabl_vbh_rebuild_info_t *info);
+
 int pabld_sync_noavb_vbh(const char *misc_override, const char *part_dir,
                          const char *stock_root, int slot_mode, int force_write,
                          char *err, size_t err_sz);

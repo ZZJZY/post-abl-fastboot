@@ -58,6 +58,144 @@ static volatile sig_atomic_t g_running = 1;
 static volatile int g_listen_fd = -1;
 static volatile sig_atomic_t g_boot_completed_fired = 0;
 
+/* Coalesced background reload state: merges rapid consecutive RELOAD / RELOAD_ASYNC calls
+ * into a single shadow-loop rebuild + update_engine re-injection pass. */
+static pthread_mutex_t g_reload_lock = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t g_reload_cond;
+static int g_reload_cond_init = 0;
+static int g_reload_worker_started = 0;
+static pthread_t g_reload_worker_th;
+static uint64_t g_reload_req_gen = 0;
+static uint64_t g_reload_done_gen = 0;
+static int64_t g_reload_debounce_until_ms = 0;
+static int g_reload_last_rc = 0;
+static size_t g_reload_last_loops = 0;
+static char g_reload_last_err[256] = {0};
+
+#define PABL_RELOAD_DEBOUNCE_MS 150
+#define PABL_BATCH_MAX_LINES    64U
+#define PABL_BATCH_MAX_BYTES    16384U
+
+static void wake_reload_worker(void)
+{
+    pthread_mutex_lock(&g_reload_lock);
+    if (g_reload_cond_init) {
+        pthread_cond_broadcast(&g_reload_cond);
+    }
+    pthread_mutex_unlock(&g_reload_lock);
+}
+
+static void monotonic_timespec_from_ms(struct timespec *ts, int64_t ms)
+{
+    if (ms < 0) ms = 0;
+    ts->tv_sec = (time_t)(ms / 1000LL);
+    ts->tv_nsec = (long)((ms % 1000LL) * 1000000LL);
+}
+
+static void *reload_worker_thread(void *arg)
+{
+    (void)arg;
+    pthread_mutex_lock(&g_reload_lock);
+    while (g_running) {
+        while (g_running && g_reload_req_gen <= g_reload_done_gen) {
+            pthread_cond_wait(&g_reload_cond, &g_reload_lock);
+        }
+        if (!g_running) break;
+
+        while (g_running && g_reload_debounce_until_ms > 0) {
+            int64_t now = pabld_monotonic_now_ms();
+            if (now >= g_reload_debounce_until_ms) break;
+            struct timespec dl;
+            monotonic_timespec_from_ms(&dl, g_reload_debounce_until_ms);
+            int wrc = pthread_cond_timedwait(&g_reload_cond, &g_reload_lock, &dl);
+            if (wrc == ETIMEDOUT) break;
+        }
+        if (!g_running) break;
+
+        uint64_t target_gen = g_reload_req_gen;
+        g_reload_debounce_until_ms = 0;
+        pthread_mutex_unlock(&g_reload_lock);
+
+        char err[256] = {0};
+        size_t loops = 0;
+        int reinject = 0;
+        int rc = pabld_handle_reload(&loops, &reinject, err, sizeof(err));
+#ifdef __ANDROID__
+        if (rc == 0 && reinject) {
+            pthread_mutex_lock(&g_ue_lock);
+            g_ue_reinject_req = 1;
+            pthread_mutex_unlock(&g_ue_lock);
+        }
+#else
+        (void)reinject;
+#endif
+
+        pthread_mutex_lock(&g_reload_lock);
+        g_reload_done_gen = target_gen;
+        g_reload_last_rc = rc;
+        g_reload_last_loops = loops;
+        snprintf(g_reload_last_err, sizeof(g_reload_last_err), "%s", err);
+        pthread_cond_broadcast(&g_reload_cond);
+    }
+    pthread_mutex_unlock(&g_reload_lock);
+    return NULL;
+}
+
+static int request_daemon_reload_async(uint64_t *out_gen)
+{
+    pthread_mutex_lock(&g_reload_lock);
+    if (!g_reload_worker_started) {
+        pthread_mutex_unlock(&g_reload_lock);
+        char err[256] = {0};
+        size_t loops = 0;
+        int reinject = 0;
+        int rc = pabld_handle_reload(&loops, &reinject, err, sizeof(err));
+        if (out_gen) *out_gen = 1;
+        return rc;
+    }
+    g_reload_req_gen++;
+    uint64_t gen = g_reload_req_gen;
+    int64_t until = pabld_monotonic_now_ms() + PABL_RELOAD_DEBOUNCE_MS;
+    if (g_reload_debounce_until_ms == 0 || until > g_reload_debounce_until_ms) {
+        g_reload_debounce_until_ms = until;
+    }
+    if (g_reload_cond_init) {
+        pthread_cond_broadcast(&g_reload_cond);
+    }
+    pthread_mutex_unlock(&g_reload_lock);
+    if (out_gen) *out_gen = gen;
+    return 0;
+}
+
+static int request_daemon_reload_sync(size_t *out_loops, char *err, size_t err_sz)
+{
+    if (err && err_sz) err[0] = '\0';
+    pthread_mutex_lock(&g_reload_lock);
+    if (!g_reload_worker_started) {
+        pthread_mutex_unlock(&g_reload_lock);
+        int reinject = 0;
+        return pabld_handle_reload(out_loops, &reinject, err, err_sz);
+    }
+    g_reload_req_gen++;
+    uint64_t target_gen = g_reload_req_gen;
+    g_reload_debounce_until_ms = 0; /* run immediately for synchronous callers */
+    if (g_reload_cond_init) {
+        pthread_cond_broadcast(&g_reload_cond);
+    }
+    while (g_running && g_reload_done_gen < target_gen) {
+        pthread_cond_wait(&g_reload_cond, &g_reload_lock);
+    }
+    int rc = g_running ? g_reload_last_rc : -1;
+    if (out_loops) *out_loops = g_reload_last_loops;
+    if (rc != 0 && err && err_sz) {
+        snprintf(err, err_sz, "%s",
+                 g_running ? (g_reload_last_err[0] ? g_reload_last_err : "reload failed")
+                           : "daemon shutting down");
+    }
+    pthread_mutex_unlock(&g_reload_lock);
+    return rc;
+}
+
 static void ensure_global_ue_unmounted_locked(void)
 {
     for (int i = 0; i < 4; i++) {
@@ -329,14 +467,383 @@ static int evaluate_daemon_ota_busy(char *reason, size_t reason_sz)
     return 0;
 }
 
+static void format_ue_status_reply(char *resp, size_t resp_sz)
+{
+    pthread_mutex_lock(&g_ue_lock);
+    int hooked = g_ue_hook_active;
+    pid_t pid = g_hooked_ue_pid;
+    int gmnt = g_global_ue_mounted;
+    pthread_mutex_unlock(&g_ue_lock);
+
+    int holes_ready = 0;
+    size_t loops = 0;
+    char lun4[128];
+    pabld_ota_get_shadow_status(&holes_ready, &loops, lun4, sizeof(lun4));
+    snprintf(resp, resp_sz,
+             "OK hooked=%d pid=%d global_mount=%d holes_ready=%d loops=%zu lun4=%s",
+             hooked, (int)pid, gmnt, holes_ready, loops, lun4);
+}
+
+static void handle_plugin_report_line(const char *args, char *resp, size_t resp_sz)
+{
+    char tx_id[64] = {0}, pid_str[64] = {0}, ev_str[48] = {0};
+    char lvl[16] = {0}, act[16] = {0}, code[48] = {0};
+    int consumed = 0;
+    if (sscanf(args, "%63s %63s %47s %15s %15s %47s%n",
+               tx_id, pid_str, ev_str, lvl, act, code, &consumed) == 6 &&
+        pabl_plugin_id_valid(pid_str)) {
+        const char *msg_tail = args + consumed;
+        while (*msg_tail == ' ' || *msg_tail == '\t') msg_tail++;
+        char clean_msg[256] = {0};
+        pabl_plugin_sanitize_line(msg_tail, clean_msg, sizeof(clean_msg));
+        const pabl_plugin_paths_t *pp = pabld_plugin_paths();
+        (void)pabl_plugin_record_external_report(pp, pid_str, ev_str,
+                                                 lvl, code, clean_msg);
+        if (strcmp(lvl, "error") == 0) {
+            pabld_log_msg("ERROR", "plugin[%s] external report (%s/%s): %s",
+                          pid_str, ev_str, code, clean_msg);
+            pabld_update_module_prop_description(NULL);
+        } else if (strcmp(lvl, "warn") == 0) {
+            pabld_log_msg("WARN", "plugin[%s] external report (%s/%s): %s",
+                          pid_str, ev_str, code, clean_msg);
+        } else {
+            pabld_log_msg("INFO", "plugin[%s] external report (%s/%s): %s",
+                          pid_str, ev_str, code, clean_msg);
+        }
+        (void)tx_id;
+        (void)act;
+        snprintf(resp, resp_sz, "OK");
+    } else {
+        snprintf(resp, resp_sz, "ERR invalid PLUGIN_REPORT syntax");
+    }
+}
+
+static int handle_plugin_set_enabled_line(const char *args, char *resp, size_t resp_sz)
+{
+    char pid_str[64] = {0};
+    char val_str[16] = {0};
+    if (sscanf(args, "%63s %15s", pid_str, val_str) != 2 ||
+        !pabl_plugin_id_valid(pid_str) ||
+        (strcmp(val_str, "0") != 0 && strcmp(val_str, "1") != 0)) {
+        snprintf(resp, resp_sz, "ERR invalid PLUGIN_SET_ENABLED syntax");
+        return -1;
+    }
+    int enable = (val_str[0] == '1') ? 1 : 0;
+    const pabl_plugin_paths_t *pp = pabld_plugin_paths();
+    pabl_plugin_desc_t plugins[PABL_MAX_PLUGINS];
+    size_t pcnt = pabl_plugin_discover(pp, plugins, PABL_MAX_PLUGINS);
+    int found = 0;
+    for (size_t i = 0; i < pcnt; i++) {
+        if (strcmp(plugins[i].id, pid_str) == 0) {
+            found = 1;
+            break;
+        }
+    }
+    if (!found) {
+        snprintf(resp, resp_sz, "ERR plugin '%s' not found", pid_str);
+        return -1;
+    }
+    char err[256] = {0};
+    if (pabl_plugin_set_override_enabled(pp, pid_str, enable, err, sizeof(err)) != 0) {
+        snprintf(resp, resp_sz, "ERR %s", err[0] ? err : "failed to update override");
+        return -1;
+    }
+    snprintf(resp, resp_sz, "OK plugin=%s enabled=%d", pid_str, enable);
+    return 0;
+}
+
+static void handle_boot_completed_once(void)
+{
+    if (__atomic_exchange_n(&g_boot_completed_fired, 1, __ATOMIC_ACQ_REL) == 0 && g_running) {
+        pabl_core_lang_t nlang = pabld_resolve_live_core_lang();
+        pabl_gpt_layout_t layout = pabld_detect_runtime_gpt_layout();
+        const char *mig_notice = PABL_WORK_DIR "/gpt_migrated.notice";
+        if (layout == PABL_GPT_LAYOUT_LEGACY_HOLE) {
+            (void)pabl_send_shell_notification_async(
+                pabl_i18n_lookup(nlang, PABL_I18N_NOTIFY_GPT_MIGRATE_REQ_TITLE),
+                pabl_i18n_lookup(nlang, PABL_I18N_NOTIFY_GPT_MIGRATE_REQ_BODY),
+                "pabl_gpt_migrate",
+                PABL_NOTIFY_DEFAULT_UID, 0, NULL);
+            pabld_log_msg("WARN", "Queued boot notification: legacy hole GPT requires migration & reboot");
+        } else if (layout == PABL_GPT_LAYOUT_RENAMED && access(mig_notice, F_OK) == 0) {
+            unlink(mig_notice);
+            (void)pabl_send_shell_notification_async(
+                pabl_i18n_lookup(nlang, PABL_I18N_NOTIFY_GPT_MIGRATED_TITLE),
+                pabl_i18n_lookup(nlang, PABL_I18N_NOTIFY_GPT_MIGRATED_BODY),
+                "pabl_gpt_migrate",
+                PABL_NOTIFY_DEFAULT_UID, 0, NULL);
+            pabld_log_msg("INFO", "Queued boot notification: LUN4 GPT migration completed");
+        }
+        int active_slot = pabld_ota_get_active_slot();
+        if (layout == PABL_GPT_LAYOUT_RENAMED && (active_slot == 0 || active_slot == 1)) {
+            pabl_vbh_rebuild_info_t vinfo;
+            if (pabld_inspect_vbh_rebuild(active_slot, NULL, NULL, NULL, NULL,
+                                          &vinfo, NULL, 0, NULL) == 0 &&
+                vinfo.eligible && vinfo.needs_rebuild) {
+                char top_hex[65];
+                pabl_sha256_hex(vinfo.current_top_sha256, top_hex);
+                char cur_fp[160], prev_fp[160] = {0};
+                snprintf(cur_fp, sizeof(cur_fp), "%s:%s:%s",
+                         pabld_slot_suffix(active_slot), vinfo.diagnose_code, top_hex);
+                (void)pabld_read_trimmed_line_file(PABL_VBH_NOTIFY_STATE_PATH,
+                                                   prev_fp, sizeof(prev_fp));
+                if (strcmp(cur_fp, prev_fp) != 0) {
+                    (void)pabld_write_kv_meta(PABL_VBH_NOTIFY_STATE_PATH, "%s\n", cur_fp);
+                    (void)pabl_send_shell_notification_async(
+                        pabl_i18n_lookup(nlang, PABL_I18N_NOTIFY_VBH_REBUILD_TITLE),
+                        pabl_i18n_lookup(nlang, PABL_I18N_NOTIFY_VBH_REBUILD_BODY),
+                        "pabl_vbh_rebuild",
+                        PABL_NOTIFY_DEFAULT_UID, 0, NULL);
+                    pabld_log_msg("WARN",
+                                  "Queued boot notification: NO_AVB VBHash needs rebuild on slot%s (diagnosis=%s)",
+                                  pabld_slot_suffix(active_slot), vinfo.diagnose_code);
+                }
+            }
+        }
+        const pabl_plugin_paths_t *pp = pabld_plugin_paths();
+        pabl_plugin_exec_ctx_t bctx;
+        pabld_build_plugin_exec_ctx(&bctx, PABL_EVT_BOOT_COMPLETED, active_slot,
+                                    1 - active_slot, 30000);
+        (void)pabl_event_dispatch_async(pp, &bctx);
+    }
+}
+
+int pabld_daemon_execute_batch_lines(char *const *lines,
+                                     size_t line_cnt,
+                                     int allow_reload,
+                                     char *out_buf,
+                                     size_t out_sz)
+{
+    if (!out_buf || out_sz == 0) return -1;
+    out_buf[0] = '\0';
+    if (!lines || line_cnt == 0 || line_cnt > PABL_BATCH_MAX_LINES) {
+        snprintf(out_buf, out_sz, "ERR invalid batch count\n");
+        return -1;
+    }
+
+    char (*replies)[384] = calloc(line_cnt, sizeof(*replies));
+    if (!replies) {
+        snprintf(out_buf, out_sz, "ERR oom\n");
+        return -1;
+    }
+
+    int want_sync_reload = 0;
+    int want_async_reload = 0;
+    size_t last_reload_idx = (size_t)-1;
+
+    for (size_t i = 0; i < line_cnt; i++) {
+        char buf[1024];
+        snprintf(buf, sizeof(buf), "%s", lines[i] ? lines[i] : "");
+        char *cmd = pabld_trim_ws(buf);
+
+        if (!cmd[0]) {
+            snprintf(replies[i], sizeof(replies[i]), "ERR empty command");
+        } else if (strcmp(cmd, "PING") == 0) {
+            snprintf(replies[i], sizeof(replies[i]), "OK PONG");
+        } else if (strcmp(cmd, "UE_STATUS") == 0) {
+            format_ue_status_reply(replies[i], sizeof(replies[i]));
+        } else if (strcmp(cmd, "OTA_BUSY") == 0) {
+            char reason[256] = {0};
+            if (evaluate_daemon_ota_busy(reason, sizeof(reason))) {
+                snprintf(replies[i], sizeof(replies[i]), "BUSY %s",
+                         reason[0] ? reason : "busy");
+            } else {
+                snprintf(replies[i], sizeof(replies[i]), "OK idle");
+            }
+        } else if (strncmp(cmd, "PLUGIN_REPORT ", 14) == 0) {
+            handle_plugin_report_line(cmd + 14, replies[i], sizeof(replies[i]));
+        } else if (strncmp(cmd, "PLUGIN_SET_ENABLED ", 19) == 0) {
+            if (handle_plugin_set_enabled_line(cmd + 19, replies[i], sizeof(replies[i])) == 0) {
+                want_async_reload = 1;
+            }
+        } else if (strcmp(cmd, "RELOAD") == 0) {
+            want_sync_reload = 1;
+            last_reload_idx = i;
+            snprintf(replies[i], sizeof(replies[i]), "OK reload_coalesced");
+        } else if (strcmp(cmd, "RELOAD_ASYNC") == 0) {
+            want_async_reload = 1;
+            last_reload_idx = i;
+            snprintf(replies[i], sizeof(replies[i]), "OK reload_coalesced");
+        } else if (strcmp(cmd, "BOOT_COMPLETED") == 0) {
+            handle_boot_completed_once();
+            snprintf(replies[i], sizeof(replies[i]), "OK");
+        } else {
+            snprintf(replies[i], sizeof(replies[i]), "ERR command not allowed in BATCH");
+        }
+    }
+
+    if (allow_reload && (want_sync_reload || want_async_reload)) {
+        char reload_reply[384] = {0};
+        if (want_sync_reload) {
+            char err[256] = {0};
+            size_t loops = 0;
+            if (request_daemon_reload_sync(&loops, err, sizeof(err)) != 0) {
+                snprintf(reload_reply, sizeof(reload_reply), "ERR %s",
+                         err[0] ? err : "reload failed");
+            } else {
+                snprintf(reload_reply, sizeof(reload_reply), "OK reloaded loops=%zu", loops);
+            }
+        } else {
+            uint64_t gen = 0;
+            if (request_daemon_reload_async(&gen) != 0) {
+                snprintf(reload_reply, sizeof(reload_reply), "ERR reload_async failed");
+            } else {
+                snprintf(reload_reply, sizeof(reload_reply), "OK reload_queued gen=%llu",
+                         (unsigned long long)gen);
+            }
+        }
+        if (last_reload_idx < line_cnt) {
+            snprintf(replies[last_reload_idx], sizeof(replies[last_reload_idx]), "%s", reload_reply);
+        }
+    } else if (!allow_reload && (want_sync_reload || want_async_reload)) {
+        if (last_reload_idx < line_cnt) {
+            snprintf(replies[last_reload_idx], sizeof(replies[last_reload_idx]),
+                     "%s", want_sync_reload ? "OK reloaded loops=0" : "OK reload_queued gen=0");
+        }
+    }
+
+    size_t off = 0;
+    int w = snprintf(out_buf, out_sz, "OK BATCH %zu\n", line_cnt);
+    if (w < 0 || (size_t)w >= out_sz) {
+        free(replies);
+        snprintf(out_buf, out_sz, "ERR response overflow\n");
+        return -1;
+    }
+    off = (size_t)w;
+    for (size_t i = 0; i < line_cnt; i++) {
+        w = snprintf(out_buf + off, out_sz - off, "%s\n", replies[i]);
+        if (w < 0 || (size_t)w >= out_sz - off) {
+            free(replies);
+            snprintf(out_buf, out_sz, "ERR response overflow\n");
+            return -1;
+        }
+        off += (size_t)w;
+    }
+    w = snprintf(out_buf + off, out_sz - off, "END\n");
+    free(replies);
+    if (w < 0 || (size_t)w >= out_sz - off) {
+        snprintf(out_buf, out_sz, "ERR response overflow\n");
+        return -1;
+    }
+    return 0;
+}
+
+static void write_all_client(int cfd, const char *buf, size_t len)
+{
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = write(cfd, buf + off, len - off);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (n == 0) break;
+        off += (size_t)n;
+    }
+}
+
+static void handle_batch_socket(int cfd, char *initial_buf, size_t initial_len)
+{
+    char *buf = malloc(PABL_BATCH_MAX_BYTES + 1U);
+    if (!buf) {
+        const char *m = "ERR oom\n";
+        write_all_client(cfd, m, strlen(m));
+        return;
+    }
+    size_t len = (initial_len <= PABL_BATCH_MAX_BYTES) ? initial_len : PABL_BATCH_MAX_BYTES;
+    memcpy(buf, initial_buf, len);
+    buf[len] = '\0';
+
+    int found_end = 0;
+    while (!found_end && len < PABL_BATCH_MAX_BYTES) {
+        char *p = buf;
+        while (*p) {
+            char *nl = strchr(p, '\n');
+            size_t llen = nl ? (size_t)(nl - p) : strlen(p);
+            size_t clen = llen;
+            while (clen > 0 && (p[clen - 1] == '\r' || p[clen - 1] == ' ' || p[clen - 1] == '\t')) {
+                clen--;
+            }
+            if (clen == 3 && memcmp(p, "END", 3) == 0 && nl != NULL) {
+                found_end = 1;
+                break;
+            }
+            if (!nl) break;
+            p = nl + 1;
+        }
+        if (found_end) break;
+
+        ssize_t n = read(cfd, buf + len, PABL_BATCH_MAX_BYTES - len);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (n == 0) break;
+        len += (size_t)n;
+        buf[len] = '\0';
+    }
+
+    char *lines[PABL_BATCH_MAX_LINES];
+    size_t line_cnt = 0;
+    int first_line = 1;
+    int saw_end = 0;
+    char *cur = buf;
+    while (*cur) {
+        char *nl = strchr(cur, '\n');
+        if (nl) *nl = '\0';
+        char *t = pabld_trim_ws(cur);
+        if (first_line) {
+            first_line = 0;
+        } else if (strcmp(t, "END") == 0) {
+            saw_end = 1;
+            break;
+        } else if (t[0]) {
+            if (line_cnt >= PABL_BATCH_MAX_LINES) {
+                const char *m = "ERR batch exceeds 64 commands\n";
+                write_all_client(cfd, m, strlen(m));
+                free(buf);
+                return;
+            }
+            lines[line_cnt++] = t;
+        }
+        if (!nl) break;
+        cur = nl + 1;
+    }
+
+    if (!saw_end || line_cnt == 0) {
+        const char *m = "ERR malformed BATCH (expected commands terminated by END)\n";
+        write_all_client(cfd, m, strlen(m));
+        free(buf);
+        return;
+    }
+
+    char *out = malloc(32768U);
+    if (!out) {
+        const char *m = "ERR oom\n";
+        write_all_client(cfd, m, strlen(m));
+        free(buf);
+        return;
+    }
+    (void)pabld_daemon_execute_batch_lines(lines, line_cnt, 1, out, 32768U);
+    write_all_client(cfd, out, strlen(out));
+    free(out);
+    free(buf);
+}
+
 static void *client_thread(void *arg)
 {
     int cfd = (int)(intptr_t)arg;
+    struct timeval tv;
+    tv.tv_sec = 5;
+    tv.tv_usec = 0;
+    (void)setsockopt(cfd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    (void)setsockopt(cfd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+
     struct ucred cred;
     socklen_t clen = sizeof(cred);
     if (getsockopt(cfd, SOL_SOCKET, SO_PEERCRED, &cred, &clen) != 0 || cred.uid != 0) {
         const char *msg = "ERR unauthorized peer\n";
-        (void)write(cfd, msg, strlen(msg));
+        write_all_client(cfd, msg, strlen(msg));
         close(cfd);
         return NULL;
     }
@@ -348,16 +855,24 @@ static void *client_thread(void *arg)
         return NULL;
     }
     req[n] = '\0';
+
+    if (strncmp(req, "BATCH\n", 6) == 0 || strncmp(req, "BATCH\r\n", 7) == 0 ||
+        strcmp(req, "BATCH") == 0) {
+        handle_batch_socket(cfd, req, (size_t)n);
+        close(cfd);
+        return NULL;
+    }
+
     char *cmd = pabld_trim_ws(req);
 
     if (strncmp(cmd, "PREPARE_NS ", 11) == 0) {
         pid_t pid = (pid_t)atoi(cmd + 11);
         if (pid <= 1 || handle_prepare_ns(pid) != 0) {
             const char *msg = "ERR prepare_ns failed\n";
-            (void)write(cfd, msg, strlen(msg));
+            write_all_client(cfd, msg, strlen(msg));
         } else {
             const char *msg = "OK\n";
-            (void)write(cfd, msg, strlen(msg));
+            write_all_client(cfd, msg, strlen(msg));
         }
     } else if (strncmp(cmd, "PRE_OTA ", 8) == 0) {
         int slot = atoi(cmd + 8);
@@ -365,10 +880,10 @@ static void *client_thread(void *arg)
         if (pabld_handle_pre_ota(slot, err, sizeof(err)) != 0) {
             char resp[448];
             snprintf(resp, sizeof(resp), "ERR %s\n", err[0] ? err : "pre_ota failed");
-            (void)write(cfd, resp, strlen(resp));
+            write_all_client(cfd, resp, strlen(resp));
         } else {
             const char *msg = "OK\n";
-            (void)write(cfd, msg, strlen(msg));
+            write_all_client(cfd, msg, strlen(msg));
         }
     } else if (strncmp(cmd, "MIGRATE ", 8) == 0) {
         int slot = atoi(cmd + 8);
@@ -376,15 +891,15 @@ static void *client_thread(void *arg)
         if (pabld_handle_migrate(slot, err, sizeof(err)) != 0) {
             char resp[448];
             snprintf(resp, sizeof(resp), "ERR %s\n", err[0] ? err : "migration failed");
-            (void)write(cfd, resp, strlen(resp));
+            write_all_client(cfd, resp, strlen(resp));
         } else {
             const char *msg = "OK\n";
-            (void)write(cfd, msg, strlen(msg));
+            write_all_client(cfd, msg, strlen(msg));
         }
     } else if (strncmp(cmd, "POST_SWITCH ", 12) == 0) {
         int slot = atoi(cmd + 12);
         const char *msg = "OK\n";
-        (void)write(cfd, msg, strlen(msg));
+        write_all_client(cfd, msg, strlen(msg));
         int active_slot = pabld_ota_get_active_slot();
         if ((slot == 0 || slot == 1) && slot != active_slot) {
             const pabl_plugin_paths_t *pp = pabld_plugin_paths();
@@ -394,144 +909,72 @@ static void *client_thread(void *arg)
         }
     } else if (strcmp(cmd, "BOOT_COMPLETED") == 0) {
         const char *msg = "OK\n";
-        (void)write(cfd, msg, strlen(msg));
-        if (__atomic_exchange_n(&g_boot_completed_fired, 1, __ATOMIC_ACQ_REL) == 0 && g_running) {
-            pabl_gpt_layout_t layout = pabld_detect_runtime_gpt_layout();
-            const char *mig_notice = PABL_WORK_DIR "/gpt_migrated.notice";
-            if (layout == PABL_GPT_LAYOUT_LEGACY_HOLE) {
-                (void)pabl_send_shell_notification_async(
-                    "PABL-FB GPT Migration Required",
-                    "Legacy hole GPT detected. Run `pabld migrate-gpt --apply` (or `fastboot oem migrate-gpt`) and reboot to switch to renamed partitions (xbmeta_a/qvmfw).",
-                    "pabl_gpt_migrate",
-                    PABL_NOTIFY_DEFAULT_UID, 0, NULL);
-                pabld_log_msg("WARN", "Queued boot notification: legacy hole GPT requires migration & reboot");
-            } else if (layout == PABL_GPT_LAYOUT_RENAMED && access(mig_notice, F_OK) == 0) {
-                unlink(mig_notice);
-                (void)pabl_send_shell_notification_async(
-                    "PABL-FB GPT Migrated",
-                    "LUN4 GPT migrated to zero-hole renamed layout (xbmeta_a/qvmfw). Legacy backup saved under /data/adb/pabl_ota/backups.",
-                    "pabl_gpt_migrate",
-                    PABL_NOTIFY_DEFAULT_UID, 0, NULL);
-                pabld_log_msg("INFO", "Queued boot notification: LUN4 GPT migration completed");
-            }
-            int active_slot = pabld_ota_get_active_slot();
-            if (layout == PABL_GPT_LAYOUT_RENAMED && (active_slot == 0 || active_slot == 1)) {
-                pabl_vbh_rebuild_info_t vinfo;
-                if (pabld_inspect_vbh_rebuild(active_slot, NULL, NULL, NULL, NULL,
-                                              &vinfo, NULL, 0, NULL) == 0 &&
-                    vinfo.eligible && vinfo.needs_rebuild) {
-                    char top_hex[65];
-                    pabl_sha256_hex(vinfo.current_top_sha256, top_hex);
-                    char cur_fp[160], prev_fp[160] = {0};
-                    snprintf(cur_fp, sizeof(cur_fp), "%s:%s:%s",
-                             pabld_slot_suffix(active_slot), vinfo.diagnose_code, top_hex);
-                    (void)pabld_read_trimmed_line_file(PABL_VBH_NOTIFY_STATE_PATH,
-                                                       prev_fp, sizeof(prev_fp));
-                    if (strcmp(cur_fp, prev_fp) != 0) {
-                        (void)pabld_write_kv_meta(PABL_VBH_NOTIFY_STATE_PATH, "%s\n", cur_fp);
-                        (void)pabl_send_shell_notification_async(
-                            "PABL-FB VBHash Notice",
-                            "Active ROM disabled AVB or lacks a valid VBHash chain (empty/zero digest). Open PABL-FB OTA Bridge WebUI to rebuild VBHash.",
-                            "pabl_vbh_rebuild",
-                            PABL_NOTIFY_DEFAULT_UID, 0, NULL);
-                        pabld_log_msg("WARN",
-                                      "Queued boot notification: NO_AVB VBHash needs rebuild on slot%s (diagnosis=%s)",
-                                      pabld_slot_suffix(active_slot), vinfo.diagnose_code);
-                    }
-                }
-            }
-            const pabl_plugin_paths_t *pp = pabld_plugin_paths();
-            pabl_plugin_exec_ctx_t bctx;
-            pabld_build_plugin_exec_ctx(&bctx, PABL_EVT_BOOT_COMPLETED, active_slot,
-                                        1 - active_slot, 30000);
-            (void)pabl_event_dispatch_async(pp, &bctx);
-        }
+        write_all_client(cfd, msg, strlen(msg));
+        handle_boot_completed_once();
     } else if (strncmp(cmd, "PLUGIN_REPORT ", 14) == 0) {
-        char *p = cmd + 14;
-        char tx_id[64] = {0}, pid_str[64] = {0}, ev_str[48] = {0};
-        char lvl[16] = {0}, act[16] = {0}, code[48] = {0};
-        int consumed = 0;
-        if (sscanf(p, "%63s %63s %47s %15s %15s %47s%n",
-                   tx_id, pid_str, ev_str, lvl, act, code, &consumed) == 6 &&
-            pabl_plugin_id_valid(pid_str)) {
-            const char *msg_tail = p + consumed;
-            while (*msg_tail == ' ' || *msg_tail == '\t') msg_tail++;
-            char clean_msg[256] = {0};
-            pabl_plugin_sanitize_line(msg_tail, clean_msg, sizeof(clean_msg));
-            const pabl_plugin_paths_t *pp = pabld_plugin_paths();
-            (void)pabl_plugin_record_external_report(pp, pid_str, ev_str,
-                                                     lvl, code, clean_msg);
-            if (strcmp(lvl, "error") == 0) {
-                pabld_log_msg("ERROR", "plugin[%s] external report (%s/%s): %s",
-                              pid_str, ev_str, code, clean_msg);
-                pabld_update_module_prop_description(NULL);
-            } else if (strcmp(lvl, "warn") == 0) {
-                pabld_log_msg("WARN", "plugin[%s] external report (%s/%s): %s",
-                              pid_str, ev_str, code, clean_msg);
-            } else {
-                pabld_log_msg("INFO", "plugin[%s] external report (%s/%s): %s",
-                              pid_str, ev_str, code, clean_msg);
-            }
-            (void)tx_id;
-            (void)act;
-            const char *okm = "OK\n";
-            (void)write(cfd, okm, strlen(okm));
-        } else {
-            const char *errm = "ERR invalid PLUGIN_REPORT syntax\n";
-            (void)write(cfd, errm, strlen(errm));
+        char resp[384];
+        handle_plugin_report_line(cmd + 14, resp, sizeof(resp));
+        size_t rlen = strlen(resp);
+        if (rlen + 1 < sizeof(resp)) {
+            resp[rlen] = '\n';
+            resp[rlen + 1] = '\0';
         }
+        write_all_client(cfd, resp, strlen(resp));
+    } else if (strncmp(cmd, "PLUGIN_SET_ENABLED ", 19) == 0) {
+        char resp[384];
+        if (handle_plugin_set_enabled_line(cmd + 19, resp, sizeof(resp)) == 0) {
+            (void)request_daemon_reload_async(NULL);
+        }
+        size_t rlen = strlen(resp);
+        if (rlen + 1 < sizeof(resp)) {
+            resp[rlen] = '\n';
+            resp[rlen + 1] = '\0';
+        }
+        write_all_client(cfd, resp, strlen(resp));
     } else if (strcmp(cmd, "UE_STATUS") == 0) {
-        pthread_mutex_lock(&g_ue_lock);
-        int hooked = g_ue_hook_active;
-        pid_t pid = g_hooked_ue_pid;
-        int gmnt = g_global_ue_mounted;
-        pthread_mutex_unlock(&g_ue_lock);
-
-        int holes_ready = 0;
-        size_t loops = 0;
-        char lun4[128];
-        pabld_ota_get_shadow_status(&holes_ready, &loops, lun4, sizeof(lun4));
         char resp[256];
-        snprintf(resp, sizeof(resp),
-                 "OK hooked=%d pid=%d global_mount=%d holes_ready=%d loops=%zu lun4=%s\n",
-                 hooked, (int)pid, gmnt, holes_ready, loops, lun4);
-        (void)write(cfd, resp, strlen(resp));
+        format_ue_status_reply(resp, sizeof(resp) - 1);
+        size_t rlen = strlen(resp);
+        resp[rlen] = '\n';
+        resp[rlen + 1] = '\0';
+        write_all_client(cfd, resp, strlen(resp));
+    } else if (strcmp(cmd, "RELOAD_ASYNC") == 0) {
+        uint64_t gen = 0;
+        if (request_daemon_reload_async(&gen) != 0) {
+            const char *msg = "ERR reload_async failed\n";
+            write_all_client(cfd, msg, strlen(msg));
+        } else {
+            char resp[128];
+            snprintf(resp, sizeof(resp), "OK reload_queued gen=%llu\n", (unsigned long long)gen);
+            write_all_client(cfd, resp, strlen(resp));
+        }
     } else if (strcmp(cmd, "RELOAD") == 0) {
         char err[256] = {0};
         size_t loops = 0;
-        int reinject = 0;
-        if (pabld_handle_reload(&loops, &reinject, err, sizeof(err)) != 0) {
+        if (request_daemon_reload_sync(&loops, err, sizeof(err)) != 0) {
             char resp[320];
             snprintf(resp, sizeof(resp), "ERR %s\n", err[0] ? err : "reload failed");
-            (void)write(cfd, resp, strlen(resp));
+            write_all_client(cfd, resp, strlen(resp));
         } else {
-#ifdef __ANDROID__
-            if (reinject) {
-                pthread_mutex_lock(&g_ue_lock);
-                g_ue_reinject_req = 1;
-                pthread_mutex_unlock(&g_ue_lock);
-            }
-#else
-            (void)reinject;
-#endif
             char resp[128];
             snprintf(resp, sizeof(resp), "OK reloaded loops=%zu\n", loops);
-            (void)write(cfd, resp, strlen(resp));
+            write_all_client(cfd, resp, strlen(resp));
         }
     } else if (strcmp(cmd, "OTA_BUSY") == 0) {
         char reason[256] = {0};
         if (evaluate_daemon_ota_busy(reason, sizeof(reason))) {
             char resp[320];
             snprintf(resp, sizeof(resp), "BUSY %s\n", reason[0] ? reason : "busy");
-            (void)write(cfd, resp, strlen(resp));
+            write_all_client(cfd, resp, strlen(resp));
         } else {
             const char *msg = "OK idle\n";
-            (void)write(cfd, msg, strlen(msg));
+            write_all_client(cfd, msg, strlen(msg));
         }
     } else if (strcmp(cmd, "SHUTDOWN") == 0) {
         const char *msg = "OK shutting_down\n";
-        (void)write(cfd, msg, strlen(msg));
+        write_all_client(cfd, msg, strlen(msg));
         g_running = 0;
+        wake_reload_worker();
         pthread_mutex_lock(&g_ue_lock);
         if (g_ue_cond_init) {
             pthread_cond_broadcast(&g_ue_cond);
@@ -542,10 +985,10 @@ static void *client_thread(void *arg)
         kill(getpid(), SIGTERM);
     } else if (strcmp(cmd, "PING") == 0) {
         const char *msg = "OK PONG\n";
-        (void)write(cfd, msg, strlen(msg));
+        write_all_client(cfd, msg, strlen(msg));
     } else {
         const char *msg = "ERR unknown command\n";
-        (void)write(cfd, msg, strlen(msg));
+        write_all_client(cfd, msg, strlen(msg));
     }
 
     close(cfd);
@@ -633,6 +1076,7 @@ static void trigger_daemon_shutdown(const char *trigger_name, const char *val)
                         trigger_name, val);
     maybe_arm_pabl_reboot_for_prop(trigger_name, val);
     g_running = 0;
+    wake_reload_worker();
     pthread_mutex_lock(&g_ue_lock);
     if (g_ue_cond_init) {
         pthread_cond_broadcast(&g_ue_cond);
@@ -1249,6 +1693,7 @@ int pabld_run_daemon(int argc, char **argv)
     }
 
     (void)chdir("/");
+    pabl_notify_set_lang_fn(pabld_resolve_live_core_lang);
     pabld_ensure_dirs();
     (void)pabld_cleanup_preinit_fstab_mounts();
     pabld_load_config();
@@ -1270,7 +1715,23 @@ int pabld_run_daemon(int argc, char **argv)
         if (pthread_cond_init(&g_ue_cond, &cattr) == 0) {
             g_ue_cond_init = 1;
         }
+        if (pthread_cond_init(&g_reload_cond, &cattr) == 0) {
+            g_reload_cond_init = 1;
+        }
         pthread_condattr_destroy(&cattr);
+    }
+
+    if (g_reload_cond_init) {
+        pthread_mutex_lock(&g_reload_lock);
+        g_reload_req_gen = 0;
+        g_reload_done_gen = 0;
+        g_reload_debounce_until_ms = 0;
+        if (pthread_create(&g_reload_worker_th, NULL, reload_worker_thread, NULL) == 0) {
+            g_reload_worker_started = 1;
+        } else {
+            pabld_log_msg("WARN", "failed to start coalesced reload worker thread");
+        }
+        pthread_mutex_unlock(&g_reload_lock);
     }
 
     unlink(PABL_SOCK_PATH);
@@ -1368,6 +1829,17 @@ int pabld_run_daemon(int argc, char **argv)
     close(sfd);
     unlink(PABL_SOCK_PATH);
     unlink(PABL_PID_PATH);
+    wake_reload_worker();
+    if (g_reload_worker_started) {
+        (void)pthread_join(g_reload_worker_th, NULL);
+        g_reload_worker_started = 0;
+    }
+    pthread_mutex_lock(&g_reload_lock);
+    if (g_reload_cond_init) {
+        pthread_cond_destroy(&g_reload_cond);
+        g_reload_cond_init = 0;
+    }
+    pthread_mutex_unlock(&g_reload_lock);
     pthread_mutex_lock(&g_ue_lock);
     ensure_global_ue_unmounted_locked();
     if (g_ue_cond_init) {
@@ -1389,12 +1861,21 @@ int pabld_run_daemon(int argc, char **argv)
     return 0;
 }
 
-int pabld_cmd_reload(void)
+int pabld_cmd_reload(int argc, char **argv)
 {
+    int async_mode = 0;
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--async") == 0) {
+            async_mode = 1;
+        } else {
+            fprintf(stderr, "Usage: %s reload [--async]\n", argv[0]);
+            return 1;
+        }
+    }
     char reply[256] = {0};
-    int rc = pabld_send_daemon_reload(reply, sizeof(reply));
+    int rc = pabld_send_daemon_reload_ex(async_mode, reply, sizeof(reply));
     if (rc == 0) {
-        printf("%s\n", reply[0] ? reply : "OK reloaded");
+        printf("%s\n", reply[0] ? reply : (async_mode ? "OK reload_queued" : "OK reloaded"));
         return 0;
     }
     if (rc == 1) {
@@ -1403,6 +1884,80 @@ int pabld_cmd_reload(void)
     }
     fprintf(stderr, "reload failed: %s\n", reply[0] ? reply : "socket error");
     return 1;
+}
+
+int pabld_cmd_daemon_batch(int argc, char **argv)
+{
+    const char *sock_path = PABL_SOCK_PATH;
+    const char *cmds[PABL_BATCH_MAX_LINES];
+    size_t cmd_cnt = 0;
+
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--sock") == 0 && i + 1 < argc) {
+            sock_path = argv[++i];
+        } else if (strcmp(argv[i], "-c") == 0 && i + 1 < argc) {
+            if (cmd_cnt >= PABL_BATCH_MAX_LINES) {
+                fprintf(stderr, "daemon-batch: too many commands (max %u)\n",
+                        (unsigned)PABL_BATCH_MAX_LINES);
+                return 1;
+            }
+            cmds[cmd_cnt++] = argv[++i];
+        } else {
+            fprintf(stderr, "Usage: %s daemon-batch [--sock <path>] [-c <cmd>]...\n", argv[0]);
+            return 1;
+        }
+    }
+
+    char *stdin_buf = NULL;
+    size_t stdin_len = 0;
+    if (cmd_cnt == 0) {
+        if (pabld_read_stdin_capped(&stdin_buf, &stdin_len, PABL_BATCH_MAX_BYTES) != 0) {
+            fprintf(stderr, "daemon-batch: failed reading stdin: %s\n", strerror(errno));
+            return 1;
+        }
+        char *cur = stdin_buf;
+        while (*cur) {
+            char *nl = strchr(cur, '\n');
+            if (nl) *nl = '\0';
+            char *t = pabld_trim_ws(cur);
+            if (t[0] && t[0] != '#') {
+                if (cmd_cnt >= PABL_BATCH_MAX_LINES) {
+                    free(stdin_buf);
+                    fprintf(stderr, "daemon-batch: too many commands (max %u)\n",
+                            (unsigned)PABL_BATCH_MAX_LINES);
+                    return 1;
+                }
+                cmds[cmd_cnt++] = t;
+            }
+            if (!nl) break;
+            cur = nl + 1;
+        }
+    }
+
+    if (cmd_cnt == 0) {
+        free(stdin_buf);
+        fprintf(stderr, "daemon-batch: no commands provided\n");
+        return 1;
+    }
+
+    char *resp = malloc(32768U);
+    if (!resp) {
+        free(stdin_buf);
+        fprintf(stderr, "daemon-batch: oom\n");
+        return 1;
+    }
+    int rc = pabld_send_daemon_batch(sock_path, cmds, cmd_cnt, resp, 32768U);
+    free(stdin_buf);
+    if (rc == 1) {
+        free(resp);
+        fprintf(stderr, "daemon-batch: daemon offline (%s)\n", sock_path);
+        return 1;
+    }
+    if (resp[0]) {
+        fputs(resp, stdout);
+    }
+    free(resp);
+    return (rc == 0) ? 0 : 1;
 }
 
 int pabld_verify_pid_is_pabld(pid_t pid, const char *proc_root)

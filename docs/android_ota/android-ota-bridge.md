@@ -114,29 +114,32 @@ bash android_ota/build_module.sh
   - 开机 `BOOT_COMPLETED` 只读检测到活动槽处于 `NO_AVB` 更名布局且存在 `VERIFICATION_DISABLED`、顶层 `AVB0` 损坏或摘要为空时，按槽位与顶层镜像指纹去重发送一次性系统通知，并将模块描述标为 `VBHash ⚠️`。
   - 用户在 WebUI「VBHash 引导摘要修复」卡片点击一键重建（或执行 `pabld rebuild-vbh --apply`）时，依次校验三道门禁：① 必须处于 `NO_AVB` 零空洞更名布局（若检测到 `vbmeta_a` 存在即 `AVB2` 模式则直接阻断，避免未剥离 `fstab` `avb` 时开启校验导致无法开机）；② 按与 UEFI `ResolveNoAvbOemPublicKey()` 完全一致的优先级锁定当前生效的本机 OEM `AVB0` 公钥（无可用公钥时直接拦截，确保 KeyMint `RotDigest` 与 `/data` FBE 解密不受影响）；③ 保持与 UEFI `SelectNoAvbOsVerAndSpl()` 一致的 `OsVersion` 与 `SecurityPatch` 防回滚水位。
   - 写盘前自动将原始 `xbmeta_a` / `vbmeta_b` 备份至 `/data/adb/pabl_ota/backups/vbh_rebuild/slot_<a|b>/orig_vbmeta.img`（重复重建不覆盖首次原始备份），纯 C 合成 `flags=0` 且串联现有合法 `flags=0` 子分区的 `AVB0` 镜像写入并回读校验，同步更新 `misc+0x3000`（`"PVH2"`），重启系统后生效；支持随时通过 WebUI 或 `pabld rebuild-vbh --restore` 一键还原原始镜像。
-- 配置文件：`/data/adb/pabl_ota/config.conf`（`pinned_partitions`、`check_oem_pubkey`、`use_pinned_pabl_fb`、`ksud_restore_init_boot`、`ksud_patch_ota`、`ksud_kmi`、`update_manifest_url`、`device_id`）。
+- 配置文件：`/data/adb/pabl_ota/config.conf`（`pinned_partitions`、`check_oem_pubkey`、`use_pinned_pabl_fb`、`ksud_restore_init_boot`、`ksud_patch_ota`、`ksud_kmi`、`update_manifest_url`、`device_id`、`locale`）。其中 `locale` 默认为 `auto`，模块安装脚本、守护进程核心通知及插件环境变量 `PABL_LOCALE` 按 `config.conf` 显式配置 > Android 系统语言属性 > 默认 `en-US` 优先级解析。
 - 日志文件：`/data/adb/pabl_ota/logs/{pabld,service,ksud_patch,ksud_restore}.log`。
 - 状态与镜像：`/data/adb/pabl_ota/work/noavb_vbh.bin`、`/data/adb/pabl_ota/last_migration.txt`、`/data/adb/pabl_ota/last_error.txt`。
 - 全量子命令与参数见 [pabld 命令手册](pabld-cli.md)。
 
-## 自更新与极简 WebUI
+## 自更新与双主题 WebUI（Miuix / Console）
 
-模块通过 `module.prop` 的 `updateJson` 对接多设备清单 `update.json`（`schemaVersion: 2`，支持 `devices` 与 `aliases`，由 `scripts/generate_update_json.py` 生成；`versionCode` 取自 `git rev-list --count HEAD`，版本名取自根目录 `VERSION`）。内置零依赖单页 WebUI 位于 `android_ota/module_template/webroot/`：
+模块通过 `module.prop` 的 `updateJson` 对接多设备清单 `update.json`（`schemaVersion: 2`，支持 `devices` 与 `aliases`，由 `scripts/generate_update_json.py` 生成；`versionCode` 取自 `git rev-list --count HEAD`，版本名取自根目录 `VERSION`）。内置单页 WebUI 位于 `android_ota/module_template/webroot/`，默认使用经典 Console（轻量等宽控制台布局），支持与 Miuix（基于 Vue 3 + `miuix-vue` 标准组件的五页底部导航布局，支持跟随系统/浅色/深色色彩模式）两种主题无缝互切并持久化至 `localStorage`（Miuix 主题在旧版 WebView 加载异常时自动回退至 Console）：
 
 - 展示模块/固件版本、`Primary Boot OS` 与 `misc+0x2000` 更新提示；提供一键 `Reboot to PABL-FB`（写入 `misc+0x1000` 一次性标志并重启）。
-- 支持多语言切换（`i18n.js` 按需加载 `locales/en.js` 与 `locales/zh-CN.js`），启动时经 `pabld webui-init --json` 合并获取状态与配置。
+- 支持多语言切换（`i18n.js` 按需加载 `locales/en.js` 与 `locales/zh-CN.js`，支持跟随系统 `auto` 并与 `config.conf` 中的 `locale` 双向同步，启动时优先采用 `config.conf` 显式值），命令执行优先通过 `ksu.spawn()` 在后台异步运行（仅在旧版管理器缺失 `ksu.spawn` 时回退 `ksu.exec()`），避免阻塞 WebView UI 线程；启动与变更后刷新通过单次 `pabld webui-init --json`（含 `vbh` 与可选 `--include-status`）合并获取状态，连续切换多个插件启停开关时经防抖合并为单次 `pabld plugins batch --json`，守护进程侧同步支持 `RELOAD_ASYNC` 防抖合并与单连接 `BATCH` 协议。
 - 在线刷入 PABL-FB 前段时严格校验设备 `aliases` 匹配与 64 位 SHA-256，由 `pabld fetch-url` 流式下载（绕过 WebView CORS，支持继承反代前缀），先写非活动槽再写活动槽并保留 `0x7FF000` `PABT` 元数据。
 - 本地镜像与插件选择统一使用 `pabld list-dir` 单层浏览弹窗（绕过 FUSE，直读 `/data/media/0`）与 SAF `stage-b64` stdin 流式上传。
-- 支持策略配置、原厂 `init_boot` 影子导出、镜像导入、移植/自改 ROM 的 VBHash 一键重建与备份还原，以及插件管理（安装/启停/配置/沙箱 `<iframe srcdoc>` 页面）。
+- 支持策略配置、`misc+0x1000` 开机提示枚举切换（含 5 秒启动阻塞提示与 AVB2 Passthrough 自动禁用）、原厂 `init_boot` 影子导出、镜像导入、移植/自改 ROM 的 VBHash 一键重建与备份还原，以及插件管理（安装/启停/配置/沙箱 `<iframe srcdoc>` 页面）。
 - 首次打开弹出带 10 秒倒计时的非商业许可声明弹窗；顶部提示横幅在 `ksud_restore_init_boot` 开启时显示。
 
 ## WebUI 维护流程与构建门禁
 
-文件位置：`android_ota/module_template/webroot/{index.html,i18n.js,logo.svg,locales/en.js,locales/zh-CN.js}`（不进入 WSL2 `$WORK_DIR`，由 `build_module.sh` 原地打包）。注意宿主机 Fastboot 预览器 `tools/fastboot_ui_sim/web/index.html` 与模块 WebUI 完全独立。
+文件位置：
+
+- 静态入口与语言包：`android_ota/module_template/webroot/{index.html,i18n.js,logo.svg,locales/en.js,locales/zh-CN.js}`（不进入 WSL2 `$WORK_DIR`，由 `build_module.sh` 原地打包）；安装脚本与守护进程核心通知采用单源词条 `android_ota/i18n/messages.json`，由 `android_ota/i18n/gen_i18n.py` 在构建期生成 C 头文件与模块内 `i18n.sh`（不入库）。
+- Miuix Vue 源码：`android_ota/webui_src/`（基于 Vue 3 + `miuix-vue` + Vite，通过 `package-lock.json` 锁定依赖版本）。构建产物 `webroot/miuix/miuix-ui.{js,css}` 已在 `.gitignore` 排除且不再入库，由 `android_ota/build_module.sh` 在 WSL2（依赖由 `scripts/setup_wsl_env.sh` 准备的 Linux 原生 Node.js >= 20，并在 `$WORK_DIR/webui_build/` ext4 缓存 `node_modules`）或 GitHub Actions（`actions/setup-node@v4`）构建期实时经 `npm ci && npm run build` 编译并注入打包目录。注意宿主机 Fastboot 预览器 `tools/fastboot_ui_sim/web/index.html` 与模块 WebUI 完全独立。
 
 必须遵守的硬门禁：
 
-- i18n 1:1 对齐：`index.html` 引用的全部键（及 `page.title`）必须在 `locales/en.js` 与 `locales/zh-CN.js` 同时定义且无死键，对象字面量须为严格合法 JSON。
+- i18n 1:1 对齐：`index.html` 与 `android_ota/webui_src/src/` 引用的全部键（及 `page.title`）必须在 `locales/en.js` 与 `locales/zh-CN.js` 同时定义且无死键，对象字面量须为严格合法 JSON；`customize.sh`、`hotinstall.sh` 与守护进程核心通知引用的键必须与 `android_ota/i18n/messages.json` 严格 1:1 对齐。
 - Shell 安全与零残留：传给 `ksu.exec()` 的任何路径或用户输入必须经过 `shQuote()` 转义；严禁添加 `system/` 目录或恢复 `action.sh`。
-- 兼容与防回流：保留 `build_module.sh` 中对已移除旧接口的防回流校验，在线刷入须保留设备匹配与 SHA-256 强制门禁，新增 `pabld` 子命令能力时兼顾旧版回退路径。
+- 兼容与防回流：保留 `build_module.sh` 中对已移除旧接口的防回流校验与双主题桥接检查，在线刷入须保留设备匹配与 SHA-256 强制门禁，新增 `pabld` 子命令能力时兼顾旧版回退路径。
 - 验证与交付：所有改动保持纯 LF（`\n`）；同步更新 `test_pabld_*.c` 或内嵌断言后，在 WSL2 执行 `bash <WSL_REPO_ROOT>/android_ota/build_module.sh`，确认单测、`i18n_parity` 与 zero `system/` ZIP 校验通过，随后在 Windows 侧提交 Git。

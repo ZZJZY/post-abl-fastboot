@@ -22,6 +22,7 @@ int pabl_plugin_install_zip(const pabl_plugin_paths_t *paths,
                             int active_slot,
                             const char *byname_dir,
                             const char *device_key,
+                            const char *locale,
                             pabl_plugin_install_result_t *out_res,
                             char *err,
                             size_t err_sz);

@@ -3,6 +3,7 @@
 
 #include "common.h"
 #include "event_bus.h"
+#include "pabld_i18n_gen.h"
 #include "plugin_mgr.h"
 
 #include <stddef.h>
@@ -32,6 +33,8 @@ typedef struct {
     char                detected_device[64];
     char                device_model[64];
     char                effective_device_key[64];
+    char                locale[32];
+    char                effective_locale[32];
 } pabld_config_t;
 
 typedef struct {
@@ -58,6 +61,16 @@ int  pabld_is_valid_pinned_part_name(const char *name, char *err, size_t err_sz)
 int  pabld_parse_pinned_partitions_csv(const char *spec, char out_names[MAX_PINNED_PARTS][32],
                                        size_t *out_count, char *err, size_t err_sz);
 int  pabld_validate_manifest_url(const char *url, char *err, size_t err_sz);
+int  pabld_normalize_bcp47_locale(const char *raw, char *out, size_t out_sz);
+int  pabld_validate_locale_setting(const char *raw, char *out, size_t out_sz,
+                                   char *err, size_t err_sz);
+pabl_core_lang_t pabld_locale_to_core_lang(const char *bcp47);
+void pabld_resolve_locale_profile(void);
+void pabld_refresh_locale_from_config(const char *cfg_path_opt);
+const char *pabld_get_effective_locale(void);
+pabl_core_lang_t pabld_get_core_lang(void);
+pabl_core_lang_t pabld_resolve_live_core_lang(void);
+void pabld_default_config_path(char *out, size_t out_sz);
 void pabld_set_default_config_values(void);
 void pabld_resolve_device_profile(void);
 void pabld_load_config_from_path(const char *cfg_path);

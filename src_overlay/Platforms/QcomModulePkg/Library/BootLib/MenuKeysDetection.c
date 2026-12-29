@@ -157,6 +157,37 @@ ToggleColorMode (VOID)
 }
 
 STATIC VOID
+ToggleBootSplashMode (VOID)
+{
+  EFI_STATUS Status;
+  UINT8      CurrentMode;
+  UINT8      NewMode;
+
+  if (!IsBootSplashStateWarnSupported ()) {
+    DEBUG ((EFI_D_WARN,
+            "[Fastboot] Boot splash toggle ignored on AVB2 Passthrough device\n"));
+    return;
+  }
+
+  CurrentMode = GetBootSplashModeConfig ();
+  NewMode = (CurrentMode == PABL_BOOT_SPLASH_STATE_WARN)
+                ? PABL_BOOT_SPLASH_EXECUTING
+                : PABL_BOOT_SPLASH_STATE_WARN;
+
+  Status = SetBootSplashModeConfig (NewMode);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((EFI_D_ERROR,
+            "ToggleBootSplashMode: persist to misc failed: %r\n",
+            Status));
+    return;
+  }
+
+  DEBUG ((EFI_D_WARN,
+          "[Fastboot] Boot splash mode set to %a\n",
+          GetBootSplashModeName (NewMode)));
+}
+
+STATIC VOID
 SwitchToAlternateSlotAndReboot (VOID)
 {
   Slot CurrentSlot = GetCurrentSlotSuffix ();
@@ -463,6 +494,11 @@ UpdateDeviceStatus (OPTION_MENU_INFO *MsgInfo, INTN Reason)
   case TOGGLE_COLOR_MODE:
     mWaitForKeyRelease = TRUE;
     ToggleColorMode ();
+    RefreshFastbootMenuLanguage ();
+    return;
+  case TOGGLE_BOOT_SPLASH:
+    mWaitForKeyRelease = TRUE;
+    ToggleBootSplashMode ();
     RefreshFastbootMenuLanguage ();
     return;
   case TOGGLE_UI_LANGUAGE:

@@ -531,8 +531,10 @@ int pabld_cmd_plugins(int argc, char **argv)
 {
     if (argc < 3) {
         fprintf(stderr,
-                "Usage: %s plugins <list [--json] | enable <id> [--no-reload] | "
-                "disable <id> [--no-reload] | trigger <event> [--plugin <id>] [--slot <a|b>] [--target-slot <a|b>]>\n",
+                "Usage: %s plugins <list [--json] | enable <id> [--no-reload] [--sync-reload] | "
+                "disable <id> [--no-reload] [--sync-reload] | "
+                "batch [--enable <id>]... [--disable <id>]... [--no-reload] [--sync-reload] [--json] | "
+                "trigger <event> [--plugin <id>] [--slot <a|b>] [--target-slot <a|b>]>\n",
                 argv[0]);
         return 1;
     }
@@ -580,15 +582,17 @@ int pabld_cmd_plugins(int argc, char **argv)
     if (strcmp(argv[2], "enable") == 0 || strcmp(argv[2], "disable") == 0) {
         int enable = (strcmp(argv[2], "enable") == 0);
         if (argc < 4) {
-            fprintf(stderr, "Usage: %s plugins %s <id> [--no-reload]\n", argv[0], argv[2]);
+            fprintf(stderr, "Usage: %s plugins %s <id> [--no-reload] [--sync-reload]\n", argv[0], argv[2]);
             return 1;
         }
         const char *pid = argv[3];
         int no_reload = 0;
+        int sync_reload = 0;
         for (int i = 4; i < argc; i++) {
             if (strcmp(argv[i], "--no-reload") == 0) no_reload = 1;
+            else if (strcmp(argv[i], "--sync-reload") == 0) sync_reload = 1;
             else {
-                fprintf(stderr, "Usage: %s plugins %s <id> [--no-reload]\n", argv[0], argv[2]);
+                fprintf(stderr, "Usage: %s plugins %s <id> [--no-reload] [--sync-reload]\n", argv[0], argv[2]);
                 return 1;
             }
         }
@@ -612,12 +616,133 @@ int pabld_cmd_plugins(int argc, char **argv)
         }
         if (!no_reload) {
             char reply[256] = {0};
-            if (pabld_send_daemon_reload(reply, sizeof(reply)) == 0) {
+            if (pabld_send_daemon_reload_ex(!sync_reload, reply, sizeof(reply)) == 0) {
                 printf("OK: plugin '%s' %s (%s)\n", pid, enable ? "enabled" : "disabled", reply);
                 return 0;
             }
         }
         printf("OK: plugin '%s' %s\n", pid, enable ? "enabled" : "disabled");
+        return 0;
+    }
+
+    if (strcmp(argv[2], "batch") == 0) {
+        const char *ids[PABL_MAX_PLUGINS];
+        int states[PABL_MAX_PLUGINS];
+        size_t op_cnt = 0;
+        int no_reload = 0;
+        int sync_reload = 0;
+        int json_out = 0;
+
+        for (int i = 3; i < argc; i++) {
+            int want_en = -1;
+            if (strcmp(argv[i], "--enable") == 0 && i + 1 < argc) {
+                want_en = 1;
+            } else if (strcmp(argv[i], "--disable") == 0 && i + 1 < argc) {
+                want_en = 0;
+            } else if (strcmp(argv[i], "--no-reload") == 0) {
+                no_reload = 1;
+                continue;
+            } else if (strcmp(argv[i], "--sync-reload") == 0) {
+                sync_reload = 1;
+                continue;
+            } else if (strcmp(argv[i], "--json") == 0) {
+                json_out = 1;
+                continue;
+            } else {
+                fprintf(stderr,
+                        "Usage: %s plugins batch [--enable <id>]... [--disable <id>]... "
+                        "[--no-reload] [--sync-reload] [--json]\n",
+                        argv[0]);
+                return 1;
+            }
+
+            const char *pid = argv[++i];
+            if (!pabl_plugin_id_valid(pid)) {
+                fprintf(stderr, "plugins batch: invalid plugin id '%s'\n", pid);
+                return 1;
+            }
+            /* Deduplicate repeated IDs in the same batch: last flag wins. */
+            int replaced = 0;
+            for (size_t j = 0; j < op_cnt; j++) {
+                if (strcmp(ids[j], pid) == 0) {
+                    states[j] = want_en;
+                    replaced = 1;
+                    break;
+                }
+            }
+            if (!replaced) {
+                if (op_cnt >= PABL_MAX_PLUGINS) {
+                    fprintf(stderr, "plugins batch: too many plugin updates\n");
+                    return 1;
+                }
+                ids[op_cnt] = pid;
+                states[op_cnt] = want_en;
+                op_cnt++;
+            }
+        }
+
+        if (op_cnt == 0) {
+            fprintf(stderr, "plugins batch: specify at least one --enable <id> or --disable <id>\n");
+            return 1;
+        }
+
+        /* Validate all plugin IDs exist before modifying any override file. */
+        pabl_plugin_desc_t plugins[PABL_MAX_PLUGINS];
+        size_t pcnt = pabl_plugin_discover(pp, plugins, PABL_MAX_PLUGINS);
+        for (size_t j = 0; j < op_cnt; j++) {
+            int found = 0;
+            for (size_t k = 0; k < pcnt; k++) {
+                if (strcmp(plugins[k].id, ids[j]) == 0) {
+                    found = 1;
+                    break;
+                }
+            }
+            if (!found) {
+                fprintf(stderr, "plugins batch: plugin '%s' not found\n", ids[j]);
+                return 1;
+            }
+        }
+
+        char err[256] = {0};
+        for (size_t j = 0; j < op_cnt; j++) {
+            if (pabl_plugin_set_override_enabled(pp, ids[j], states[j], err, sizeof(err)) != 0) {
+                fprintf(stderr, "plugins batch: failed updating '%s': %s\n", ids[j], err);
+                return 1;
+            }
+        }
+
+        char reload_note[256] = "reload skipped";
+        if (!no_reload) {
+            char reply[256] = {0};
+            int rrc = pabld_send_daemon_reload_ex(!sync_reload, reply, sizeof(reply));
+            if (rrc == 0) {
+                snprintf(reload_note, sizeof(reload_note), "%s",
+                         reply[0] ? reply : (sync_reload ? "reloaded" : "reload_queued"));
+            } else if (rrc == 1) {
+                snprintf(reload_note, sizeof(reload_note), "daemon offline");
+            } else {
+                snprintf(reload_note, sizeof(reload_note), "reload_error:%s",
+                         reply[0] ? reply : "socket");
+            }
+        }
+
+        if (json_out) {
+            printf("{\"ok\":true,\"updated\":[");
+            for (size_t j = 0; j < op_cnt; j++) {
+                if (j > 0) putchar(',');
+                printf("{\"id\":");
+                pabld_print_json_escaped(ids[j]);
+                printf(",\"enabled\":%s}", states[j] ? "true" : "false");
+            }
+            printf("],\"reload\":");
+            pabld_print_json_escaped(reload_note);
+            printf(",\"plugins\":");
+            pabld_emit_plugins_json_array();
+            printf("}\n");
+            return 0;
+        }
+
+        printf("OK: updated %zu plugin(s) (%s)\n", op_cnt, reload_note);
         return 0;
     }
 
@@ -760,6 +885,7 @@ int pabld_cmd_plugins(int argc, char **argv)
         char *owned_bufs[PABL_PLUGIN_MAX_SETTINGS];
         size_t set_cnt = 0, unset_cnt = 0, owned_cnt = 0;
         int no_reload = 0;
+        int sync_reload = 0;
 
         for (int i = 4; i < argc; i++) {
             if (strcmp(argv[i], "--set") == 0 && i + 1 < argc) {
@@ -790,6 +916,8 @@ int pabld_cmd_plugins(int argc, char **argv)
                 unset_keys[unset_cnt++] = argv[++i];
             } else if (strcmp(argv[i], "--no-reload") == 0) {
                 no_reload = 1;
+            } else if (strcmp(argv[i], "--sync-reload") == 0) {
+                sync_reload = 1;
             } else {
                 fprintf(stderr, "plugins config-set: unknown option '%s'\n", argv[i]);
                 for (size_t o = 0; o < owned_cnt; o++) free(owned_bufs[o]);
@@ -822,7 +950,7 @@ int pabld_cmd_plugins(int argc, char **argv)
         }
         if (!no_reload) {
             char reply[256] = {0};
-            if (pabld_send_daemon_reload(reply, sizeof(reply)) == 0) {
+            if (pabld_send_daemon_reload_ex(!sync_reload, reply, sizeof(reply)) == 0) {
                 printf("OK: saved settings for '%s' (%s)\n", pid, reply);
                 return 0;
             }
@@ -908,7 +1036,9 @@ int pabld_cmd_plugins(int argc, char **argv)
         pabl_plugin_install_result_t ires;
         char err[384] = {0};
         if (pabl_plugin_install_zip(pp, zip_path, slot, byname_dir,
-                                    pabld_cfg()->effective_device_key, &ires, err, sizeof(err)) != 0) {
+                                    pabld_cfg()->effective_device_key,
+                                    pabld_get_effective_locale(),
+                                    &ires, err, sizeof(err)) != 0) {
             fprintf(stderr, "plugins install: %s\n", err[0] ? err : "failed");
             return 1;
         }
@@ -916,7 +1046,7 @@ int pabld_cmd_plugins(int argc, char **argv)
             printf("- Reloading plugin registry...\n");
             fflush(stdout);
             char reply[256] = {0};
-            if (pabld_send_daemon_reload(reply, sizeof(reply)) == 0) {
+            if (pabld_send_daemon_reload_ex(1, reply, sizeof(reply)) == 0) {
                 printf("OK: installed plugin '%s' (%s, %d files%s) (%s)\n",
                        ires.plugin_id, ires.version, ires.files_extracted,
                        ires.had_customize ? ", customize.sh ok" : "", reply);
@@ -954,7 +1084,7 @@ int pabld_cmd_plugins(int argc, char **argv)
         }
         if (!no_reload) {
             char reply[256] = {0};
-            if (pabld_send_daemon_reload(reply, sizeof(reply)) == 0) {
+            if (pabld_send_daemon_reload_ex(1, reply, sizeof(reply)) == 0) {
                 printf("OK: removed user plugin '%s' (%s)\n", pid, reply);
                 return 0;
             }
@@ -969,7 +1099,7 @@ int pabld_cmd_plugins(int argc, char **argv)
 
 int pabld_cmd_notify(int argc, char **argv)
 {
-    const char *title = "PABL-FB OTA Bridge";
+    const char *title = NULL;
     const char *tag = NULL;
     const char *cmd_bin = NULL;
     uint32_t uid = PABL_NOTIFY_DEFAULT_UID;
@@ -1018,10 +1148,15 @@ int pabld_cmd_notify(int argc, char **argv)
         return 1;
     }
 
+    const char *eff_title = (title && title[0])
+                                ? title
+                                : pabl_i18n_lookup(pabld_resolve_live_core_lang(),
+                                                   PABL_I18N_NOTIFY_DEFAULT_TITLE);
+
     int ctl_fd = parse_ctl_fd_from_env();
     if (ctl_fd >= 0 && !force_sync && !cmd_bin && uid == PABL_NOTIFY_DEFAULT_UID) {
-        char clean_title[97], clean_body[361];
-        pabl_plugin_sanitize_line(title, clean_title, sizeof(clean_title));
+        char clean_title[97], clean_body[512];
+        pabl_plugin_sanitize_line(eff_title, clean_title, sizeof(clean_title));
         pabl_plugin_sanitize_line(body, clean_body, sizeof(clean_body));
         char *tb64 = pabl_b64_encode_alloc((const uint8_t *)clean_title, strlen(clean_title));
         if (!tb64) return 1;
@@ -1037,7 +1172,7 @@ int pabld_cmd_notify(int argc, char **argv)
     }
 
     char err[256] = {0};
-    if (pabl_send_shell_notification(title, body, tag, uid, force, cmd_bin, err, sizeof(err)) != 0) {
+    if (pabl_send_shell_notification(eff_title, body, tag, uid, force, cmd_bin, err, sizeof(err)) != 0) {
         fprintf(stderr, "notify: %s\n", err[0] ? err : "failed");
         return 1;
     }

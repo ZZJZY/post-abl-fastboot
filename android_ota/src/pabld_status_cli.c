@@ -5,6 +5,7 @@
 #include "pabld_baseline.h"
 #include "pabld_config.h"
 #include "pabld_misc_ops.h"
+#include "pabld_ota.h"
 #include "pabld_plugin_cli.h"
 #include "pabld_util.h"
 #include "plugin_mgr.h"
@@ -179,15 +180,37 @@ void pabld_emit_config_json_body(const char *cfg_path, int cfg_exists, int slot)
     printf("\"recovery_stock_sha256\":"); pabld_print_json_escaped(rec_stock_sha); printf(",");
     printf("\"check_oem_pubkey\":%s,", cfg->check_oem_pubkey ? "true" : "false");
     printf("\"use_pinned_pabl_fb\":%s,", cfg->use_pinned_pabl_fb ? "true" : "false");
+    printf("\"locale\":"); pabld_print_json_escaped(cfg->locale[0] ? cfg->locale : "auto"); printf(",");
+    printf("\"effective_locale\":"); pabld_print_json_escaped(pabld_get_effective_locale()); printf(",");
     printf("\"manifest_url\":"); pabld_print_json_escaped(cfg->update_manifest_url); printf(",");
     printf("\"plugins\":"); pabld_emit_plugins_json_array();
     printf("}");
 }
 
+int pabld_cmd_locale(int argc, char **argv)
+{
+    char def_path[PATH_MAX];
+    pabld_default_config_path(def_path, sizeof(def_path));
+    const char *cfg_path = def_path;
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--config-file") == 0 && i + 1 < argc) {
+            cfg_path = argv[++i];
+        } else {
+            fprintf(stderr, "Usage: %s locale [--config-file <path>]\n", argv[0]);
+            return 1;
+        }
+    }
+    pabld_refresh_locale_from_config(cfg_path);
+    printf("%s\n", pabld_get_effective_locale());
+    return 0;
+}
+
 int pabld_cmd_config_get(int argc, char **argv)
 {
     int json_out = 0;
-    const char *cfg_path = PABL_CONFIG_PATH;
+    char def_path[PATH_MAX];
+    pabld_default_config_path(def_path, sizeof(def_path));
+    const char *cfg_path = def_path;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--json") == 0) {
             json_out = 1;
@@ -238,24 +261,37 @@ int pabld_cmd_config_get(int argc, char **argv)
     printf("KSUD Patch OTA         : %d (kmi=%s, detected=%s)\n",
            cfg->ksud_patch_ota ? 1 : 0, cfg->ksud_kmi,
            detected_kmi[0] ? detected_kmi : "unknown");
+    printf("Locale                 : %s (effective=%s)\n",
+           cfg->locale[0] ? cfg->locale : "auto", pabld_get_effective_locale());
     printf("Manifest URL           : %s\n", cfg->update_manifest_url);
     return 0;
 }
 
+static void emit_status_report(FILE *out);
+
 int pabld_cmd_webui_init(int argc, char **argv)
 {
-    const char *cfg_path = PABL_CONFIG_PATH;
+    char def_path[PATH_MAX];
+    pabld_default_config_path(def_path, sizeof(def_path));
+    const char *cfg_path = def_path;
     const char *misc_override = NULL;
+    int include_vbh = 1;
+    int include_status = 0;
     for (int i = 2; i < argc; i++) {
         if (strcmp(argv[i], "--json") == 0) {
             /* always JSON */
+        } else if (strcmp(argv[i], "--include-status") == 0) {
+            include_status = 1;
+        } else if (strcmp(argv[i], "--no-vbh") == 0) {
+            include_vbh = 0;
         } else if (strcmp(argv[i], "--config-file") == 0 && i + 1 < argc) {
             cfg_path = argv[++i];
         } else if (strcmp(argv[i], "--misc-file") == 0 && i + 1 < argc) {
             misc_override = argv[++i];
         } else {
             fprintf(stderr,
-                    "Usage: %s webui-init [--json] [--config-file <path>] [--misc-file <path>]\n",
+                    "Usage: %s webui-init [--json] [--include-status] [--no-vbh] "
+                    "[--config-file <path>] [--misc-file <path>]\n",
                     argv[0]);
             return 1;
         }
@@ -265,10 +301,31 @@ int pabld_cmd_webui_init(int argc, char **argv)
     int cfg_exists = (access(cfg_path, R_OK) == 0);
     int slot = pabld_detect_active_slot();
 
-    printf("{\"state\":");
+    printf("{\"capabilities\":{\"vbh\":true,\"include_status\":true,"
+           "\"plugins_batch\":true,\"daemon_batch\":true,\"async_reload\":true,\"locale\":true},\"state\":");
     (void)pabld_emit_update_hint_json_body(misc_override, slot);
     printf(",\"config\":");
     pabld_emit_config_json_body(cfg_path, cfg_exists, slot);
+    if (include_vbh) {
+        pabl_vbh_rebuild_info_t vinfo;
+        if (pabld_inspect_vbh_rebuild(slot, NULL, NULL, misc_override, NULL,
+                                      &vinfo, NULL, 0, NULL) == 0) {
+            printf(",\"vbh\":");
+            pabld_emit_vbh_rebuild_json_body("dry-run", 1, "", &vinfo);
+        }
+    }
+    if (include_status) {
+        char *st_buf = NULL;
+        size_t st_len = 0;
+        FILE *ms = open_memstream(&st_buf, &st_len);
+        if (ms) {
+            emit_status_report(ms);
+            fclose(ms);
+            printf(",\"status_text\":");
+            pabld_print_json_escaped(st_buf ? st_buf : "");
+            free(st_buf);
+        }
+    }
     printf("}\n");
     return 0;
 }
@@ -559,8 +616,12 @@ int pabld_cmd_config_set(int argc, char **argv)
     const char *patch_ota_arg = NULL;
     const char *kmi_arg = NULL;
     const char *url_arg = NULL;
-    const char *cfg_path = PABL_CONFIG_PATH;
+    const char *locale_arg = NULL;
+    char def_path[PATH_MAX];
+    pabld_default_config_path(def_path, sizeof(def_path));
+    const char *cfg_path = def_path;
     int no_reload = 0;
+    int sync_reload = 0;
     int skip_part_check = 0;
 
     for (int i = 2; i < argc; i++) {
@@ -574,12 +635,16 @@ int pabld_cmd_config_set(int argc, char **argv)
             kmi_arg = argv[++i];
         } else if (strcmp(argv[i], "--manifest-url") == 0 && i + 1 < argc) {
             url_arg = argv[++i];
+        } else if (strcmp(argv[i], "--locale") == 0 && i + 1 < argc) {
+            locale_arg = argv[++i];
         } else if (strcmp(argv[i], "--config-file") == 0 && i + 1 < argc) {
             cfg_path = argv[++i];
             no_reload = 1;
             skip_part_check = 1;
         } else if (strcmp(argv[i], "--no-reload") == 0) {
             no_reload = 1;
+        } else if (strcmp(argv[i], "--sync-reload") == 0) {
+            sync_reload = 1;
         } else if (strcmp(argv[i], "--skip-part-check") == 0) {
             skip_part_check = 1;
         } else {
@@ -588,11 +653,11 @@ int pabld_cmd_config_set(int argc, char **argv)
         }
     }
 
-    if (!pinned_arg && !restore_ib_arg && !patch_ota_arg && !kmi_arg && !url_arg) {
+    if (!pinned_arg && !restore_ib_arg && !patch_ota_arg && !kmi_arg && !url_arg && !locale_arg) {
         fprintf(stderr,
                 "Usage: %s config-set [--pinned-partitions <csv|none>] "
                 "[--ksud-restore-init-boot <0|1>] [--ksud-patch-ota <0|1>] "
-                "[--ksud-kmi <auto|kmi>] [--manifest-url <url>] "
+                "[--ksud-kmi <auto|kmi>] [--manifest-url <url>] [--locale <auto|bcp47>] "
                 "[--no-reload] [--skip-part-check] [--config-file <path>]\n",
                 argv[0]);
         return 1;
@@ -600,6 +665,7 @@ int pabld_cmd_config_set(int argc, char **argv)
 
     char err[256] = {0};
     char normalized_pinned[512] = {0};
+    char normalized_locale[32] = {0};
     const char *keys[8];
     const char *vals[8];
     size_t kv_cnt = 0;
@@ -676,6 +742,17 @@ int pabld_cmd_config_set(int argc, char **argv)
         kv_cnt++;
     }
 
+    if (locale_arg) {
+        if (pabld_validate_locale_setting(locale_arg, normalized_locale,
+                                          sizeof(normalized_locale), err, sizeof(err)) != 0) {
+            fprintf(stderr, "config-set: %s\n", err);
+            return 1;
+        }
+        keys[kv_cnt] = "locale";
+        vals[kv_cnt] = normalized_locale;
+        kv_cnt++;
+    }
+
     if (strcmp(cfg_path, PABL_CONFIG_PATH) == 0) {
         pabld_ensure_dirs();
     }
@@ -690,9 +767,10 @@ int pabld_cmd_config_set(int argc, char **argv)
             (void)pabld_capture_pinned_from_active(0, 1);
         }
         char reply[256] = {0};
-        int rrc = pabld_send_daemon_reload(reply, sizeof(reply));
+        int rrc = pabld_send_daemon_reload_ex(!sync_reload, reply, sizeof(reply));
         if (rrc == 0) {
-            snprintf(reload_note, sizeof(reload_note), "%s", reply[0] ? reply : "reloaded");
+            snprintf(reload_note, sizeof(reload_note), "%s",
+                     reply[0] ? reply : (sync_reload ? "reloaded" : "reload_queued"));
         } else if (rrc == 1) {
             snprintf(reload_note, sizeof(reload_note), "daemon offline (saved to config)");
         } else {
@@ -711,30 +789,30 @@ int pabld_cmd_config_set(int argc, char **argv)
     return 0;
 }
 
-int pabld_cmd_status(void)
+static void emit_status_report(FILE *out)
 {
     pabld_load_config();
     const pabld_config_t *cfg = pabld_cfg();
     int slot = pabld_detect_active_slot();
     char fp[256] = {0};
     pabld_get_build_fingerprint(fp, sizeof(fp));
-    printf("Device Profile    : %s (model=%s, device_id=%s)\n",
-           cfg->effective_device_key, cfg->device_model, cfg->device_id);
-    printf("Active Slot       : %s\n", (slot >= 0) ? pabld_slot_suffix(slot) : "unknown");
-    printf("Build Fingerprint : %s\n", fp);
-    printf("Pinned Partitions :");
+    fprintf(out, "Device Profile    : %s (model=%s, device_id=%s)\n",
+            cfg->effective_device_key, cfg->device_model, cfg->device_id);
+    fprintf(out, "Active Slot       : %s\n", (slot >= 0) ? pabld_slot_suffix(slot) : "unknown");
+    fprintf(out, "Build Fingerprint : %s\n", fp);
+    fprintf(out, "Pinned Partitions :");
     if (cfg->pinned_count == 0) {
-        printf(" (none)");
+        fprintf(out, " (none)");
     } else {
         for (size_t i = 0; i < cfg->pinned_count; i++) {
-            printf(" %s", cfg->pinned[i].part_base);
+            fprintf(out, " %s", cfg->pinned[i].part_base);
         }
     }
-    printf("\n");
+    fprintf(out, "\n");
 
     char p_src[64], p_slot[32];
     pabld_read_pinned_meta(p_src, sizeof(p_src), p_slot, sizeof(p_slot));
-    printf("Pinned Source     : %s (slot=%s)\n", p_src, p_slot);
+    fprintf(out, "Pinned Source     : %s (slot=%s)\n", p_src, p_slot);
 
     int all_pinned_ok = 1;
     for (size_t i = 0; i < cfg->pinned_count; i++) {
@@ -745,9 +823,9 @@ int pabld_cmd_status(void)
         if (access(ppath, R_OK) == 0 && pabld_read_cached_sha256_fast(ppath, sha, err, sizeof(err)) == 0) {
             char hex[65];
             pabl_sha256_hex(sha, hex);
-            printf("  pinned/%-8s : OK (sha256=%.16s...)\n", cfg->pinned[i].part_base, hex);
+            fprintf(out, "  pinned/%-8s : OK (sha256=%.16s...)\n", cfg->pinned[i].part_base, hex);
         } else {
-            printf("  pinned/%-8s : MISSING\n", cfg->pinned[i].part_base);
+            fprintf(out, "  pinned/%-8s : MISSING\n", cfg->pinned[i].part_base);
             all_pinned_ok = 0;
         }
         if (slot >= 0) {
@@ -758,11 +836,11 @@ int pabld_cmd_status(void)
             if (access(spath, R_OK) == 0 && pabld_read_cached_sha256_fast(spath, sha, serr, sizeof(serr)) == 0) {
                 char hex[65];
                 pabl_sha256_hex(sha, hex);
-                printf("  stock/%s/%-3s : PRESENT (sha256=%.16s...)\n",
-                       pabld_slot_name(slot), cfg->pinned[i].part_base, hex);
+                fprintf(out, "  stock/%s/%-3s : PRESENT (sha256=%.16s...)\n",
+                        pabld_slot_name(slot), cfg->pinned[i].part_base, hex);
             } else {
-                printf("  stock/%s/%-3s : MISSING\n",
-                       pabld_slot_name(slot), cfg->pinned[i].part_base);
+                fprintf(out, "  stock/%s/%-3s : MISSING\n",
+                        pabld_slot_name(slot), cfg->pinned[i].part_base);
             }
         }
     }
@@ -775,33 +853,33 @@ int pabld_cmd_status(void)
         if (access(ibpath, R_OK) == 0 && pabld_read_cached_sha256_fast(ibpath, ib_sha, ierr, sizeof(ierr)) == 0) {
             char hex[65];
             pabl_sha256_hex(ib_sha, hex);
-            printf("  stock/%s/init_boot : PRESENT (sha256=%.16s...)\n", pabld_slot_name(slot), hex);
+            fprintf(out, "  stock/%s/init_boot : PRESENT (sha256=%.16s...)\n", pabld_slot_name(slot), hex);
         } else {
-            printf("  stock/%s/init_boot : MISSING (will auto-archive on next OTA)\n",
-                   pabld_slot_name(slot));
+            fprintf(out, "  stock/%s/init_boot : MISSING (will auto-archive on next OTA)\n",
+                    pabld_slot_name(slot));
         }
     }
 
     int boot_ok = 0;
     const char *boot_desc = "UNKNOWN";
     pabld_inspect_active_boot_state(slot, NULL, &boot_ok, &boot_desc);
-    printf("Active Boot State : %s\n", boot_desc);
+    fprintf(out, "Active Boot State : %s\n", boot_desc);
 
     uint32_t run_pabl_code = 0;
     char run_pabl_name[64] = {0};
     pabld_detect_running_pabl_version(&run_pabl_code, run_pabl_name, sizeof(run_pabl_name));
-    printf("Running PABL-FB   : %s (#%u)\n", run_pabl_name, run_pabl_code);
+    fprintf(out, "Running PABL-FB   : %s (#%u)\n", run_pabl_name, run_pabl_code);
 
     {
         char pinned_pabl_hex[65];
         int boot_a_pabl = pabld_probe_slot_has_pabl(NULL, "_a", NULL, NULL);
         int boot_b_pabl = pabld_probe_slot_has_pabl(NULL, "_b", NULL, NULL);
-        printf("PABL-FB Slots     : boot_a=%s | boot_b=%s\n",
-               boot_a_pabl ? "YES" : "NO", boot_b_pabl ? "YES" : "NO");
+        fprintf(out, "PABL-FB Slots     : boot_a=%s | boot_b=%s\n",
+                boot_a_pabl ? "YES" : "NO", boot_b_pabl ? "YES" : "NO");
         if (pabld_read_pinned_pabl_hex(pinned_pabl_hex) == 0) {
-            printf("Pinned PABL-FB    : OK (sha256=%.16s...)\n", pinned_pabl_hex);
+            fprintf(out, "Pinned PABL-FB    : OK (sha256=%.16s...)\n", pinned_pabl_hex);
         } else {
-            printf("Pinned PABL-FB    : NOT SET (using active slot on OTA unless flashed)\n");
+            fprintf(out, "Pinned PABL-FB    : NOT SET (using active slot on OTA unless flashed)\n");
         }
     }
 
@@ -810,17 +888,22 @@ int pabld_cmd_status(void)
         int cfg_state = PABL_CFG_STATE_EMPTY;
         char cfg_err[128] = {0};
         if (pabld_read_misc_cfg_path(NULL, &misc_cfg, &cfg_state, cfg_err, sizeof(cfg_err)) != 0) {
-            printf("Primary Boot OS   : UNAVAILABLE (%s)\n", cfg_err);
+            fprintf(out, "Primary Boot OS   : UNAVAILABLE (%s)\n", cfg_err);
         } else if (cfg_state == PABL_CFG_STATE_EMPTY) {
-            printf("Primary Boot OS   : Post-ABL Fastboot (default)\n");
+            fprintf(out, "Primary Boot OS   : Post-ABL Fastboot (default)\n");
         } else if (cfg_state == PABL_CFG_STATE_CORRUPT) {
-            printf("Primary Boot OS   : CORRUPT (%s)\n", cfg_err);
+            fprintf(out, "Primary Boot OS   : CORRUPT (%s)\n", cfg_err);
         } else {
-            printf("Primary Boot OS   : %s%s\n",
-                   pabl_primary_boot_name(misc_cfg.primary_boot_esp),
-                   (misc_cfg.one_shot_action == PABL_ONESHOT_FASTBOOT_MENU)
-                       ? " [one-shot PABL-FB armed]"
-                       : "");
+            uint8_t bs = (misc_cfg.boot_splash_mode < PABL_BOOT_SPLASH_MAX)
+                             ? misc_cfg.boot_splash_mode
+                             : PABL_BOOT_SPLASH_EXECUTING;
+            fprintf(out, "Primary Boot OS   : %s%s\n",
+                    pabl_primary_boot_name(misc_cfg.primary_boot_esp),
+                    (misc_cfg.one_shot_action == PABL_ONESHOT_FASTBOOT_MENU)
+                        ? " [one-shot PABL-FB armed]"
+                        : "");
+            fprintf(out, "Boot Prompt       : %s (%u)\n",
+                    pabl_boot_splash_name(bs), (unsigned)bs);
         }
     }
 
@@ -828,18 +911,18 @@ int pabld_cmd_status(void)
     int hint_state = PABL_HINT_STATE_EMPTY;
     char hint_err[128] = {0};
     if (pabld_read_misc_update_hint_path(NULL, &hint, &hint_state, hint_err, sizeof(hint_err)) != 0) {
-        printf("Update Hint (misc): UNAVAILABLE (%s)\n", hint_err);
+        fprintf(out, "Update Hint (misc): UNAVAILABLE (%s)\n", hint_err);
     } else if (hint_state == PABL_HINT_STATE_EMPTY) {
-        printf("Update Hint (misc): NONE\n");
+        fprintf(out, "Update Hint (misc): NONE\n");
     } else if (hint_state == PABL_HINT_STATE_CORRUPT) {
-        printf("Update Hint (misc): CORRUPT (%s)\n", hint_err);
+        fprintf(out, "Update Hint (misc): CORRUPT (%s)\n", hint_err);
     } else {
         int active = ((hint.flags & PABL_UPD_FLAG_ENABLED) != 0U &&
                       hint.latest_pabl_ver_code > run_pabl_code &&
                       hint.dismissed_ver_code < hint.latest_pabl_ver_code);
-        printf("Update Hint (misc): %s (#%u, dismissed=#%u, active=%s)\n",
-               hint.latest_pabl_ver_name, hint.latest_pabl_ver_code,
-               hint.dismissed_ver_code, active ? "YES" : "NO");
+        fprintf(out, "Update Hint (misc): %s (#%u, dismissed=#%u, active=%s)\n",
+                hint.latest_pabl_ver_name, hint.latest_pabl_ver_code,
+                hint.dismissed_ver_code, active ? "YES" : "NO");
     }
 
     {
@@ -873,8 +956,8 @@ int pabld_cmd_status(void)
             vst == PABL_NO_AVB_VBH_STATE_VALID && slot >= 0 && slot <= 1 &&
             (vstore.Slots[slot].Flags & PABL_NO_AVB_VBH_FLAG_VALID) != 0U) {
             if ((vstore.Slots[slot].Flags & PABL_NO_AVB_VBH_FLAG_VER_DISABLED) != 0U) {
-                printf("AVB2 VBHash (misc): VERIFICATION_DISABLED (slot%s flags=0x%x; empty ro.boot.vbmeta.digest - use WebUI or 'pabld rebuild-vbh --apply')\n",
-                       pabld_slot_suffix(slot), vstore.Slots[slot].TopVbmetaFlags);
+                fprintf(out, "AVB2 VBHash (misc): VERIFICATION_DISABLED (slot%s flags=0x%x; empty ro.boot.vbmeta.digest - use WebUI or 'pabld rebuild-vbh --apply')\n",
+                        pabld_slot_suffix(slot), vstore.Slots[slot].TopVbmetaFlags);
             } else {
                 char vhex[129];
                 if ((vstore.Slots[slot].Flags & PABL_NO_AVB_VBH_FLAG_SHA512) != 0U) {
@@ -884,43 +967,43 @@ int pabld_cmd_status(void)
                 }
                 int match = (live_digest[0] != '\0' && strcasecmp(live_digest, vhex) == 0);
                 int chain_ok = ((vstore.Slots[slot].Flags & PABL_NO_AVB_VBH_FLAG_CHAIN_OK) != 0U) ? 1 : 0;
-                printf("AVB2 VBHash (misc): VALID (slot%s src=%s slices=%u size=%u alg=%s chain_ok=%d live_match=%s verity=%s)\n",
-                       pabld_slot_suffix(slot),
-                       top_synth ? "SYNTHESIZED(NO_AVB)" : "STOCK",
-                       vstore.Slots[slot].SliceCount, vstore.Slots[slot].VbhSize,
-                       PablNoAvbAlgHashName(vstore.Slots[slot].AlgorithmType),
-                       chain_ok,
-                       match ? "YES" : (live_digest[0] ? "MISMATCH" : "PENDING_REBOOT"),
-                       live_verity[0] ? live_verity : "unset");
+                fprintf(out, "AVB2 VBHash (misc): VALID (slot%s src=%s slices=%u size=%u alg=%s chain_ok=%d live_match=%s verity=%s)\n",
+                        pabld_slot_suffix(slot),
+                        top_synth ? "SYNTHESIZED(NO_AVB)" : "STOCK",
+                        vstore.Slots[slot].SliceCount, vstore.Slots[slot].VbhSize,
+                        PablNoAvbAlgHashName(vstore.Slots[slot].AlgorithmType),
+                        chain_ok,
+                        match ? "YES" : (live_digest[0] ? "MISMATCH" : "PENDING_REBOOT"),
+                        live_verity[0] ? live_verity : "unset");
             }
         } else {
-            printf("AVB2 VBHash (misc): %s (live_size=%s verity=%s)\n",
-                   (vst == PABL_NO_AVB_VBH_STATE_CORRUPT) ? "CORRUPT" : "NOT_SYNCED",
-                   live_size[0] ? live_size : "unset",
-                   live_verity[0] ? live_verity : "unset");
+            fprintf(out, "AVB2 VBHash (misc): %s (live_size=%s verity=%s)\n",
+                    (vst == PABL_NO_AVB_VBH_STATE_CORRUPT) ? "CORRUPT" : "NOT_SYNCED",
+                    live_size[0] ? live_size : "unset",
+                    live_verity[0] ? live_verity : "unset");
         }
     }
 
     if (!cfg->ksud_patch_ota) {
-        printf("KernelSU OTA Patch: DISABLED\n");
+        fprintf(out, "KernelSU OTA Patch: DISABLED\n");
     } else {
         char kp[PATH_MAX] = {0}, kk[64] = {0}, kerr[128] = {0};
         if (pabld_resolve_ksud_path(kp, sizeof(kp)) != 0) {
-            printf("KernelSU OTA Patch: MISSING ksud binary\n");
+            fprintf(out, "KernelSU OTA Patch: MISSING ksud binary\n");
         } else if (pabld_detect_ksud_kmi(kp, kk, sizeof(kk), kerr, sizeof(kerr)) != 0) {
-            printf("KernelSU OTA Patch: KMI ERROR (%s)\n", kerr);
+            fprintf(out, "KernelSU OTA Patch: KMI ERROR (%s)\n", kerr);
         } else {
-            printf("KernelSU OTA Patch: ENABLED (ksud=%s, kmi=%s)\n", kp, kk);
+            fprintf(out, "KernelSU OTA Patch: ENABLED (ksud=%s, kmi=%s)\n", kp, kk);
         }
     }
-    printf("InitBoot RO Shadow: %s\n",
-           cfg->ksud_restore_init_boot ? "ENABLED (RO shadow auto-export)" : "DISABLED");
+    fprintf(out, "InitBoot RO Shadow: %s\n",
+            cfg->ksud_restore_init_boot ? "ENABLED (RO shadow auto-export)" : "DISABLED");
 
     {
         const pabl_plugin_paths_t *pp = pabld_plugin_paths();
         pabl_plugin_desc_t plugins[PABL_MAX_PLUGINS];
         size_t pcnt = pabl_plugin_discover(pp, plugins, PABL_MAX_PLUGINS);
-        printf("Plugins           : %zu discovered\n", pcnt);
+        fprintf(out, "Plugins           : %zu discovered\n", pcnt);
         for (size_t i = 0; i < pcnt; i++) {
             pabl_plugin_state_snap_t snap;
             memset(&snap, 0, sizeof(snap));
@@ -930,26 +1013,26 @@ int pabld_cmd_status(void)
             } else if (pabl_plugin_read_state(pp, plugins[i].id, &snap) != 0) {
                 snprintf(snap.status, sizeof(snap.status), "IDLE");
             }
-            printf("  plugin/%-18s : %s [%s, prio=%d, state=%s%s%s]\n",
-                   plugins[i].id,
-                   plugins[i].enabled ? "ENABLED" : "DISABLED",
-                   pabl_plugin_source_name(plugins[i].source),
-                   plugins[i].priority,
-                   snap.status,
-                   snap.message[0] ? ": " : "",
-                   snap.message[0] ? snap.message : "");
+            fprintf(out, "  plugin/%-18s : %s [%s, prio=%d, state=%s%s%s]\n",
+                    plugins[i].id,
+                    plugins[i].enabled ? "ENABLED" : "DISABLED",
+                    pabl_plugin_source_name(plugins[i].source),
+                    plugins[i].priority,
+                    snap.status,
+                    snap.message[0] ? ": " : "",
+                    snap.message[0] ? snap.message : "");
         }
     }
 
     char clean_reason[128] = "unknown";
     int stock_clean = (slot >= 0) ? pabld_is_stock_baseline_clean(slot, clean_reason, sizeof(clean_reason)) : 0;
-    printf("Stock Baseline    : %s\n", clean_reason);
+    fprintf(out, "Stock Baseline    : %s\n", clean_reason);
     char last_err[160] = {0};
     if (pabld_read_last_error(last_err, sizeof(last_err)) == 0) {
-        printf("Last Error        : %s\n", last_err);
+        fprintf(out, "Last Error        : %s\n", last_err);
     }
 
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    int fd = pabld_connect_unix_sock_with_timeout(PABL_SOCK_PATH, 3);
     int alive = 0;
     int ue_hooked = 0;
     int ue_pid = -1;
@@ -958,28 +1041,22 @@ int pabld_cmd_status(void)
     unsigned long loops = 0;
     char lun4[128] = "unknown";
     if (fd >= 0) {
-        struct sockaddr_un addr;
-        memset(&addr, 0, sizeof(addr));
-        addr.sun_family = AF_UNIX;
-        snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", PABL_SOCK_PATH);
-        if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0) {
-            (void)write(fd, "UE_STATUS\n", 10);
-            char resp[256] = {0};
-            ssize_t n = read(fd, resp, sizeof(resp) - 1);
-            if (n > 0) {
-                resp[n] = '\0';
-                if (strncmp(resp, "OK ", 3) == 0) {
-                    alive = 1;
-                    int parsed = sscanf(
-                        resp,
-                        "OK hooked=%d pid=%d global_mount=%d holes_ready=%d loops=%lu lun4=%127s",
-                        &ue_hooked, &ue_pid, &ue_global_mnt, &holes_ready, &loops, lun4);
-                    if (parsed < 4) {
-                        holes_ready = -1;
-                    }
-                } else if (strncmp(resp, "ERR", 3) == 0) {
-                    alive = 1;
+        (void)write(fd, "UE_STATUS\n", 10);
+        char resp[256] = {0};
+        ssize_t n = read(fd, resp, sizeof(resp) - 1);
+        if (n > 0) {
+            resp[n] = '\0';
+            if (strncmp(resp, "OK ", 3) == 0) {
+                alive = 1;
+                int parsed = sscanf(
+                    resp,
+                    "OK hooked=%d pid=%d global_mount=%d holes_ready=%d loops=%lu lun4=%127s",
+                    &ue_hooked, &ue_pid, &ue_global_mnt, &holes_ready, &loops, lun4);
+                if (parsed < 4) {
+                    holes_ready = -1;
                 }
+            } else if (strncmp(resp, "ERR", 3) == 0) {
+                alive = 1;
             }
         }
         close(fd);
@@ -1002,57 +1079,62 @@ int pabld_cmd_status(void)
     }
 
     if (!alive) {
-        printf("Shadow Devices    : UNKNOWN (daemon offline)\n");
+        fprintf(out, "Shadow Devices    : UNKNOWN (daemon offline)\n");
     } else if (holes_ready == 1 && strcmp(lun4, "none") == 0) {
-        printf("Shadow Devices    : READY (loops=%lu, gpt_mode=direct)\n", loops);
+        fprintf(out, "Shadow Devices    : READY (loops=%lu, gpt_mode=direct)\n", loops);
     } else if (holes_ready == 1) {
-        printf("Shadow Devices    : READY (loops=%lu, gpt_mode=%s)\n", loops, lun4);
+        fprintf(out, "Shadow Devices    : READY (loops=%lu, gpt_mode=%s)\n", loops, lun4);
     } else if (holes_ready == 0) {
-        printf("Shadow Devices    : NOT READY (setup failed, loops=%lu, gpt_mode=%s; MIGRATE fail-closed)\n",
-               loops, lun4);
+        fprintf(out, "Shadow Devices    : NOT READY (setup failed, loops=%lu, gpt_mode=%s; MIGRATE fail-closed)\n",
+                loops, lun4);
     } else {
-        printf("Shadow Devices    : UNKNOWN (daemon does not report holes_ready)\n");
+        fprintf(out, "Shadow Devices    : UNKNOWN (daemon does not report holes_ready)\n");
     }
 
     int hook_ready = (alive && ue_hooked && ue_pid > 1);
     int shadow_ready = (alive && holes_ready == 1);
 
     if (!all_pinned_ok) {
-        printf("Full OTA Ready    : NOT READY (run capture-pinned)\n");
+        fprintf(out, "Full OTA Ready    : NOT READY (run capture-pinned)\n");
     } else if (!alive) {
-        printf("Full OTA Ready    : NOT READY (daemon offline)\n");
+        fprintf(out, "Full OTA Ready    : NOT READY (daemon offline)\n");
     } else if (!shadow_ready) {
-        printf("Full OTA Ready    : NOT READY (%s)\n",
-               (holes_ready == 0) ? "shadow loop setup failed" : "shadow device status unknown");
+        fprintf(out, "Full OTA Ready    : NOT READY (%s)\n",
+                (holes_ready == 0) ? "shadow loop setup failed" : "shadow device status unknown");
     } else if (!hook_ready) {
-        printf("Full OTA Ready    : PENDING (update_engine hook not active yet)\n");
+        fprintf(out, "Full OTA Ready    : PENDING (update_engine hook not active yet)\n");
     } else {
-        printf("Full OTA Ready    : READY (self-heals target slot to CLEAN)\n");
+        fprintf(out, "Full OTA Ready    : READY (self-heals target slot to CLEAN)\n");
     }
 
     if (!all_pinned_ok || !stock_clean || !boot_ok) {
-        printf("Incr OTA Ready    : NOT READY (requires CLEAN stock abl/xbl + lossless boot; 1 Full OTA self-heals)\n");
+        fprintf(out, "Incr OTA Ready    : NOT READY (requires CLEAN stock abl/xbl + lossless boot; 1 Full OTA self-heals)\n");
     } else if (!alive) {
-        printf("Incr OTA Ready    : NOT READY (daemon offline)\n");
+        fprintf(out, "Incr OTA Ready    : NOT READY (daemon offline)\n");
     } else if (!shadow_ready) {
-        printf("Incr OTA Ready    : NOT READY (%s)\n",
-               (holes_ready == 0) ? "shadow loop setup failed" : "shadow device status unknown");
+        fprintf(out, "Incr OTA Ready    : NOT READY (%s)\n",
+                (holes_ready == 0) ? "shadow loop setup failed" : "shadow device status unknown");
     } else if (!hook_ready) {
-        printf("Incr OTA Ready    : PENDING (update_engine hook not active yet)\n");
+        fprintf(out, "Incr OTA Ready    : PENDING (update_engine hook not active yet)\n");
     } else {
-        printf("Incr OTA Ready    : READY\n");
+        fprintf(out, "Incr OTA Ready    : READY\n");
     }
 
-    printf("Daemon Socket     : %s\n", alive ? "ONLINE" : "OFFLINE");
+    fprintf(out, "Daemon Socket     : %s\n", alive ? "ONLINE" : "OFFLINE");
     if (!alive) {
-        printf("UpdateEngine Hook : INACTIVE (daemon offline, global_mount=%s)\n",
-               leaked_mount ? "LEAKED" : "CLEAN");
+        fprintf(out, "UpdateEngine Hook : INACTIVE (daemon offline, global_mount=%s)\n",
+                leaked_mount ? "LEAKED" : "CLEAN");
     } else if (ue_hooked && ue_pid > 1) {
-        printf("UpdateEngine Hook : ACTIVE (pid=%d, global_mount=%s, mode=transient-no-metamodule)\n",
-               ue_pid, leaked_mount ? "LEAKED" : "CLEAN");
+        fprintf(out, "UpdateEngine Hook : ACTIVE (pid=%d, global_mount=%s, mode=transient-no-metamodule)\n",
+                ue_pid, leaked_mount ? "LEAKED" : "CLEAN");
     } else {
-        printf("UpdateEngine Hook : PENDING (global_mount=%s, mode=transient-no-metamodule)\n",
-               leaked_mount ? "LEAKED" : "CLEAN");
+        fprintf(out, "UpdateEngine Hook : PENDING (global_mount=%s, mode=transient-no-metamodule)\n",
+                leaked_mount ? "LEAKED" : "CLEAN");
     }
+}
+
+int pabld_cmd_status(void)
+{
+    emit_status_report(stdout);
     return 0;
 }

@@ -20,7 +20,8 @@ Copyright (c) 2026 WASDDestroy and PABL-FB Contributors. All rights reserved.
 - CodeLinaro（Qualcomm Innovation Center / The Linux Foundation）`QcomModulePkg`（`BSD-3-Clause-Clear`、`BSD-3-Clause` 等）；
 - TianoCore EDK2 与 Microsoft Project Mu（`BSD-2-Clause-Patent`）；
 - `Project-Aloha/mu_aloha_platforms`（`BSD-2-Clause`、`MIT`）与 `mu_libufdt`（`BSD-2-Clause`）；
-- AOSP `libavb`（`MIT`）、`font5x12.h`（`BSD-2-Clause`）、`open-dice` / `SparseFormat.h` / `DroidSansFallbackFull.ttf`（`Apache-2.0`）、`libfdt`（按双许可中的 `BSD-2-Clause` 选用）、`zlib`（Zlib）以及上游基线中的 OpenSSL / SSLeay / `lz4` 相关代码等。
+- AOSP `libavb`（`MIT`）、`font5x12.h`（`BSD-2-Clause`）、`open-dice` / `SparseFormat.h` / `DroidSansFallbackFull.ttf`（`Apache-2.0`）、`libfdt`（按双许可中的 `BSD-2-Clause` 选用）、`zlib`（Zlib）以及上游基线中的 OpenSSL / SSLeay / `lz4` 相关代码等；
+- Android OTA Bridge WebUI（Miuix 主题）前端运行库：`miuix-vue`（`Apache-2.0`）、`vue`（`MIT`）以及 `motion-v` / `motion-dom` / `motion-utils` / `framer-motion` / `hey-listen`（`MIT`）。
 
 上述第三方开源组件的原始部分继续受其各自原有开源许可证约束。本协议第二条与第三条所设定的非商业限制仅适用于第 1.1 条所定义的“本软件”（即本项目原创代码、本项目增量修改以及整合后的整体发行物），**不改变、不限制、不取代亦不试图重新许可任何上游开源代码原始部分自身的许可与分发条款**（包括完整尊重并遵守 Eric Young / SSLeay 等上游许可的不可变更条款）。任何人使用或再分发本项目时，必须同时完整履行仓库根目录 `THIRD_PARTY_NOTICES.md` 中列明的全部上游版权声明、免责声明与 `NOTICE` 保留义务。
 
@@ -144,7 +145,8 @@ This Project incorporates or builds upon code and assets from third-party open-s
 - CodeLinaro (Qualcomm Innovation Center / The Linux Foundation) `QcomModulePkg` (`BSD-3-Clause-Clear`, `BSD-3-Clause`, etc.);
 - TianoCore EDK2 and Microsoft Project Mu (`BSD-2-Clause-Patent`);
 - `Project-Aloha/mu_aloha_platforms` (`BSD-2-Clause`, `MIT`) and `mu_libufdt` (`BSD-2-Clause`);
-- AOSP `libavb` (`MIT`), `font5x12.h` (`BSD-2-Clause`), `open-dice` / `SparseFormat.h` / `DroidSansFallbackFull.ttf` (`Apache-2.0`), `libfdt` (elected under the `BSD-2-Clause` option of its dual license), `zlib` (Zlib), and OpenSSL / SSLeay / `lz4` routines present in the upstream baseline.
+- AOSP `libavb` (`MIT`), `font5x12.h` (`BSD-2-Clause`), `open-dice` / `SparseFormat.h` / `DroidSansFallbackFull.ttf` (`Apache-2.0`), `libfdt` (elected under the `BSD-2-Clause` option of its dual license), `zlib` (Zlib), and OpenSSL / SSLeay / `lz4` routines present in the upstream baseline;
+- Android OTA Bridge WebUI (Miuix theme) frontend runtime libraries: `miuix-vue` (`Apache-2.0`), `vue` (`MIT`), and `motion-v` / `motion-dom` / `motion-utils` / `framer-motion` / `hey-listen` (`MIT`).
 
 The original portions of such upstream open-source components remain governed by their respective upstream licenses. The non-commercial restrictions in Sections 2 and 3 of this License apply solely to the Covered Work defined in Section 1.1 (the Project's original code, incremental modifications, and combined distribution as a whole) and **do NOT change, restrict, supersede, or purport to relicense the license or distribution terms of any upstream open-source code itself** (expressly respecting anti-relicensing clauses such as Eric Young / SSLeay). Any use or redistribution must fully comply with all upstream copyright notices, disclaimers, and `NOTICE` obligations listed in `THIRD_PARTY_NOTICES.md`.
 

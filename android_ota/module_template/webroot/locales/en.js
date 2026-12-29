@@ -6,6 +6,31 @@ window.PablI18n.register("en", {
   "header.tagline": "The Fastboot runs after your stock ABL",
   "header.langLabel": "Language:",
   "header.langAria": "Select display language",
+  "header.langAuto": "Follow System",
+
+  "theme.label": "Theme:",
+  "theme.aria": "Select UI theme",
+  "theme.miuix": "Miuix",
+  "theme.console": "Console",
+  "theme.colorModeLabel": "Color Mode",
+  "theme.colorSystem": "Follow System",
+  "theme.colorLight": "Light",
+  "theme.colorDark": "Dark",
+
+  "nav.home": "Home",
+  "nav.update": "Update",
+  "nav.settings": "OTA",
+  "nav.plugins": "Plugins",
+  "nav.diag": "Status",
+
+  "home.moreInfo": "More Info",
+  "home.showLess": "Show Less",
+  "home.heroOk": "PABL-FB Active",
+  "home.heroNoPabl": "PABL-FB Inactive",
+  "home.heroNoKsu": "Preview Mode",
+  "home.heroVbhWarn": "VBHash Needs Repair",
+
+  "settings.appearanceTitle": "Appearance & Language",
 
   "banner.ksuNoRestoreNeeded": "Tip: Before installing a system update (OTA), you do not need to click \"Restore Images / Uninstall\" in KernelSU Manager. This module automatically prepares a clean stock backup for updates and keeps Root after updating.",
   "banner.dismissBtn": "Dismiss",
@@ -262,8 +287,11 @@ window.PablI18n.register("en", {
   "plugins.msgRemoved": "Plugin '{id}' removed.",
   "plugins.msgRemoveFailed": "Failed to remove plugin '{id}': {error}",
   "plugins.logInstalling": "Installing {path}...",
+  "plugins.syncingTag": "(saving...)",
   "msg.pluginToggled": "Plugin '{id}' updated.",
   "msg.pluginToggleFailed": "Failed to update plugin '{id}': {error}",
+  "msg.pluginsBatchToggled": "Updated {count} plugin(s).",
+  "msg.pluginsBatchFailed": "Failed to update plugin states: {error}",
 
   "vbh.bannerWarn": "Detected disabled boot verification or a missing VBHash digest on the active ROM (common on ported or modified ROMs, causing an all-zero attestation hash). You can rebuild it in one click in the VBHash Repair card below.",
   "vbh.bannerJumpBtn": "Go to Repair",
@@ -308,5 +336,16 @@ window.PablI18n.register("en", {
   "vbh.msgRestoreOk": "Original image restored. Reboot system to take effect.",
   "vbh.msgRestoreFailed": "Restore failed: {error}",
   "vbh.msgRebootingSystem": "Rebooting system...",
-  "vbh.msgRebootSystemFailed": "System reboot failed: {error}"
+  "vbh.msgRebootSystemFailed": "System reboot failed: {error}",
+
+  "splash.title": "Boot Prompt (PABL-FB)",
+  "splash.modeLabel": "Boot Prompt Style",
+  "splash.optExecuting": "PABL-FB Executing (Banner)",
+  "splash.optStateWarn": "GREEN / ORANGE STATE (5s Blocking)",
+  "splash.warn5s": "Warning: ORANGE STATE series prompts (including the GREEN STATE tribute) will block the boot process for 5 seconds (press Power once to continue immediately). Locked or Spoof GREEN devices show GREEN STATE; unlocked ORANGE compat devices show ORANGE STATE.",
+  "splash.unsupportedPassthrough": "Unavailable on AVB2 Passthrough devices (only PABL-FB Executing banner is supported).",
+  "splash.applyBtn": "Apply Boot Prompt",
+  "splash.msgSaving": "Saving boot prompt setting to misc...",
+  "splash.msgSaved": "Boot prompt updated ({mode}). Takes effect on next boot.",
+  "splash.msgFailed": "Failed to update boot prompt: {error}"
 });

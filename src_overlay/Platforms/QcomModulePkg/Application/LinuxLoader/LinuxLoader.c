@@ -403,6 +403,10 @@ BootFromTrailingKernel (
     goto out;
   }
 
+  if (IsBootSplashStateWarnActive ()) {
+    DisplayBootStateWarningScreen ();
+  }
+
   if (PablGhWdogIsEnabled ()) {
     PablGhWdogPet ();
   }
@@ -558,7 +562,10 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
     DEBUG ((EFI_D_WARN,
             "LinuxLoader: HW WDOG guard disarmed (misc override off)\n"));
   }
-  DisplayBootExecutingOverlay ();
+  if (!FixedPcdGetBool (PcdPablNoAvbSupported) ||
+      (GetBootSplashModeConfig () == PABL_BOOT_SPLASH_EXECUTING)) {
+    DisplayBootExecutingOverlay ();
+  }
   TBan = GetTimerCountms ();
 
   CaptureStockAblHandoff ();
@@ -587,6 +594,11 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
                 Status));
       }
     }
+  }
+  if (FixedPcdGetBool (PcdPablNoAvbSupported) &&
+      (GetBootSplashModeConfig () == PABL_BOOT_SPLASH_STATE_WARN) &&
+      !IsBootSplashStateWarnSupported ()) {
+    DisplayBootExecutingOverlay ();
   }
   TPtn = GetTimerCountms ();
 
@@ -815,7 +827,9 @@ fastboot:
     }
     if (IsBootToAndroidRequested ()) {
       ClearBootToAndroidRequest ();
-      DisplayBootExecutingOverlay ();
+      if (!IsBootSplashStateWarnActive ()) {
+        DisplayBootExecutingOverlay ();
+      }
       Status = BootFromTrailingKernel (FALSE, SilentBootMode, BootReasonAlarm);
       DEBUG ((EFI_D_ERROR,
               "BootFromTrailingKernel returned: %r, returning to Fastboot...\n",
@@ -825,7 +839,9 @@ fastboot:
     }
     if (IsBootToRecoveryRequested ()) {
       ClearBootToRecoveryRequest ();
-      DisplayBootExecutingOverlay ();
+      if (!IsBootSplashStateWarnActive ()) {
+        DisplayBootExecutingOverlay ();
+      }
       Status = BootFromTrailingKernel (TRUE, SilentBootMode, BootReasonAlarm);
       DEBUG ((EFI_D_ERROR,
               "Recovery BootFromTrailingKernel returned: %r, returning to Fastboot...\n",

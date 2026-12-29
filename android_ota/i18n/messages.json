@@ -1,0 +1,217 @@
+{
+  "schema_version": 1,
+  "default_locale": "en-US",
+  "locales": ["en-US", "zh-CN"],
+  "messages": {
+    "inst.installing": {
+      "target": "shell",
+      "en-US": "- Installing PABL-FB OTA Bridge",
+      "zh-CN": "- 正在安装 PABL-FB OTA 桥接模块"
+    },
+    "inst.ota_rejected": {
+      "target": "shell",
+      "en-US": "! Installation rejected: OTA is active or pending reboot ({1})",
+      "zh-CN": "! 已拒绝安装：系统 OTA 正在进行或等待重启（{1}）"
+    },
+    "inst.ota_abort": {
+      "target": "shell",
+      "en-US": "Please finish/cancel the OTA and reboot before installing or updating PABL-FB OTA Bridge.",
+      "zh-CN": "请先完成或取消当前系统 OTA 并重启设备，然后再安装或更新 PABL-FB OTA 桥接模块。"
+    },
+    "inst.checking_gpt": {
+      "target": "shell",
+      "en-US": "- Checking LUN4 GPT layout...",
+      "zh-CN": "- 正在检查 LUN4 GPT 分区布局..."
+    },
+    "inst.gpt_migrated": {
+      "target": "shell",
+      "en-US": "- Auto-migrated legacy hole LUN4 GPT -> renamed layout (xbmeta_a / qvmfw):",
+      "zh-CN": "- 已自动将旧版打洞 LUN4 GPT 迁移为零空洞更名布局（xbmeta_a / qvmfw）："
+    },
+    "inst.gpt_backup_reboot": {
+      "target": "shell",
+      "en-US": "- Backup saved under /data/adb/pabl_ota/backups. Reboot required to activate.",
+      "zh-CN": "- 原始 GPT 备份已保存至 /data/adb/pabl_ota/backups，重启后生效。"
+    },
+    "inst.gpt_already_renamed": {
+      "target": "shell",
+      "en-US": "- LUN4 GPT already uses zero-hole renamed layout.",
+      "zh-CN": "- LUN4 GPT 已处于零空洞更名布局。"
+    },
+    "inst.gpt_stock_no_mig": {
+      "target": "shell",
+      "en-US": "- Stock LUN4 GPT detected (vbmeta_a present); no GPT migration needed.",
+      "zh-CN": "- 检测到原厂 LUN4 GPT（存在 vbmeta_a），无需迁移 GPT。"
+    },
+    "inst.gpt_mig_warn": {
+      "target": "shell",
+      "en-US": "! Warning: legacy GPT auto-migration skipped ({1})",
+      "zh-CN": "! 警告：已跳过旧版 GPT 自动迁移（{1}）"
+    },
+    "inst.gpt_mig_hint": {
+      "target": "shell",
+      "en-US": "! If using a legacy hole GPT, run 'pabld migrate-gpt --apply' or 'fastboot oem migrate-gpt' and reboot.",
+      "zh-CN": "! 若当前使用旧版打洞 GPT，请执行 'pabld migrate-gpt --apply' 或 'fastboot oem migrate-gpt' 并重启。"
+    },
+    "inst.url_migrated": {
+      "target": "shell",
+      "en-US": "- Migrated legacy update_manifest_url to WASDDestroy/post-abl-fastboot",
+      "zh-CN": "- 已将旧版 update_manifest_url 迁移至 WASDDestroy/post-abl-fastboot"
+    },
+    "inst.capturing_pinned": {
+      "target": "shell",
+      "en-US": "- Capturing working NO_AVB abl/xbl from active slot into pinned/...",
+      "zh-CN": "- 正在从当前活动槽抓取可用的 NO_AVB abl/xbl 至 pinned/..."
+    },
+    "inst.full_ota_ready": {
+      "target": "shell",
+      "en-US": "- Full OTA is ready immediately (target slot self-heals to CLEAN stock after 1st Full OTA).",
+      "zh-CN": "- 全量 OTA 现已就绪（完成首次全量 OTA 后目标槽将自动归档纯净原厂基线）。"
+    },
+    "inst.capture_warn": {
+      "target": "shell",
+      "en-US": "! Warning: capture-pinned could not run in installer; daemon will retry at boot.",
+      "zh-CN": "! 警告：安装阶段未能抓取固定分区，守护进程将在开机时自动重试。"
+    },
+    "inst.data_ready": {
+      "target": "shell",
+      "en-US": "- Data directory ready: /data/adb/pabl_ota",
+      "zh-CN": "- 数据目录已就绪：/data/adb/pabl_ota"
+    },
+    "inst.inc_ota_hint1": {
+      "target": "shell",
+      "en-US": "- For immediate Incremental OTA on the current OS build, import genuine unmodified stock abl/xbl via:",
+      "zh-CN": "- 若需在当前系统版本立即使用增量 OTA，请通过以下命令导入纯净原厂 abl/xbl："
+    },
+    "inst.inc_ota_hint2": {
+      "target": "shell",
+      "en-US": "  pabld init-baseline --stock-abl <clean_abl.img> --stock-xbl <clean_xbl.img>",
+      "zh-CN": "  pabld init-baseline --stock-abl <clean_abl.img> --stock-xbl <clean_xbl.img>"
+    },
+    "inst.no_dirty_stock": {
+      "target": "shell",
+      "en-US": "- Do NOT dump replaced live partitions into stock/ (pabld refuses dirty baselines).",
+      "zh-CN": "- 请勿将已替换的现役分区直接导出至 stock/（pabld 会主动拦截脏基线）。"
+    },
+    "inst.hot_reason_gpt": {
+      "target": "shell",
+      "en-US": "LUN4 GPT was migrated to renamed layout; reboot required for kernel partition rescan",
+      "zh-CN": "LUN4 GPT 已迁移为更名布局，需要重启以让内核重新扫描分区表"
+    },
+    "inst.hot_reason_no_hot": {
+      "target": "shell",
+      "en-US": "manager does not support hot install",
+      "zh-CN": "当前管理器不支持热安装"
+    },
+    "inst.hot_reason_first": {
+      "target": "shell",
+      "en-US": "first installation",
+      "zh-CN": "首次安装"
+    },
+    "inst.hot_reason_state": {
+      "target": "shell",
+      "en-US": "module disabled, pending removal, or pending update",
+      "zh-CN": "模块处于禁用、待移除或待更新状态"
+    },
+    "inst.hot_reason_daemon": {
+      "target": "shell",
+      "en-US": "daemon not active in current boot",
+      "zh-CN": "守护进程在本次启动中未运行"
+    },
+    "inst.hot_reason_arch": {
+      "target": "shell",
+      "en-US": "archVer changed (running={1} installed={2} new={3})",
+      "zh-CN": "archVer 已变更（运行态={1} 已安装={2} 新包={3}）"
+    },
+    "inst.hot_reason_sepolicy": {
+      "target": "shell",
+      "en-US": "sepolicy.rule changed",
+      "zh-CN": "sepolicy.rule 已变更"
+    },
+    "inst.hot_request": {
+      "target": "shell",
+      "en-US": "- Requesting KernelSU hot install (archVer={1}, no reboot required)",
+      "zh-CN": "- 正在请求 KernelSU 热安装（archVer={1}，无需重启）"
+    },
+    "inst.cold_selected": {
+      "target": "shell",
+      "en-US": "- Cold install selected (reboot required: {1})",
+      "zh-CN": "- 已选择冷安装（需要重启：{1}）"
+    },
+    "hot.starting": {
+      "target": "shell",
+      "en-US": "- Hot-installing PABL-FB OTA Bridge...",
+      "zh-CN": "- 正在热安装 PABL-FB OTA 桥接模块..."
+    },
+    "hot.stop_daemon": {
+      "target": "shell",
+      "en-US": "- stop-daemon: {1} (rc={2})",
+      "zh-CN": "- 停止旧守护进程：{1}（rc={2}）"
+    },
+    "hot.stopping_ue": {
+      "target": "shell",
+      "en-US": "- Stopping {1} (was {2})...",
+      "zh-CN": "- 正在停止 {1}（原状态：{2}）..."
+    },
+    "hot.ue_stop_warn": {
+      "target": "shell",
+      "en-US": "! Warning: {1} did not reach stopped state in time",
+      "zh-CN": "! 警告：{1} 未能在超时内停止"
+    },
+    "hot.ready": {
+      "target": "shell",
+      "en-US": "- Hot install ready: {1}",
+      "zh-CN": "- 热安装已就绪：{1}"
+    },
+    "hot.wait_warn": {
+      "target": "shell",
+      "en-US": "! Warning: wait-ready did not confirm hook within 10s: {1}",
+      "zh-CN": "! 警告：10 秒内未确认钩子就绪：{1}"
+    },
+    "hot.complete": {
+      "target": "shell",
+      "en-US": "- PABL-FB OTA Bridge hot install complete.",
+      "zh-CN": "- PABL-FB OTA 桥接模块热安装完成。"
+    },
+    "notify.default_title": {
+      "target": "c",
+      "en-US": "PABL-FB OTA Bridge",
+      "zh-CN": "PABL-FB OTA 桥接"
+    },
+    "notify.default_body": {
+      "target": "c",
+      "en-US": "(no details)",
+      "zh-CN": "（无详细信息）"
+    },
+    "notify.gpt_migrate_req_title": {
+      "target": "c",
+      "en-US": "PABL-FB GPT Migration Required",
+      "zh-CN": "PABL-FB 需要迁移 GPT"
+    },
+    "notify.gpt_migrate_req_body": {
+      "target": "c",
+      "en-US": "Legacy hole GPT detected. Run `pabld migrate-gpt --apply` (or `fastboot oem migrate-gpt`) and reboot to switch to renamed partitions (xbmeta_a/qvmfw).",
+      "zh-CN": "检测到旧版打洞 GPT。请执行 `pabld migrate-gpt --apply`（或 `fastboot oem migrate-gpt`）并重启，以切换至零空洞更名分区（xbmeta_a/qvmfw）。"
+    },
+    "notify.gpt_migrated_title": {
+      "target": "c",
+      "en-US": "PABL-FB GPT Migrated",
+      "zh-CN": "PABL-FB GPT 迁移完成"
+    },
+    "notify.gpt_migrated_body": {
+      "target": "c",
+      "en-US": "LUN4 GPT migrated to zero-hole renamed layout (xbmeta_a/qvmfw). Legacy backup saved under /data/adb/pabl_ota/backups.",
+      "zh-CN": "LUN4 GPT 已迁移至零空洞更名布局（xbmeta_a/qvmfw），原备份已保存至 /data/adb/pabl_ota/backups。"
+    },
+    "notify.vbh_rebuild_title": {
+      "target": "c",
+      "en-US": "PABL-FB VBHash Notice",
+      "zh-CN": "PABL-FB VBHash 修复提示"
+    },
+    "notify.vbh_rebuild_body": {
+      "target": "c",
+      "en-US": "Active ROM disabled AVB or lacks a valid VBHash chain (empty/zero digest). Open PABL-FB OTA Bridge WebUI to rebuild VBHash.",
+      "zh-CN": "当前系统已禁用 AVB 或缺少有效的 VBHash 校验链（摘要为空或全零）。请打开 PABL-FB OTA 桥接 WebUI 执行一键修复。"
+    }
+  }
+}

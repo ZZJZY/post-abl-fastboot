@@ -200,6 +200,26 @@ int main(void)
     close(pfd[0]);
     close(pfd[1]);
 
+    /* 7. Daemon BATCH command processor & reload coalescing */
+    char *batch_lines[] = {
+        "PING",
+        "UE_STATUS",
+        "RELOAD_ASYNC",
+        "RELOAD",
+        "SHUTDOWN",
+        "BATCH",
+    };
+    char batch_out[4096] = {0};
+    assert(pabld_daemon_execute_batch_lines(batch_lines, 6, 0, batch_out, sizeof(batch_out)) == 0);
+    assert(strncmp(batch_out, "OK BATCH 6\n", 11) == 0);
+    assert(strstr(batch_out, "OK PONG\n") != NULL);
+    assert(strstr(batch_out, "OK hooked=") != NULL);
+    assert(strstr(batch_out, "OK reload_coalesced\n") != NULL);
+    assert(strstr(batch_out, "OK reloaded loops=0\n") != NULL);
+    assert(strstr(batch_out, "ERR command not allowed in BATCH\n") != NULL);
+    assert(strstr(batch_out, "\nEND\n") != NULL);
+    assert(pabld_daemon_execute_batch_lines(batch_lines, 0, 0, batch_out, sizeof(batch_out)) != 0);
+
     rm_rf_simple(td);
     printf("test_pabld_daemon_ota: ALL PASSED\n");
     return 0;

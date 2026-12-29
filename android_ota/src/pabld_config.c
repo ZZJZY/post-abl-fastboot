@@ -63,7 +63,222 @@ void pabld_build_plugin_exec_ctx(pabl_plugin_exec_ctx_t *ctx,
     ctx->ksud_patch_ota = g_cfg.ksud_patch_ota;
     snprintf(ctx->ksud_kmi, sizeof(ctx->ksud_kmi), "%s",
              g_cfg.ksud_kmi[0] ? g_cfg.ksud_kmi : "auto");
+    pabld_refresh_locale_from_config(NULL);
+    snprintf(ctx->locale, sizeof(ctx->locale), "%s", pabld_get_effective_locale());
     ctx->budget_ms = budget_ms;
+}
+
+void pabld_default_config_path(char *out, size_t out_sz)
+{
+    if (!out || out_sz == 0) return;
+    const char *host_test = getenv("PABL_HOST_TEST");
+    const char *data_dir = getenv("PABL_DATA_DIR");
+    if (host_test && strcmp(host_test, "1") == 0 && data_dir && data_dir[0]) {
+        snprintf(out, out_sz, "%s/config.conf", data_dir);
+        return;
+    }
+    snprintf(out, out_sz, "%s", PABL_CONFIG_PATH);
+}
+
+int pabld_normalize_bcp47_locale(const char *raw, char *out, size_t out_sz)
+{
+    if (!raw || !out || out_sz < 6U) return -1;
+    char tmp[64];
+    snprintf(tmp, sizeof(tmp), "%s", raw);
+    char *s = pabld_trim_ws(tmp);
+    size_t len = strlen(s);
+    if (len < 2U || len >= 32U) return -1;
+
+    char segs[4][12];
+    size_t seg_cnt = 0;
+    size_t cur_len = 0;
+    for (size_t i = 0; i <= len; i++) {
+        unsigned char c = (unsigned char)s[i];
+        if (c == '\0' || c == '-' || c == '_') {
+            if (cur_len == 0 || cur_len > 8U || seg_cnt >= 4U) return -1;
+            segs[seg_cnt][cur_len] = '\0';
+            seg_cnt++;
+            cur_len = 0;
+            if (c == '\0') break;
+        } else if (isalnum(c)) {
+            if (cur_len >= 8U) return -1;
+            segs[seg_cnt][cur_len++] = (char)c;
+        } else {
+            return -1;
+        }
+    }
+    if (seg_cnt == 0) return -1;
+
+    size_t s0_len = strlen(segs[0]);
+    if (s0_len < 2U || s0_len > 3U) return -1;
+    for (size_t i = 0; i < s0_len; i++) {
+        if (!isalpha((unsigned char)segs[0][i])) return -1;
+        segs[0][i] = (char)tolower((unsigned char)segs[0][i]);
+    }
+
+    for (size_t si = 1; si < seg_cnt; si++) {
+        size_t slen = strlen(segs[si]);
+        int all_alpha = 1;
+        for (size_t j = 0; j < slen; j++) {
+            if (!isalpha((unsigned char)segs[si][j])) {
+                all_alpha = 0;
+                break;
+            }
+        }
+        if (all_alpha && slen == 2U) {
+            for (size_t j = 0; j < slen; j++) {
+                segs[si][j] = (char)toupper((unsigned char)segs[si][j]);
+            }
+        } else if (all_alpha && slen == 4U) {
+            segs[si][0] = (char)toupper((unsigned char)segs[si][0]);
+            for (size_t j = 1; j < slen; j++) {
+                segs[si][j] = (char)tolower((unsigned char)segs[si][j]);
+            }
+        } else {
+            for (size_t j = 0; j < slen; j++) {
+                segs[si][j] = (char)tolower((unsigned char)segs[si][j]);
+            }
+        }
+    }
+
+    if (seg_cnt == 1U) {
+        if (strcmp(segs[0], "en") == 0) {
+            snprintf(out, out_sz, "en-US");
+            return 0;
+        }
+        if (strcmp(segs[0], "zh") == 0) {
+            snprintf(out, out_sz, "zh-CN");
+            return 0;
+        }
+    }
+
+    size_t off = 0;
+    for (size_t si = 0; si < seg_cnt; si++) {
+        int w = snprintf(out + off, out_sz - off, "%s%s", (si > 0) ? "-" : "", segs[si]);
+        if (w < 0 || (size_t)w >= out_sz - off) return -1;
+        off += (size_t)w;
+    }
+    return 0;
+}
+
+int pabld_validate_locale_setting(const char *raw, char *out, size_t out_sz,
+                                  char *err, size_t err_sz)
+{
+    if (!raw || !out || out_sz < 6U) {
+        if (err && err_sz) snprintf(err, err_sz, "empty locale");
+        return -1;
+    }
+    char tmp[64];
+    snprintf(tmp, sizeof(tmp), "%s", raw);
+    char *s = pabld_trim_ws(tmp);
+    if (strcasecmp(s, "auto") == 0) {
+        snprintf(out, out_sz, "auto");
+        return 0;
+    }
+    if (pabld_normalize_bcp47_locale(s, out, out_sz) != 0) {
+        if (err && err_sz) {
+            snprintf(err, err_sz, "invalid locale '%s' (expected 'auto' or BCP-47 tag e.g. en-US, zh-CN)",
+                     raw);
+        }
+        return -1;
+    }
+    return 0;
+}
+
+pabl_core_lang_t pabld_locale_to_core_lang(const char *bcp47)
+{
+    if (bcp47 && strncasecmp(bcp47, "zh", 2) == 0 &&
+        (bcp47[2] == '\0' || bcp47[2] == '-' || bcp47[2] == '_')) {
+        return PABL_CORE_LANG_ZH_CN;
+    }
+    return PABL_CORE_LANG_EN_US;
+}
+
+void pabld_resolve_locale_profile(void)
+{
+    char norm[32] = {0};
+    if (g_cfg.locale[0] && strcasecmp(g_cfg.locale, "auto") != 0 &&
+        pabld_normalize_bcp47_locale(g_cfg.locale, norm, sizeof(norm)) == 0) {
+        snprintf(g_cfg.effective_locale, sizeof(g_cfg.effective_locale), "%s", norm);
+        return;
+    }
+
+    const char *test_sys = getenv("PABL_TEST_SYS_LOCALE");
+    if (test_sys && test_sys[0]) {
+        if (pabld_normalize_bcp47_locale(test_sys, norm, sizeof(norm)) == 0) {
+            snprintf(g_cfg.effective_locale, sizeof(g_cfg.effective_locale), "%s", norm);
+            return;
+        }
+    } else {
+        static const char *const k_locale_props[] = {
+            "persist.sys.locale",
+            "persist.sys.language",
+            "ro.product.locale",
+            "ro.product.locale.language"
+        };
+        for (size_t i = 0; i < sizeof(k_locale_props) / sizeof(k_locale_props[0]); i++) {
+            char pval[64] = {0};
+            pabld_read_android_prop_or_fallback(k_locale_props[i], pval, sizeof(pval));
+            if (pval[0] && pabld_normalize_bcp47_locale(pval, norm, sizeof(norm)) == 0) {
+                snprintf(g_cfg.effective_locale, sizeof(g_cfg.effective_locale), "%s", norm);
+                return;
+            }
+        }
+    }
+
+    snprintf(g_cfg.effective_locale, sizeof(g_cfg.effective_locale), "en-US");
+}
+
+void pabld_refresh_locale_from_config(const char *cfg_path_opt)
+{
+    char def_path[PATH_MAX];
+    const char *path = cfg_path_opt;
+    if (!path || !path[0]) {
+        pabld_default_config_path(def_path, sizeof(def_path));
+        path = def_path;
+    }
+
+    snprintf(g_cfg.locale, sizeof(g_cfg.locale), "auto");
+    FILE *fp = fopen(path, "r");
+    if (fp) {
+        char line[1024];
+        while (fgets(line, sizeof(line), fp)) {
+            char *s = pabld_trim_ws(line);
+            if (*s == '\0' || *s == '#') continue;
+            char *eq = strchr(s, '=');
+            if (!eq) continue;
+            *eq = '\0';
+            char *k = pabld_trim_ws(s);
+            char *v = pabld_trim_ws(eq + 1);
+            if (strcmp(k, "locale") == 0 && *v) {
+                char norm[32] = {0};
+                if (pabld_validate_locale_setting(v, norm, sizeof(norm), NULL, 0) == 0) {
+                    snprintf(g_cfg.locale, sizeof(g_cfg.locale), "%s", norm);
+                }
+            }
+        }
+        fclose(fp);
+    }
+    pabld_resolve_locale_profile();
+}
+
+const char *pabld_get_effective_locale(void)
+{
+    if (!g_cfg.effective_locale[0]) {
+        pabld_resolve_locale_profile();
+    }
+    return g_cfg.effective_locale[0] ? g_cfg.effective_locale : "en-US";
+}
+
+pabl_core_lang_t pabld_get_core_lang(void)
+{
+    return pabld_locale_to_core_lang(pabld_get_effective_locale());
+}
+
+pabl_core_lang_t pabld_resolve_live_core_lang(void)
+{
+    pabld_refresh_locale_from_config(NULL);
+    return pabld_get_core_lang();
 }
 
 void pabld_resolve_device_profile(void)
@@ -234,6 +449,7 @@ void pabld_set_default_config_values(void)
     snprintf(g_cfg.update_manifest_url, sizeof(g_cfg.update_manifest_url),
              "%s", PABL_DEFAULT_UPDATE_JSON_URL);
     snprintf(g_cfg.device_id, sizeof(g_cfg.device_id), "auto");
+    snprintf(g_cfg.locale, sizeof(g_cfg.locale), "auto");
 }
 
 void pabld_load_config_from_path(const char *cfg_path)
@@ -243,6 +459,7 @@ void pabld_load_config_from_path(const char *cfg_path)
     FILE *fp = cfg_path ? fopen(cfg_path, "r") : NULL;
     if (!fp) {
         pabld_resolve_device_profile();
+        pabld_resolve_locale_profile();
         return;
     }
 
@@ -292,15 +509,25 @@ void pabld_load_config_from_path(const char *cfg_path)
             if (*v) {
                 snprintf(g_cfg.device_id, sizeof(g_cfg.device_id), "%s", v);
             }
+        } else if (strcmp(k, "locale") == 0) {
+            if (*v) {
+                char norm[32] = {0};
+                if (pabld_validate_locale_setting(v, norm, sizeof(norm), NULL, 0) == 0) {
+                    snprintf(g_cfg.locale, sizeof(g_cfg.locale), "%s", norm);
+                }
+            }
         }
     }
     fclose(fp);
     pabld_resolve_device_profile();
+    pabld_resolve_locale_profile();
 }
 
 void pabld_load_config(void)
 {
-    pabld_load_config_from_path(PABL_CONFIG_PATH);
+    char def_path[PATH_MAX];
+    pabld_default_config_path(def_path, sizeof(def_path));
+    pabld_load_config_from_path(def_path);
 }
 
 void pabld_reload_policy_fields_from_config_path(const char *cfg_path)
@@ -326,14 +553,22 @@ void pabld_reload_policy_fields_from_config_path(const char *cfg_path)
             g_cfg.ksud_restore_init_boot = (atoi(v) != 0);
         } else if (strcmp(k, "ksud_kmi") == 0 && *v) {
             snprintf(g_cfg.ksud_kmi, sizeof(g_cfg.ksud_kmi), "%s", v);
+        } else if (strcmp(k, "locale") == 0 && *v) {
+            char norm[32] = {0};
+            if (pabld_validate_locale_setting(v, norm, sizeof(norm), NULL, 0) == 0) {
+                snprintf(g_cfg.locale, sizeof(g_cfg.locale), "%s", norm);
+            }
         }
     }
     fclose(fp);
+    pabld_resolve_locale_profile();
 }
 
 void pabld_reload_policy_fields_from_config(void)
 {
-    pabld_reload_policy_fields_from_config_path(PABL_CONFIG_PATH);
+    char def_path[PATH_MAX];
+    pabld_default_config_path(def_path, sizeof(def_path));
+    pabld_reload_policy_fields_from_config_path(def_path);
 }
 
 int pabld_update_config_kv_batch(const char *cfg_path, const char **keys, const char **vals,

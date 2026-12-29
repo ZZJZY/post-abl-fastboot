@@ -23,9 +23,12 @@
 #include <Library/DeviceInfo.h>
 #include <Library/DrawUI.h>
 #include <Library/FastbootMenu.h>
+#include <Library/KeyPad.h>
 #include <Library/LinuxLoaderLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/OemPlatformLib.h>
+#include <Library/PablCanvas.h>
+#include <Library/PablHwWdog.h>
 #include <Library/PablI18n.h>
 #include <Library/PartitionTableUpdate.h>
 #include <Library/PrintLib.h>
@@ -52,6 +55,7 @@ STATIC BOOLEAN mNoAvbOrangeModeCached = FALSE;
 STATIC BOOLEAN mLicenseTermsAcceptedCached = FALSE;
 STATIC UINT8   mUiProfileCached = PABL_UI_PROFILE_AUTO;
 STATIC UINT8   mColorModeCached = PABL_COLOR_MODE_AUTO;
+STATIC UINT8   mBootSplashModeCached = PABL_BOOT_SPLASH_EXECUTING;
 STATIC BOOLEAN mLicenseTermsDeclined = FALSE;
 STATIC BOOLEAN mScreenLogTempSuppressed = FALSE;
 
@@ -75,7 +79,8 @@ typedef struct {
   UINT8  LicenseTermsAccepted;
   UINT8  UiProfile;
   UINT8  ColorMode;
-  UINT8  Reserved[11];
+  UINT8  BootSplashMode;
+  UINT8  Reserved[10];
   UINT32 Crc32;
 } POST_ABL_MISC_CFG;
 #pragma pack()
@@ -83,6 +88,7 @@ typedef struct {
 STATIC_ASSERT (sizeof (POST_ABL_MISC_CFG) == 32, "POST_ABL_MISC_CFG size mismatch");
 STATIC_ASSERT (OFFSET_OF (POST_ABL_MISC_CFG, UiProfile) == 15, "POST_ABL_MISC_CFG UiProfile offset mismatch");
 STATIC_ASSERT (OFFSET_OF (POST_ABL_MISC_CFG, ColorMode) == 16, "POST_ABL_MISC_CFG ColorMode offset mismatch");
+STATIC_ASSERT (OFFSET_OF (POST_ABL_MISC_CFG, BootSplashMode) == 17, "POST_ABL_MISC_CFG BootSplashMode offset mismatch");
 STATIC_ASSERT (OFFSET_OF (POST_ABL_MISC_CFG, Crc32) == 28, "POST_ABL_MISC_CFG Crc32 offset mismatch");
 STATIC_ASSERT (sizeof (PABL_UPDATE_HINT) == 128, "PABL_UPDATE_HINT size mismatch");
 STATIC_ASSERT (OFFSET_OF (PABL_UPDATE_HINT, Crc32) == 124, "PABL_UPDATE_HINT Crc32 offset mismatch");
@@ -101,7 +107,8 @@ WritePostAblMiscCfg (
   IN BOOLEAN NoAvbOrangeMode,
   IN BOOLEAN LicenseTermsAccepted,
   IN UINT8   UiProfile,
-  IN UINT8   ColorMode
+  IN UINT8   ColorMode,
+  IN UINT8   BootSplashMode
   );
 
 STATIC VOID
@@ -345,12 +352,13 @@ WriteMiscCfgAtOffset (
 
     if (CompareMem (VerifyBuf + OffsetInBlock, Cfg, sizeof (*Cfg)) == 0) {
       DEBUG ((EFI_D_WARN,
-              "WriteMiscCfgAtOffset: stored cfg at misc+0x%x (terms=%u oneshot=%u uiprofile=%u color=%u crc=0x%08x attempt=%u)\n",
+              "WriteMiscCfgAtOffset: stored cfg at misc+0x%x (terms=%u oneshot=%u uiprofile=%u color=%u splash=%u crc=0x%08x attempt=%u)\n",
               Offset,
               Cfg->LicenseTermsAccepted ? 1U : 0U,
               Cfg->OneShotAction,
               Cfg->UiProfile,
               Cfg->ColorMode,
+              Cfg->BootSplashMode,
               Cfg->Crc32,
               Attempt + 1U));
       FreePool (VerifyBuf);
@@ -380,7 +388,8 @@ ReadPostAblMiscCfg (
   OUT BOOLEAN *OutNoAvbOrangeMode,
   OUT BOOLEAN *OutLicenseTermsAccepted,
   OUT UINT8   *OutUiProfile,
-  OUT UINT8   *OutColorMode
+  OUT UINT8   *OutColorMode,
+  OUT UINT8   *OutBootSplashMode
   )
 {
   EFI_STATUS            Status;
@@ -419,6 +428,9 @@ ReadPostAblMiscCfg (
   }
   if (OutColorMode != NULL) {
     *OutColorMode = PABL_COLOR_MODE_AUTO;
+  }
+  if (OutBootSplashMode != NULL) {
+    *OutBootSplashMode = PABL_BOOT_SPLASH_EXECUTING;
   }
 
   Status = LocateMiscPartitionBlkIo (&BlkIo);
@@ -484,6 +496,13 @@ ReadPostAblMiscCfg (
                         ? Cfg.ColorMode
                         : PABL_COLOR_MODE_AUTO;
   }
+  if (OutBootSplashMode != NULL) {
+    *OutBootSplashMode = !FixedPcdGetBool (PcdPablNoAvbSupported)
+                             ? PABL_BOOT_SPLASH_EXECUTING
+                             : ((Cfg.BootSplashMode < PABL_BOOT_SPLASH_MAX)
+                                    ? Cfg.BootSplashMode
+                                    : PABL_BOOT_SPLASH_EXECUTING);
+  }
   return EFI_SUCCESS;
 }
 
@@ -499,7 +518,8 @@ WritePostAblMiscCfg (
   IN BOOLEAN NoAvbOrangeMode,
   IN BOOLEAN LicenseTermsAccepted,
   IN UINT8   UiProfile,
-  IN UINT8   ColorMode
+  IN UINT8   ColorMode,
+  IN UINT8   BootSplashMode
   )
 {
   EFI_STATUS            Status;
@@ -510,6 +530,7 @@ WritePostAblMiscCfg (
   UINT8                 ClampedWdogMode;
   UINT8                 ClampedProfile;
   UINT8                 ClampedColorMode;
+  UINT8                 ClampedBootSplash;
 
   ClampedTarget = (PrimaryBootTarget <= POST_ABL_PRIMARY_BOOT_ANDROID)
                       ? PrimaryBootTarget
@@ -526,6 +547,9 @@ WritePostAblMiscCfg (
   ClampedColorMode = (ColorMode < PABL_COLOR_MODE_MAX)
                          ? ColorMode
                          : PABL_COLOR_MODE_AUTO;
+  ClampedBootSplash = (BootSplashMode < PABL_BOOT_SPLASH_MAX)
+                          ? BootSplashMode
+                          : PABL_BOOT_SPLASH_EXECUTING;
 
   Status = LocateMiscPartitionBlkIo (&BlkIo);
   if (EFI_ERROR (Status)) {
@@ -547,6 +571,7 @@ WritePostAblMiscCfg (
   Cfg.LicenseTermsAccepted = LicenseTermsAccepted ? 1U : 0U;
   Cfg.UiProfile = ClampedProfile;
   Cfg.ColorMode = ClampedColorMode;
+  Cfg.BootSplashMode = ClampedBootSplash;
   Status = gBS->CalculateCrc32 (&Cfg, OFFSET_OF (POST_ABL_MISC_CFG, Crc32), &Cfg.Crc32);
   if (EFI_ERROR (Status)) {
     return Status;
@@ -571,6 +596,7 @@ WritePostAblMiscCfg (
   mLicenseTermsAcceptedCached = LicenseTermsAccepted;
   mUiProfileCached = ClampedProfile;
   mColorModeCached = ClampedColorMode;
+  mBootSplashModeCached = ClampedBootSplash;
   PablI18nSetLanguage (ClampedLang);
   mPostAblCfgLoaded = TRUE;
   return EFI_SUCCESS;
@@ -638,6 +664,7 @@ ConsumePostAblOneShotAndInitCfg (
   BOOLEAN    LicenseTermsAccepted = FALSE;
   UINT8      UiProfile = PABL_UI_PROFILE_AUTO;
   UINT8      ColorMode = PABL_COLOR_MODE_AUTO;
+  UINT8      BootSplashMode = PABL_BOOT_SPLASH_EXECUTING;
 
   Status = ReadPostAblMiscCfg (&PrimaryBootTarget,
                                &OneShotAction,
@@ -649,7 +676,8 @@ ConsumePostAblOneShotAndInitCfg (
                                &NoAvbOrangeMode,
                                &LicenseTermsAccepted,
                                &UiProfile,
-                               &ColorMode);
+                               &ColorMode,
+                               &BootSplashMode);
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_WARN,
             "Post-ABL misc cfg unavailable (%r); using defaults\n",
@@ -664,6 +692,7 @@ ConsumePostAblOneShotAndInitCfg (
     mLicenseTermsAcceptedCached = FALSE;
     mUiProfileCached = PABL_UI_PROFILE_AUTO;
     mColorModeCached = PABL_COLOR_MODE_AUTO;
+    mBootSplashModeCached = PABL_BOOT_SPLASH_EXECUTING;
     PablI18nSetLanguage (PABL_UI_LANG_EN);
     mPostAblCfgLoaded = TRUE;
     ApplyScreenLogDisplaySetting (TRUE);
@@ -683,16 +712,18 @@ ConsumePostAblOneShotAndInitCfg (
   mLicenseTermsAcceptedCached = LicenseTermsAccepted;
   mUiProfileCached = UiProfile;
   mColorModeCached = ColorMode;
+  mBootSplashModeCached = BootSplashMode;
   PablI18nSetLanguage (UiLanguage);
   mPostAblCfgLoaded = TRUE;
   DEBUG ((EFI_D_WARN,
-          "Post-ABL misc cfg loaded: primary=%u oneshot=%u terms=%u lang=%u uiprofile=%u color=%u\n",
+          "Post-ABL misc cfg loaded: primary=%u oneshot=%u terms=%u lang=%u uiprofile=%u color=%u splash=%u\n",
           PrimaryBootTarget,
           OneShotAction,
           LicenseTermsAccepted ? 1U : 0U,
           UiLanguage,
           UiProfile,
-          ColorMode));
+          ColorMode,
+          BootSplashMode));
   ApplyScreenLogDisplaySetting (ScreenLogDisplay);
 
   if (OneShotAction != POST_ABL_ONESHOT_NONE) {
@@ -706,7 +737,8 @@ ConsumePostAblOneShotAndInitCfg (
                                   NoAvbOrangeMode,
                                   LicenseTermsAccepted,
                                   UiProfile,
-                                  ColorMode);
+                                  ColorMode,
+                                  BootSplashMode);
     if (EFI_ERROR (Status)) {
       DEBUG ((EFI_D_ERROR,
               "Failed to clear Post-ABL one-shot flag (%u): %r\n",
@@ -734,6 +766,7 @@ EnsurePostAblMiscCfgLoaded (VOID)
     BOOLEAN LicenseTermsAccepted = FALSE;
     UINT8   UiProfile = PABL_UI_PROFILE_AUTO;
     UINT8   ColorMode = PABL_COLOR_MODE_AUTO;
+    UINT8   BootSplashMode = PABL_BOOT_SPLASH_EXECUTING;
 
     if (!EFI_ERROR (ReadPostAblMiscCfg (&PrimaryBootTarget,
                                          NULL,
@@ -745,7 +778,8 @@ EnsurePostAblMiscCfgLoaded (VOID)
                                          &NoAvbOrangeMode,
                                          &LicenseTermsAccepted,
                                          &UiProfile,
-                                         &ColorMode))) {
+                                         &ColorMode,
+                                         &BootSplashMode))) {
       mPrimaryBootTargetCached = PrimaryBootTarget;
       mScreenLogDisplayCached = ScreenLogDisplay;
       mRecordEarlyKlogCached = RecordEarlyKlog;
@@ -756,6 +790,7 @@ EnsurePostAblMiscCfgLoaded (VOID)
       mLicenseTermsAcceptedCached = LicenseTermsAccepted;
       mUiProfileCached = UiProfile;
       mColorModeCached = ColorMode;
+      mBootSplashModeCached = BootSplashMode;
     } else {
       mPrimaryBootTargetCached = POST_ABL_PRIMARY_BOOT_FASTBOOT;
       mScreenLogDisplayCached = TRUE;
@@ -767,6 +802,7 @@ EnsurePostAblMiscCfgLoaded (VOID)
       mLicenseTermsAcceptedCached = FALSE;
       mUiProfileCached = PABL_UI_PROFILE_AUTO;
       mColorModeCached = PABL_COLOR_MODE_AUTO;
+      mBootSplashModeCached = PABL_BOOT_SPLASH_EXECUTING;
     }
     PablI18nSetLanguage (mUiLanguageCached);
     mPostAblCfgLoaded = TRUE;
@@ -859,6 +895,48 @@ CONST CHAR8 *GetColorModeName (IN UINT8 ColorMode)
   default:
     return "auto";
   }
+}
+
+UINT8 GetBootSplashModeConfig (VOID)
+{
+  if (!FixedPcdGetBool (PcdPablNoAvbSupported)) {
+    return PABL_BOOT_SPLASH_EXECUTING;
+  }
+  EnsurePostAblMiscCfgLoaded ();
+  return mBootSplashModeCached;
+}
+
+CONST CHAR8 *GetBootSplashModeName (IN UINT8 Mode)
+{
+  switch (Mode) {
+  case PABL_BOOT_SPLASH_STATE_WARN:
+    return "state-warn";
+  case PABL_BOOT_SPLASH_EXECUTING:
+  default:
+    return "executing";
+  }
+}
+
+CONST CHAR8 *GetBootSplashModeDisplayName (IN UINT8 Mode)
+{
+  switch (Mode) {
+  case PABL_BOOT_SPLASH_STATE_WARN:
+    return PablStr (STR_BOOT_SPLASH_STATE_WARN);
+  case PABL_BOOT_SPLASH_EXECUTING:
+  default:
+    return PablStr (STR_BOOT_SPLASH_EXECUTING);
+  }
+}
+
+BOOLEAN IsBootSplashStateWarnSupported (VOID)
+{
+  return FixedPcdGetBool (PcdPablNoAvbSupported) && !IsAvb2ModeDetected ();
+}
+
+BOOLEAN IsBootSplashStateWarnActive (VOID)
+{
+  return IsBootSplashStateWarnSupported () &&
+         (GetBootSplashModeConfig () == PABL_BOOT_SPLASH_STATE_WARN);
 }
 
 CONST CHAR8 *GetUiProfileName (IN UINT8 Profile)
@@ -963,7 +1041,8 @@ SetPrimaryBootTarget (
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
                                 GetUiProfileConfig (),
-                                GetColorModeConfig ());
+                                GetColorModeConfig (),
+                                GetBootSplashModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetPrimaryBootTarget: persist to misc failed: %r\n",
@@ -989,7 +1068,8 @@ SetScreenLogDisplayEnabled (
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
                                 GetUiProfileConfig (),
-                                GetColorModeConfig ());
+                                GetColorModeConfig (),
+                                GetBootSplashModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetScreenLogDisplayEnabled: persist to misc failed: %r\n",
@@ -1017,7 +1097,8 @@ SetRecordEarlyKlogEnabled (
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
                                 GetUiProfileConfig (),
-                                GetColorModeConfig ());
+                                GetColorModeConfig (),
+                                GetBootSplashModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetRecordEarlyKlogEnabled: persist to misc failed: %r\n",
@@ -1047,7 +1128,8 @@ SetUiLanguage (
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
                                 GetUiProfileConfig (),
-                                GetColorModeConfig ());
+                                GetColorModeConfig (),
+                                GetBootSplashModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetUiLanguage: persist to misc failed: %r\n",
@@ -1077,7 +1159,8 @@ SetUiProfileConfig (
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
                                 Profile,
-                                GetColorModeConfig ());
+                                GetColorModeConfig (),
+                                GetBootSplashModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetUiProfileConfig: persist to misc failed: %r\n",
@@ -1107,10 +1190,46 @@ SetColorModeConfig (
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
                                 GetUiProfileConfig (),
-                                ColorMode);
+                                ColorMode,
+                                GetBootSplashModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetColorModeConfig: persist to misc failed: %r\n",
+            Status));
+    return Status;
+  }
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS
+SetBootSplashModeConfig (
+  IN UINT8 Mode
+  )
+{
+  EFI_STATUS Status;
+
+  if (Mode >= PABL_BOOT_SPLASH_MAX) {
+    return EFI_INVALID_PARAMETER;
+  }
+  if (!FixedPcdGetBool (PcdPablNoAvbSupported) &&
+      (Mode != PABL_BOOT_SPLASH_EXECUTING)) {
+    return EFI_UNSUPPORTED;
+  }
+
+  Status = WritePostAblMiscCfg (GetPrimaryBootTarget (), POST_ABL_ONESHOT_NONE,
+                                IsScreenLogDisplayEnabled (),
+                                IsRecordEarlyKlogEnabled (),
+                                GetUiLanguage (),
+                                GetBootHwWdogMode (),
+                                IsAvb2PassthroughEnabled (),
+                                IsNoAvbOrangeModeEnabled (),
+                                IsLicenseTermsAccepted (),
+                                GetUiProfileConfig (),
+                                GetColorModeConfig (),
+                                Mode);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((EFI_D_ERROR,
+            "SetBootSplashModeConfig: persist to misc failed: %r\n",
             Status));
     return Status;
   }
@@ -1137,7 +1256,8 @@ SetBootHwWdogMode (
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
                                 GetUiProfileConfig (),
-                                GetColorModeConfig ());
+                                GetColorModeConfig (),
+                                GetBootSplashModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetBootHwWdogMode: persist to misc failed: %r\n",
@@ -1167,7 +1287,8 @@ SetAvb2PassthroughEnabled (
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
                                 GetUiProfileConfig (),
-                                GetColorModeConfig ());
+                                GetColorModeConfig (),
+                                GetBootSplashModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetAvb2PassthroughEnabled: persist to misc failed: %r\n",
@@ -1197,7 +1318,8 @@ SetNoAvbOrangeModeEnabled (
                                 Enabled,
                                 IsLicenseTermsAccepted (),
                                 GetUiProfileConfig (),
-                                GetColorModeConfig ());
+                                GetColorModeConfig (),
+                                GetBootSplashModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetNoAvbOrangeModeEnabled: persist to misc failed: %r\n",
@@ -1223,7 +1345,8 @@ SetLicenseTermsAccepted (
                                 IsNoAvbOrangeModeEnabled (),
                                 Accepted,
                                 GetUiProfileConfig (),
-                                GetColorModeConfig ());
+                                GetColorModeConfig (),
+                                GetBootSplashModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetLicenseTermsAccepted: persist to misc failed: %r\n",
@@ -1582,6 +1705,362 @@ DisplayBootExecutingOverlay (VOID)
   }
 }
 
+STATIC VOID
+DrawAospWarningTriangle (
+  IN OUT PABL_CANVAS_CTX               *Ctx,
+  IN     INT32                          X,
+  IN     INT32                          Y,
+  IN     INT32                          Size,
+  IN     EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Accent,
+  IN     EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Cutout
+  )
+{
+  INT32 Row;
+  INT32 BarW;
+  INT32 BarX;
+  INT32 BarTop;
+  INT32 BarH;
+  INT32 DotY;
+
+  if ((Ctx == NULL) || (Size < 16)) {
+    return;
+  }
+
+  for (Row = 0; Row < Size; Row++) {
+    INT32 HalfW = ((Row * Size) + (Size / 2)) / (Size * 2);
+    INT32 W = (HalfW * 2) + 1;
+    INT32 Rx = X + (Size / 2) - HalfW;
+    if (W > Size) {
+      W = Size;
+      Rx = X;
+    }
+    PablCanvasFillRect (Ctx, Rx, Y + Row, W, 1, Accent);
+  }
+
+  BarW = Size / 9;
+  if (BarW < 3) {
+    BarW = 3;
+  }
+  BarX = X + ((Size - BarW) / 2);
+  BarTop = Y + ((Size * 34) / 100);
+  BarH = (Size * 32) / 100;
+  if (BarH < 4) {
+    BarH = 4;
+  }
+  PablCanvasFillRect (Ctx, BarX, BarTop, BarW, BarH, Cutout);
+
+  DotY = Y + ((Size * 74) / 100);
+  PablCanvasFillRect (Ctx, BarX, DotY, BarW, BarW, Cutout);
+}
+
+STATIC VOID
+DrawAospVerifiedShield (
+  IN OUT PABL_CANVAS_CTX               *Ctx,
+  IN     INT32                          X,
+  IN     INT32                          Y,
+  IN     INT32                          Size,
+  IN     EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Accent,
+  IN     EFI_GRAPHICS_OUTPUT_BLT_PIXEL  Cutout
+  )
+{
+  INT32 Row;
+  INT32 TopH;
+  INT32 Stroke;
+  INT32 i;
+  INT32 MidX;
+  INT32 MidY;
+  INT32 LeftX;
+  INT32 LeftY;
+  INT32 RightX;
+  INT32 RightY;
+  INT32 Steps;
+
+  if ((Ctx == NULL) || (Size < 16)) {
+    return;
+  }
+
+  TopH = (Size * 54) / 100;
+  for (Row = 0; Row < Size; Row++) {
+    INT32 HalfW;
+    INT32 W;
+    INT32 Rx;
+
+    if (Row < (Size / 8)) {
+      /* Gently chamfered shield crown */
+      INT32 Inset = ((Size / 8) - Row) / 2;
+      HalfW = (Size / 2) - Inset;
+    } else if (Row <= TopH) {
+      HalfW = Size / 2;
+    } else {
+      INT32 Rem = Size - Row;
+      INT32 Den = Size - TopH;
+      HalfW = (Den > 0) ? ((Rem * (Size / 2)) / Den) : 0;
+    }
+    if (HalfW < 1) {
+      HalfW = 1;
+    }
+    W = HalfW * 2;
+    Rx = X + (Size / 2) - HalfW;
+    PablCanvasFillRect (Ctx, Rx, Y + Row, W, 1, Accent);
+  }
+
+  /* Crisp checkmark inside shield */
+  Stroke = Size / 10;
+  if (Stroke < 3) {
+    Stroke = 3;
+  }
+  LeftX = X + ((Size * 26) / 100);
+  LeftY = Y + ((Size * 50) / 100);
+  MidX = X + ((Size * 44) / 100);
+  MidY = Y + ((Size * 68) / 100);
+  RightX = X + ((Size * 74) / 100);
+  RightY = Y + ((Size * 34) / 100);
+
+  Steps = (MidX - LeftX);
+  if (Steps < 1) {
+    Steps = 1;
+  }
+  for (i = 0; i <= Steps; i++) {
+    INT32 Px = LeftX + i;
+    INT32 Py = LeftY + (((MidY - LeftY) * i) / Steps);
+    PablCanvasFillRect (Ctx, Px - (Stroke / 2), Py - (Stroke / 2),
+                        Stroke, Stroke, Cutout);
+  }
+
+  Steps = (RightX - MidX);
+  if (Steps < 1) {
+    Steps = 1;
+  }
+  for (i = 0; i <= Steps; i++) {
+    INT32 Px = MidX + i;
+    INT32 Py = MidY + (((RightY - MidY) * i) / Steps);
+    PablCanvasFillRect (Ctx, Px - (Stroke / 2), Py - (Stroke / 2),
+                        Stroke, Stroke, Cutout);
+  }
+}
+
+EFI_STATUS
+RenderBootStateWarningFrame (
+  IN BOOLEAN IsOrange,
+  IN UINT32  RemainingSec
+  )
+{
+  EFI_STATUS                    Status;
+  PABL_CANVAS_CTX               Ctx;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Black;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL White;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Muted;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Divider;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL PillBg;
+  EFI_GRAPHICS_OUTPUT_BLT_PIXEL Accent;
+  BOOLEAN                       IsLandscape;
+  INT32                         ColX;
+  INT32                         ColW;
+  INT32                         CurY;
+  UINT32                        TitlePx;
+  UINT32                        BodyPx;
+  UINT32                        SubPx;
+  UINT32                        CountPx;
+  UINT32                        HintPx;
+  INT32                         IconSize;
+  INT32                         GapSmall;
+  INT32                         GapMed;
+  INT32                         GapLarge;
+  INT32                         UsedH;
+  INT32                         PillH;
+  INT32                         PillY;
+  CHAR8                         CountBuf[128];
+  CONST CHAR8                  *TitleText;
+  CONST CHAR8                  *BodyText;
+  CONST CHAR8                  *SubText;
+  CONST CHAR8                  *HintText;
+
+  Status = PablCanvasBeginFrame (FALSE, &Ctx);
+  if (EFI_ERROR (Status)) {
+    return Status;
+  }
+
+  Black = PablRgb (0x00, 0x00, 0x00);
+  White = PablRgb (0xF2, 0xF2, 0xF7);
+  Muted = PablRgb (0x98, 0x98, 0x9F);
+  Divider = PablRgb (0x2C, 0x2C, 0x2E);
+  PillBg = PablRgb (0x14, 0x14, 0x16);
+  Accent = IsOrange ? PablRgb (0xFF, 0x95, 0x00) : PablRgb (0x34, 0xC7, 0x59);
+
+  PablCanvasFillRect (&Ctx, 0, 0, (INT32)Ctx.ScreenW, (INT32)Ctx.ScreenH, Black);
+
+  IsLandscape = (Ctx.ScreenW > Ctx.ScreenH);
+  ColW = IsLandscape ? (INT32)((Ctx.ScreenW * 64U) / 100U)
+                     : (INT32)((Ctx.ScreenW * 82U) / 100U);
+  if (ColW < 240) {
+    ColW = (INT32)Ctx.ScreenW - (Ctx.MarginX * 2);
+  }
+  ColX = ((INT32)Ctx.ScreenW - ColW) / 2;
+
+  TitlePx = (Ctx.FontTitlePx * 135U) / 100U;
+  BodyPx = (Ctx.FontBodyPx * 115U) / 100U;
+  SubPx = Ctx.FontBodyPx;
+  CountPx = (Ctx.FontTileTitlePx * 110U) / 100U;
+  HintPx = Ctx.FontBodyPx;
+
+  IconSize = (INT32)((TitlePx * 175U) / 100U);
+  if (IconSize < 44) {
+    IconSize = 44;
+  }
+  GapSmall = (INT32)(BodyPx / 2U);
+  GapMed = (INT32)BodyPx;
+  GapLarge = (INT32)((BodyPx * 3U) / 2U);
+
+  CurY = Ctx.SafeTopPx + (INT32)(Ctx.ScreenH / 9U);
+
+  if (IsOrange) {
+    DrawAospWarningTriangle (&Ctx, ColX, CurY, IconSize, Accent, Black);
+    TitleText = PablStr (STR_BOOT_STATE_ORANGE_TITLE);
+    BodyText = PablStr (STR_BOOT_STATE_ORANGE_BODY);
+    SubText = PablStr (STR_BOOT_STATE_ORANGE_SUB);
+  } else {
+    DrawAospVerifiedShield (&Ctx, ColX, CurY, IconSize, Accent, Black);
+    TitleText = PablStr (STR_BOOT_STATE_GREEN_TITLE);
+    BodyText = PablStr (STR_BOOT_STATE_GREEN_BODY);
+    SubText = PablStr (STR_BOOT_STATE_GREEN_SUB);
+  }
+  CurY += IconSize + GapLarge;
+
+  PablCanvasDrawText (&Ctx, ColX, CurY, TitleText, TitlePx, TRUE, Accent);
+  CurY += (INT32)PablCanvasLineHeight (TitlePx) + GapMed;
+
+  PablCanvasFillRect (&Ctx, ColX, CurY, ColW, Ctx.BorderStrong, Divider);
+  PablCanvasFillRect (&Ctx, ColX, CurY,
+                      (IconSize * 2 < ColW) ? (IconSize * 2) : ColW,
+                      Ctx.BorderStrong, Accent);
+  CurY += Ctx.BorderStrong + GapLarge;
+
+  UsedH = PablCanvasDrawTextWrapped (&Ctx, ColX, CurY, ColW,
+                                     (INT32)(Ctx.ScreenH / 2U),
+                                     BodyText, BodyPx, FALSE, White,
+                                     (INT32)(BodyPx / 3U), FALSE);
+  CurY += UsedH + GapMed;
+
+  UsedH = PablCanvasDrawTextWrapped (&Ctx, ColX, CurY, ColW,
+                                     (INT32)(Ctx.ScreenH / 6U),
+                                     SubText, SubPx, FALSE,
+                                     IsOrange ? Accent : Muted,
+                                     (INT32)(SubPx / 4U), FALSE);
+  CurY += UsedH + GapLarge;
+
+  AsciiSPrint (CountBuf, sizeof (CountBuf),
+               PablStr (STR_BOOT_STATE_COUNTDOWN_FMT),
+               (RemainingSec > 0U) ? RemainingSec : 1U);
+  UsedH = PablCanvasDrawTextWrapped (&Ctx, ColX, CurY, ColW,
+                                     (INT32)(Ctx.ScreenH / 8U),
+                                     CountBuf, CountPx, TRUE, White,
+                                     (INT32)(CountPx / 4U), FALSE);
+  CurY += UsedH + GapSmall;
+
+  HintText = PablStr (STR_BOOT_STATE_CONTINUE_HINT);
+  PillH = (INT32)PablCanvasLineHeight (HintPx) + (GapMed * 2);
+  PillY = (INT32)Ctx.ScreenH - (INT32)(Ctx.ScreenH / 10U) - PillH;
+  if (PillY < (CurY + GapMed)) {
+    PillY = CurY + GapMed;
+  }
+  if ((PillY + PillH) > ((INT32)Ctx.ScreenH - Ctx.MarginY)) {
+    PillY = (INT32)Ctx.ScreenH - Ctx.MarginY - PillH;
+  }
+
+  if (PillY > CurY) {
+    PablCanvasDrawBox (&Ctx, ColX, PillY, ColW, PillH,
+                       PillBg, Accent, Ctx.BorderThin);
+    PablCanvasDrawTextCentered (&Ctx, ColX + GapMed, PillY,
+                                ColW - (GapMed * 2), PillH,
+                                HintText, HintPx, TRUE, White);
+  }
+
+  return PablCanvasEndFrame (&Ctx);
+}
+
+VOID
+DisplayBootStateWarningScreen (VOID)
+{
+  BOOLEAN    IsOrange;
+  BOOLEAN    PrevSuppress;
+  BOOLEAN    PowerReleased;
+  UINT32     Key = SCAN_NULL;
+  UINT64     StartMs;
+  UINT32     LastShownSec = 0U;
+  EFI_STATUS Status;
+
+  if (!IsBootSplashStateWarnActive () || !IsEnableDisplayMenuFlagSupported ()) {
+    return;
+  }
+
+  IsOrange = IsNoAvbRealOrangeActive ();
+  PrevSuppress = IsScreenLogTemporarilySuppressed ();
+  SetScreenLogTemporarySuppress (TRUE);
+  (VOID)BackUpBootLogoBltBuffer ();
+
+  if (PablGhWdogIsEnabled ()) {
+    PablGhWdogPet ();
+  }
+
+  /* Edge-trigger Power key: ignore if still held from power-on or menu press */
+  PowerReleased = TRUE;
+  if (!EFI_ERROR (GetKeyPress (&Key)) && (Key == SCAN_SUSPEND)) {
+    PowerReleased = FALSE;
+  }
+
+  DEBUG ((EFI_D_WARN,
+          "BootStateWarn: showing %a STATE prompt (5s, press Power to continue)\n",
+          IsOrange ? "ORANGE" : "GREEN"));
+
+  StartMs = GetTimerCountms ();
+  while (TRUE) {
+    UINT64 ElapsedMs = GetTimerCountms () - StartMs;
+    UINT32 RemSec;
+
+    if (ElapsedMs >= PABL_BOOT_STATE_WARN_TIMEOUT_MS) {
+      break;
+    }
+
+    RemSec = (UINT32)(((PABL_BOOT_STATE_WARN_TIMEOUT_MS - ElapsedMs) + 999ULL) / 1000ULL);
+    if (RemSec == 0U) {
+      RemSec = 1U;
+    }
+    if (RemSec != LastShownSec) {
+      Status = RenderBootStateWarningFrame (IsOrange, RemSec);
+      if (EFI_ERROR (Status)) {
+        DEBUG ((EFI_D_ERROR,
+                "BootStateWarn: failed to render frame (%r)\n",
+                Status));
+        break;
+      }
+      LastShownSec = RemSec;
+      if (PablGhWdogIsEnabled ()) {
+        PablGhWdogPet ();
+      }
+    }
+
+    Key = SCAN_NULL;
+    Status = GetKeyPress (&Key);
+    if (!EFI_ERROR (Status) && (Key == SCAN_SUSPEND)) {
+      if (PowerReleased) {
+        DEBUG ((EFI_D_WARN,
+                "BootStateWarn: Power key pressed; continuing boot immediately\n"));
+        break;
+      }
+    } else {
+      PowerReleased = TRUE;
+    }
+
+    MicroSecondDelay (25000);
+  }
+
+  RestoreBootLogoBitBuffer ();
+  SetScreenLogTemporarySuppress (PrevSuppress);
+  if (PablGhWdogIsEnabled ()) {
+    PablGhWdogPet ();
+  }
+}
+
 VOID
 DisplayBootUpdateHintOverlay (VOID)
 {
@@ -1635,7 +2114,8 @@ RequestPostAblOneShotAction (IN UINT8 OneShotAction)
                               IsNoAvbOrangeModeEnabled (),
                               IsLicenseTermsAccepted (),
                               GetUiProfileConfig (),
-                              GetColorModeConfig ());
+                              GetColorModeConfig (),
+                              GetBootSplashModeConfig ());
 }
 
 EFI_STATUS

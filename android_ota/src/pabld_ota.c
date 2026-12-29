@@ -2156,8 +2156,8 @@ int pabld_inspect_vbh_rebuild(int target_slot,
     return 0;
 }
 
-static void emit_vbh_rebuild_json(const char *action, int ok, const char *err_msg,
-                                  const pabl_vbh_rebuild_info_t *info)
+void pabld_emit_vbh_rebuild_json_body(const char *action, int ok, const char *err_msg,
+                                      const pabl_vbh_rebuild_info_t *info)
 {
     char pk_hex[65] = {0}, vbh_hex[65] = {0}, cmd_hex[129] = {0}, bak_hex[65] = {0};
     if (info->rot_locked) {
@@ -2213,7 +2213,14 @@ static void emit_vbh_rebuild_json(const char *action, int ok, const char *err_ms
     printf(",\"cmdline_digest\":"); pabld_print_json_escaped(cmd_hex);
     printf(",\"backup_available\":%s", info->backup_available ? "true" : "false");
     printf(",\"backup_orig_sha256\":"); pabld_print_json_escaped(bak_hex);
-    printf("}\n");
+    printf("}");
+}
+
+static void emit_vbh_rebuild_json(const char *action, int ok, const char *err_msg,
+                                  const pabl_vbh_rebuild_info_t *info)
+{
+    pabld_emit_vbh_rebuild_json_body(action, ok, err_msg, info);
+    putchar('\n');
 }
 
 static int ensure_reg_target_capacity(const char *target_path, size_t min_bytes)

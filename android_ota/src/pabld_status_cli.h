@@ -11,6 +11,7 @@ void pabld_emit_config_json_body(const char *cfg_path, int cfg_exists, int slot)
 int pabld_cmd_config_set_url(const char *url);
 int pabld_cmd_config_get(int argc, char **argv);
 int pabld_cmd_config_set(int argc, char **argv);
+int pabld_cmd_locale(int argc, char **argv);
 int pabld_cmd_webui_init(int argc, char **argv);
 int pabld_cmd_list_dir(int argc, char **argv);
 int pabld_cmd_status(void);

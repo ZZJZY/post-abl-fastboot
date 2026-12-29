@@ -101,7 +101,13 @@ int pabld_validate_android_boot_img_file(const char *path, uint64_t max_sz,
 
 /* Unix domain socket client helpers */
 int pabld_connect_unix_sock_with_timeout(const char *sock_path, int timeout_sec);
+int pabld_send_daemon_reload_ex(int async_mode, char *reply_buf, size_t reply_sz);
 int pabld_send_daemon_reload(char *reply_buf, size_t reply_sz);
+int pabld_send_daemon_batch(const char *sock_path,
+                            const char *const *cmds,
+                            size_t cmd_cnt,
+                            char *out_buf,
+                            size_t out_sz);
 
 #ifdef __cplusplus
 }

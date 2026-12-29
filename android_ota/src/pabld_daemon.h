@@ -17,11 +17,19 @@ int pabld_is_pid_exited(pid_t pid);
 
 /* Main daemon & daemon control CLI subcommands */
 int pabld_run_daemon(int argc, char **argv);
-int pabld_cmd_reload(void);
+int pabld_cmd_reload(int argc, char **argv);
+int pabld_cmd_daemon_batch(int argc, char **argv);
 int pabld_cmd_ota_check(int argc, char **argv);
 int pabld_cmd_stop_daemon(int argc, char **argv);
 int pabld_cmd_wait_ready(int argc, char **argv);
 int pabld_cmd_notify_boot_completed(int argc, char **argv);
+
+/* Batch command processor (exposed for host unit testing) */
+int pabld_daemon_execute_batch_lines(char *const *lines,
+                                     size_t line_cnt,
+                                     int allow_reload,
+                                     char *out_buf,
+                                     size_t out_sz);
 
 #ifdef __cplusplus
 }

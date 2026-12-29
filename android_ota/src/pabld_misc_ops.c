@@ -183,6 +183,52 @@ int pabld_arm_misc_oneshot_pabl_path(const char *misc_override, pabl_misc_cfg_t 
     return rc;
 }
 
+int pabld_set_misc_boot_splash_path(const char *misc_override, uint8_t mode,
+                                    pabl_misc_cfg_t *out_cfg,
+                                    char *err, size_t err_sz)
+{
+    char path[PATH_MAX];
+    if (pabld_resolve_misc_target(misc_override, path, sizeof(path)) != 0) {
+        if (err && err_sz) snprintf(err, err_sz, "cannot resolve misc partition");
+        return -1;
+    }
+    struct stat st;
+    int is_blk = (stat(path, &st) == 0 && S_ISBLK(st.st_mode));
+    int had_fro = 0, old_fro = 0, old_blkro = 0;
+    if (is_blk) {
+        pabld_prepare_block_rw(path, &had_fro, &old_fro, &old_blkro);
+    }
+    int fd = open(path, O_RDWR | O_CLOEXEC);
+    if (fd < 0) {
+        if (is_blk) pabld_restore_block_ro(path, had_fro, old_fro, old_blkro);
+        if (err && err_sz) snprintf(err, err_sz, "open %s R/W failed: %s", path, strerror(errno));
+        return -1;
+    }
+    uint64_t sz = 0;
+    if (pabld_get_fd_byte_size(fd, &sz) != 0 || sz < PABL_CFG_MISC_OFFSET + PABL_CFG_MISC_BLOCK_SIZE) {
+        close(fd);
+        if (is_blk) pabld_restore_block_ro(path, had_fro, old_fro, old_blkro);
+        if (err && err_sz) snprintf(err, err_sz, "%s too small for misc+0x1000", path);
+        return -1;
+    }
+    int rc = pabl_set_boot_splash_fd(fd, mode, out_cfg, err, err_sz);
+    close(fd);
+    if (is_blk) {
+        pabld_restore_block_ro(path, had_fro, old_fro, old_blkro);
+    }
+    return rc;
+}
+
+static int pabld_is_avb2_passthrough_runtime(void)
+{
+    char tmp[PATH_MAX];
+    if (pabld_resolve_real_part_dev("vbmeta_a", tmp, sizeof(tmp)) == 0 ||
+        pabld_resolve_real_part_dev("vbmeta", tmp, sizeof(tmp)) == 0) {
+        return 1;
+    }
+    return 0;
+}
+
 static int read_hw_rtc_raw_sec(uint32_t *out_sec)
 {
     if (!out_sec) return -1;
@@ -1348,6 +1394,9 @@ int pabld_emit_update_hint_json_body(const char *misc_override, int slot)
     int cfg_io_rc = pabld_read_misc_cfg_path(misc_override, &misc_cfg, &cfg_state, cfg_err, sizeof(cfg_err));
     const char *primary_os_str = "unavailable";
     uint32_t oneshot_action = 0U;
+    uint8_t boot_splash_mode = PABL_BOOT_SPLASH_EXECUTING;
+    int no_avb_orange_mode = 0;
+    int boot_splash_supported = !pabld_is_avb2_passthrough_runtime();
     if (cfg_io_rc == 0) {
         if (cfg_state == PABL_CFG_STATE_EMPTY) {
             primary_os_str = "Post-ABL Fastboot (default)";
@@ -1356,6 +1405,10 @@ int pabld_emit_update_hint_json_body(const char *misc_override, int slot)
         } else {
             primary_os_str = pabl_primary_boot_name(misc_cfg.primary_boot_esp);
             oneshot_action = misc_cfg.one_shot_action;
+            boot_splash_mode = (misc_cfg.boot_splash_mode < PABL_BOOT_SPLASH_MAX)
+                                   ? misc_cfg.boot_splash_mode
+                                   : PABL_BOOT_SPLASH_EXECUTING;
+            no_avb_orange_mode = (misc_cfg.no_avb_orange_mode != 0U) ? 1 : 0;
         }
     }
 
@@ -1378,6 +1431,10 @@ int pabld_emit_update_hint_json_body(const char *misc_override, int slot)
     printf("\"misc_cfg_state\":%d,", (cfg_io_rc == 0) ? cfg_state : PABL_CFG_STATE_CORRUPT);
     printf("\"primary_boot_os\":"); pabld_print_json_escaped(primary_os_str); printf(",");
     printf("\"oneshot_action\":%u,", oneshot_action);
+    printf("\"boot_splash_mode\":%u,", (unsigned)boot_splash_mode);
+    printf("\"boot_splash_name\":"); pabld_print_json_escaped(pabl_boot_splash_name(boot_splash_mode)); printf(",");
+    printf("\"boot_splash_supported\":%s,", boot_splash_supported ? "true" : "false");
+    printf("\"no_avb_orange_mode\":%s,", no_avb_orange_mode ? "true" : "false");
     printf("\"running_pabl_code\":%u,", run_pabl_code);
     printf("\"running_pabl_name\":"); pabld_print_json_escaped(run_pabl_name); printf(",");
     printf("\"module_version\":"); pabld_print_json_escaped(mod_ver); printf(",");
@@ -1445,6 +1502,7 @@ int pabld_cmd_update_hint_get(int argc, char **argv)
     int cfg_io_rc = pabld_read_misc_cfg_path(misc_override, &misc_cfg, &cfg_state, cfg_err, sizeof(cfg_err));
     const char *primary_os_str = "unavailable";
     uint32_t oneshot_action = 0U;
+    uint8_t boot_splash_mode = PABL_BOOT_SPLASH_EXECUTING;
     if (cfg_io_rc == 0) {
         if (cfg_state == PABL_CFG_STATE_EMPTY) {
             primary_os_str = "Post-ABL Fastboot (default)";
@@ -1453,6 +1511,9 @@ int pabld_cmd_update_hint_get(int argc, char **argv)
         } else {
             primary_os_str = pabl_primary_boot_name(misc_cfg.primary_boot_esp);
             oneshot_action = misc_cfg.one_shot_action;
+            boot_splash_mode = (misc_cfg.boot_splash_mode < PABL_BOOT_SPLASH_MAX)
+                                   ? misc_cfg.boot_splash_mode
+                                   : PABL_BOOT_SPLASH_EXECUTING;
         }
     }
 
@@ -1460,6 +1521,9 @@ int pabld_cmd_update_hint_get(int argc, char **argv)
     printf("Running PABL-FB   : %s (#%u)\n", run_pabl_name, run_pabl_code);
     printf("Primary Boot OS   : %s%s\n", primary_os_str,
            (oneshot_action == PABL_ONESHOT_FASTBOOT_MENU) ? " [one-shot PABL-FB armed]" : "");
+    printf("Boot Prompt       : %s (%u)%s\n",
+           pabl_boot_splash_name(boot_splash_mode), (unsigned)boot_splash_mode,
+           pabld_is_avb2_passthrough_runtime() ? " [unsupported: AVB2 passthrough]" : "");
     printf("Device Profile    : %s (model=%s, device_id=%s)\n",
            cfg->effective_device_key, cfg->device_model, cfg->device_id);
     printf("Manifest URL      : %s\n", cfg->update_manifest_url);
@@ -1677,6 +1741,67 @@ int pabld_cmd_sync_rtc_anchor(int argc, char **argv)
         return 1;
     }
     printf("OK: synced misc+0x2100 RTC anchor\n");
+    return 0;
+}
+
+int pabld_cmd_boot_splash_set(int argc, char **argv)
+{
+    int has_mode = 0;
+    uint8_t mode = PABL_BOOT_SPLASH_EXECUTING;
+    int force = 0;
+    const char *misc_override = NULL;
+
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--force") == 0) {
+            force = 1;
+        } else if (strcmp(argv[i], "--misc-file") == 0 && i + 1 < argc) {
+            misc_override = argv[++i];
+        } else if (!has_mode) {
+            const char *v = argv[i];
+            if (strcmp(v, "0") == 0 || strcasecmp(v, "executing") == 0) {
+                mode = PABL_BOOT_SPLASH_EXECUTING;
+                has_mode = 1;
+            } else if (strcmp(v, "1") == 0 ||
+                       strcasecmp(v, "state-warn") == 0 ||
+                       strcasecmp(v, "state") == 0) {
+                mode = PABL_BOOT_SPLASH_STATE_WARN;
+                has_mode = 1;
+            } else {
+                fprintf(stderr, "Usage: %s boot-splash-set <executing|state-warn|0|1> [--force] [--misc-file <path>]\n", argv[0]);
+                return 1;
+            }
+        } else {
+            fprintf(stderr, "Usage: %s boot-splash-set <executing|state-warn|0|1> [--force] [--misc-file <path>]\n", argv[0]);
+            return 1;
+        }
+    }
+
+    if (!has_mode) {
+        fprintf(stderr, "Usage: %s boot-splash-set <executing|state-warn|0|1> [--force] [--misc-file <path>]\n", argv[0]);
+        return 1;
+    }
+
+    if (mode == PABL_BOOT_SPLASH_STATE_WARN && !force && !misc_override &&
+        pabld_is_avb2_passthrough_runtime()) {
+        fprintf(stderr, "boot-splash-set: state-warn is unsupported on AVB2 Passthrough devices\n");
+        return 1;
+    }
+
+    pabl_misc_cfg_t cfg;
+    char err[256] = {0};
+    if (pabld_set_misc_boot_splash_path(misc_override, mode, &cfg, err, sizeof(err)) != 0) {
+        fprintf(stderr, "boot-splash-set failed: %s\n", err);
+        return 1;
+    }
+
+    if (!misc_override) {
+        pabld_log_msg("INFO", "Updated misc+0x1000 boot_splash_mode=%s (%u)",
+                      pabl_boot_splash_name(cfg.boot_splash_mode),
+                      (unsigned)cfg.boot_splash_mode);
+    }
+    printf("OK: boot_splash_mode=%s (%u)\n",
+           pabl_boot_splash_name(cfg.boot_splash_mode),
+           (unsigned)cfg.boot_splash_mode);
     return 0;
 }
 

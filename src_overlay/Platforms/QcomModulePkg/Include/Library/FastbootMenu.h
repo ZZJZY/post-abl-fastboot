@@ -60,6 +60,12 @@ typedef enum {
 #define PABL_COLOR_MODE_LIGHT           2U
 #define PABL_COLOR_MODE_MAX             3U
 
+#define PABL_BOOT_SPLASH_EXECUTING      0U
+#define PABL_BOOT_SPLASH_STATE_WARN     1U
+#define PABL_BOOT_SPLASH_MAX            2U
+
+#define PABL_BOOT_STATE_WARN_TIMEOUT_MS 5000ULL
+
 #define POST_ABL_PRIMARY_BOOT_FASTBOOT  0U
 #define POST_ABL_PRIMARY_BOOT_ESP       1U
 #define POST_ABL_PRIMARY_BOOT_ANDROID   2U
@@ -178,6 +184,12 @@ CONST CHAR8 *GetUiProfileDisplayName (IN UINT8 Profile);
 UINT8 GetColorModeConfig (VOID);
 EFI_STATUS SetColorModeConfig (IN UINT8 ColorMode);
 CONST CHAR8 *GetColorModeName (IN UINT8 ColorMode);
+UINT8 GetBootSplashModeConfig (VOID);
+EFI_STATUS SetBootSplashModeConfig (IN UINT8 Mode);
+CONST CHAR8 *GetBootSplashModeName (IN UINT8 Mode);
+CONST CHAR8 *GetBootSplashModeDisplayName (IN UINT8 Mode);
+BOOLEAN IsBootSplashStateWarnSupported (VOID);
+BOOLEAN IsBootSplashStateWarnActive (VOID);
 BOOLEAN IsScreenLogDisplayEnabled (VOID);
 EFI_STATUS SetScreenLogDisplayEnabled (IN BOOLEAN Enabled);
 BOOLEAN IsRecordEarlyKlogEnabled (VOID);
@@ -210,5 +222,8 @@ BOOLEAN IsPostAblUpdateAvailable (OUT CHAR8 *OutVerName OPTIONAL,
                                     IN UINTN OutVerNameSize,
                                     OUT UINT32 *OutVerCode OPTIONAL);
 VOID DisplayBootExecutingOverlay (VOID);
+EFI_STATUS RenderBootStateWarningFrame (IN BOOLEAN IsOrange,
+                                        IN UINT32 RemainingSec);
+VOID DisplayBootStateWarningScreen (VOID);
 VOID DisplayBootUpdateHintOverlay (VOID);
 #endif

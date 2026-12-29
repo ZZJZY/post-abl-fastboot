@@ -104,6 +104,20 @@ int main(void)
     assert(pabld_cmd_reboot_pabl(ARGC_OF(rb_argv), rb_argv) == 0);
     assert(pabld_read_misc_cfg_path(misc_f, &mcfg, &state, err, sizeof(err)) == 0);
     assert(state == PABL_CFG_STATE_VALID && mcfg.one_shot_action == PABL_ONESHOT_FASTBOOT_MENU);
+    assert(mcfg.boot_splash_mode == PABL_BOOT_SPLASH_EXECUTING);
+
+    char *bs_set1[] = { "pabld", "boot-splash-set", "state-warn", "--misc-file", misc_f, NULL };
+    char *bs_set0[] = { "pabld", "boot-splash-set", "0", "--misc-file", misc_f, NULL };
+    char *bs_bad[]  = { "pabld", "boot-splash-set", "invalid", "--misc-file", misc_f, NULL };
+    assert(pabld_cmd_boot_splash_set(ARGC_OF(bs_bad), bs_bad) != 0);
+    assert(pabld_cmd_boot_splash_set(ARGC_OF(bs_set1), bs_set1) == 0);
+    assert(pabld_read_misc_cfg_path(misc_f, &mcfg, &state, err, sizeof(err)) == 0);
+    assert(state == PABL_CFG_STATE_VALID && mcfg.boot_splash_mode == PABL_BOOT_SPLASH_STATE_WARN);
+    assert(mcfg.one_shot_action == PABL_ONESHOT_FASTBOOT_MENU);
+    assert(pabld_cmd_boot_splash_set(ARGC_OF(bs_set0), bs_set0) == 0);
+    assert(pabld_read_misc_cfg_path(misc_f, &mcfg, &state, err, sizeof(err)) == 0);
+    assert(state == PABL_CFG_STATE_VALID && mcfg.boot_splash_mode == PABL_BOOT_SPLASH_EXECUTING);
+
     assert(pabld_read_misc_rtc_anchor_path(misc_f, &mrtc, &state, err, sizeof(err)) == 0);
     assert(state == PABL_RTC_STATE_VALID && mrtc.anchor_rtc_raw == 777777U);
     assert(pabld_read_misc_update_hint_path(misc_f, &mhint, &state, err, sizeof(err)) == 0);

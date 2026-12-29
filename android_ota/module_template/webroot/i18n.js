@@ -3,6 +3,7 @@
 
   var STORAGE_KEY = "pabl_webui_lang";
   var DEFAULT_LOCALE = "en";
+  var AUTO_PREF = "auto";
   var LOCALES = [
     { code: "en", label: "English", file: "locales/en.js" },
     { code: "zh-CN", label: "简体中文", file: "locales/zh-CN.js" }
@@ -11,6 +12,7 @@
   var packs = {};
   var loading = {};
   var currentLocale = DEFAULT_LOCALE;
+  var currentPref = AUTO_PREF;
   var loadSeq = 0;
   var listeners = [];
   var selectEl = null;
@@ -36,6 +38,28 @@
     return null;
   }
 
+  function normalizePref(raw) {
+    if (!raw || typeof raw !== "string") return null;
+    var norm = raw.trim().toLowerCase().replace(/_/g, "-");
+    if (!norm) return null;
+    if (norm === AUTO_PREF) return AUTO_PREF;
+    return normalizeLocale(norm);
+  }
+
+  function toBackendLocale(pref) {
+    var p = normalizePref(pref);
+    if (!p || p === AUTO_PREF) return AUTO_PREF;
+    if (p === "en") return "en-US";
+    return p;
+  }
+
+  function fromBackendLocale(raw) {
+    if (!raw || typeof raw !== "string") return null;
+    var norm = raw.trim().toLowerCase().replace(/_/g, "-");
+    if (!norm || norm === AUTO_PREF) return AUTO_PREF;
+    return normalizeLocale(norm) || DEFAULT_LOCALE;
+  }
+
   function readQueryLang() {
     try {
       var search = global.location && global.location.search ? global.location.search : "";
@@ -50,7 +74,11 @@
     }
   }
 
-  function readStoredLang() {
+  function hasQueryLang() {
+    return !!normalizePref(readQueryLang());
+  }
+
+  function readStoredPref() {
     try {
       return global.localStorage ? global.localStorage.getItem(STORAGE_KEY) : null;
     } catch (_) {
@@ -58,21 +86,15 @@
     }
   }
 
-  function writeStoredLang(code) {
+  function writeStoredPref(pref) {
     try {
       if (global.localStorage) {
-        global.localStorage.setItem(STORAGE_KEY, code);
+        global.localStorage.setItem(STORAGE_KEY, pref);
       }
     } catch (_) {}
   }
 
-  function detectInitialLocale() {
-    var fromQuery = normalizeLocale(readQueryLang());
-    if (fromQuery) return fromQuery;
-
-    var fromStorage = normalizeLocale(readStoredLang());
-    if (fromStorage) return fromStorage;
-
+  function detectSystemLocale() {
     var nav = global.navigator || {};
     var langs = nav.languages;
     if (langs && langs.length) {
@@ -83,8 +105,23 @@
     }
     var single = normalizeLocale(nav.language || nav.userLanguage);
     if (single) return single;
-
     return DEFAULT_LOCALE;
+  }
+
+  function detectInitialPref() {
+    var fromQuery = normalizePref(readQueryLang());
+    if (fromQuery) return fromQuery;
+
+    var fromStorage = normalizePref(readStoredPref());
+    if (fromStorage) return fromStorage;
+
+    return AUTO_PREF;
+  }
+
+  function detectInitialLocale() {
+    var pref = detectInitialPref();
+    if (pref === AUTO_PREF) return detectSystemLocale();
+    return pref;
   }
 
   function register(code, messages) {
@@ -159,6 +196,17 @@
     });
   }
 
+  function syncSelectOptions() {
+    if (!selectEl) return;
+    var autoOpt = selectEl.querySelector('option[value="auto"]');
+    if (autoOpt) {
+      autoOpt.textContent = t("header.langAuto");
+    }
+    if (selectEl.value !== currentPref) {
+      selectEl.value = currentPref;
+    }
+  }
+
   function applyToDom(root) {
     var doc = global.document;
     var scope = root || doc;
@@ -192,10 +240,10 @@
     }
   }
 
-  function notifyListeners() {
+  function notifyListeners(options) {
     for (var i = 0; i < listeners.length; i++) {
       try {
-        listeners[i](currentLocale);
+        listeners[i](currentLocale, currentPref, options || {});
       } catch (e) {
         if (global.console && typeof global.console.error === "function") {
           global.console.error("PablI18n listener error:", e);
@@ -205,7 +253,15 @@
   }
 
   function setLocale(code, options) {
-    var target = normalizeLocale(code) || DEFAULT_LOCALE;
+    var opts = options || {};
+    var pref = normalizePref(code) || AUTO_PREF;
+    var target;
+    if (pref === AUTO_PREF) {
+      target = normalizeLocale(opts.autoFallbackLocale) || detectSystemLocale();
+    } else {
+      target = pref;
+    }
+
     var seq = ++loadSeq;
     var jobs = [loadPack(DEFAULT_LOCALE).catch(function () { return null; })];
     if (target !== DEFAULT_LOCALE) {
@@ -225,19 +281,18 @@
     return Promise.all(jobs).then(function (results) {
       if (seq !== loadSeq) return currentLocale;
       var resolved = (target !== DEFAULT_LOCALE && results[1]) ? results[1] : DEFAULT_LOCALE;
+      currentPref = pref;
       currentLocale = resolved;
 
-      if (!options || options.persist !== false) {
-        writeStoredLang(currentLocale);
+      if (opts.persist !== false) {
+        writeStoredPref(currentPref);
       }
       if (global.document && global.document.documentElement) {
         global.document.documentElement.lang = currentLocale;
       }
-      if (selectEl && selectEl.value !== currentLocale) {
-        selectEl.value = currentLocale;
-      }
+      syncSelectOptions();
       applyToDom();
-      notifyListeners();
+      notifyListeners(opts);
       return currentLocale;
     });
   }
@@ -246,6 +301,10 @@
     selectEl = el || null;
     if (selectEl) {
       selectEl.innerHTML = "";
+      var autoOpt = global.document.createElement("option");
+      autoOpt.value = AUTO_PREF;
+      autoOpt.textContent = "Follow System";
+      selectEl.appendChild(autoOpt);
       for (var i = 0; i < LOCALES.length; i++) {
         var opt = global.document.createElement("option");
         opt.value = LOCALES[i].code;
@@ -253,10 +312,10 @@
         selectEl.appendChild(opt);
       }
       selectEl.addEventListener("change", function () {
-        setLocale(selectEl.value, { persist: true });
+        setLocale(selectEl.value, { persist: true, syncBackend: true });
       });
     }
-    return setLocale(detectInitialLocale(), { persist: false });
+    return setLocale(detectInitialPref(), { persist: false, syncBackend: false });
   }
 
   function onChange(fn) {
@@ -273,11 +332,21 @@
     return currentLocale;
   }
 
+  function getLocalePref() {
+    return currentPref;
+  }
+
   global.PablI18n = {
     getSupportedLocales: getSupportedLocales,
     getLocale: getLocale,
+    getLocalePref: getLocalePref,
     normalizeLocale: normalizeLocale,
+    normalizePref: normalizePref,
+    toBackendLocale: toBackendLocale,
+    fromBackendLocale: fromBackendLocale,
+    hasQueryLang: hasQueryLang,
     detectInitialLocale: detectInitialLocale,
+    detectInitialPref: detectInitialPref,
     register: register,
     loadPack: loadPack,
     setLocale: setLocale,

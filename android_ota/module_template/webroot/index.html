@@ -2,84 +2,102 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PABL-FB OTA Bridge</title>
 <link rel="icon" type="image/svg+xml" href="logo.svg">
+<link rel="stylesheet" href="miuix/miuix-ui.css">
 <style>
-  body { font-family: monospace; font-size: 13px; background: #efefef; color: #111; margin: 10px; }
-  .hdr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 2px solid #333; padding-bottom: 6px; margin: 0 0 8px 0; }
-  .hdr img.logo { width: 56px; height: 56px; flex: 0 0 auto; border: 1px solid #333; display: block; image-rendering: pixelated; }
-  .hdr-text { min-width: 0; flex: 1 1 200px; }
-  .hdr-text h1 { font-size: 16px; margin: 0; border: 0; padding: 0; }
-  .hdr-text .tagline { font-size: 11px; color: #555; margin-top: 2px; }
-  .hdr-lang { margin-left: auto; display: flex; align-items: center; gap: 4px; flex: 0 0 auto; font-size: 12px; }
-  .box { background: #fff; border: 1px solid #888; padding: 8px 10px; margin-bottom: 10px; }
-  .box h2 { font-size: 14px; margin: 0 0 6px 0; background: #ddd; padding: 3px 6px; border: 1px solid #aaa; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
-  th, td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; word-break: break-all; }
-  th { width: 34%; background: #f7f7f7; }
-  input[type=text], input[type=number], input[type=file] { font-family: monospace; font-size: 12px; padding: 3px 5px; border: 1px solid #777; box-sizing: border-box; max-width: 100%; }
-  select { font-family: monospace; font-size: 12px; padding: 3px 5px; border: 1px solid #555; background: #e4e4e4; color: #111; }
-  button { font-family: monospace; font-size: 12px; padding: 4px 8px; margin: 2px 4px 2px 0; cursor: pointer; background: #e4e4e4; border: 1px solid #555; }
-  button:active { background: #ccc; }
-  button:disabled { opacity: 0.5; cursor: not-allowed; }
-  pre { background: #111; color: #0f0; padding: 8px; overflow-x: auto; font-size: 12px; margin: 6px 0 0 0; white-space: pre-wrap; word-break: break-all; }
-  #plugin_install_pre { max-height: 280px; overflow-y: auto; }
-  .ok { color: #070; font-weight: bold; }
-  .warn { color: #b50; font-weight: bold; }
-  .err { color: #b00; font-weight: bold; }
-  .row { margin: 5px 0; }
-  .sub { border-top: 1px dashed #ccc; padding-top: 6px; margin-top: 6px; }
-  .file-picker-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
-  .file-picker-row input[type=text] { flex: 1 1 220px; min-width: 0; }
-  .file-status { font-size: 11px; margin-top: 4px; color: #555; word-break: break-all; }
-  .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; z-index: 9999; padding: 10px; box-sizing: border-box; }
-  .plugin-backdrop { z-index: 9950; }
-  .plugin-modal-box { max-width: 760px; max-height: 90vh; }
-  .plugin-iframe { width: 100%; height: 70vh; border: 1px solid #bbb; background: #fff; }
-  .plugin-field { border-bottom: 1px dashed #ddd; padding: 6px 0; }
-  .plugin-field:last-child { border-bottom: 0; }
-  .plugin-field label { display: block; font-weight: bold; margin-bottom: 3px; }
-  .plugin-field-desc { font-size: 11px; color: #555; margin-bottom: 4px; }
-  .modal-box { background: #fff; border: 2px solid #333; width: 100%; max-width: 680px; max-height: 86vh; display: flex; flex-direction: column; padding: 8px 10px; box-sizing: border-box; }
-  .modal-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #ddd; border: 1px solid #aaa; padding: 4px 6px; margin-bottom: 6px; }
-  .modal-hdr b { font-size: 13px; }
-  .modal-hdr button { margin: 0; }
-  .modal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; }
-  .modal-bar button { margin: 0; }
-  .modal-path { background: #f5f5f5; border: 1px solid #ccc; padding: 3px 6px; font-size: 12px; word-break: break-all; margin-bottom: 4px; }
-  .modal-meta { font-size: 11px; color: #555; margin-bottom: 6px; }
-  .modal-list { border: 1px solid #bbb; overflow-y: auto; flex: 1 1 auto; min-height: 180px; background: #fafafa; }
-  .modal-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-bottom: 1px solid #e5e5e5; cursor: pointer; font-size: 12px; word-break: break-all; }
-  .modal-item:last-child { border-bottom: 0; }
-  .modal-item:hover, .modal-item:active { background: #e8f1ff; }
-  .modal-item-name { flex: 1 1 auto; min-width: 0; }
-  .modal-item-dir { font-weight: bold; color: #0b4a8b; }
-  .modal-item-info { flex: 0 0 auto; color: #666; font-size: 11px; white-space: nowrap; }
-  .modal-empty { padding: 14px 8px; text-align: center; color: #666; font-size: 12px; }
-  .banner-info { background: #eef6ff; border: 1px solid #4a86c8; padding: 8px 10px; margin-bottom: 10px; display: flex; align-items: flex-start; gap: 10px; }
-  .banner-info .banner-body { flex: 1 1 auto; line-height: 1.45; }
-  .banner-info .banner-close { flex: 0 0 auto; margin: 0; }
-  .banner-warn { background: #fff8e6; border: 1px solid #d48806; border-left: 4px solid #b50; padding: 8px 10px; margin-bottom: 10px; display: flex; align-items: flex-start; gap: 10px; }
-  .banner-warn .banner-body { flex: 1 1 auto; line-height: 1.45; }
-  .banner-warn .banner-close { flex: 0 0 auto; margin: 0; }
-  .license-backdrop { z-index: 10050; background: rgba(0,0,0,0.65); }
-  .license-box { max-width: 620px; border: 2px solid #8b1a1a; }
-  .license-hdr { background: #fbeaea; border: 1px solid #c97a7a; color: #7a0e0e; }
-  .license-body { overflow-y: auto; flex: 1 1 auto; padding: 4px 2px; line-height: 1.55; font-size: 12px; }
-  .license-alert { background: #fff6e6; border: 1px solid #d48806; border-left: 4px solid #b00; padding: 8px 10px; margin: 0 0 8px 0; color: #222; font-weight: bold; }
-  .license-list { margin: 0 0 8px 0; padding-left: 18px; }
-  .license-list li { margin-bottom: 6px; }
-  .license-link-row { background: #f5f5f5; border: 1px solid #ccc; padding: 5px 8px; font-size: 12px; word-break: break-all; }
-  .license-footer { border-top: 1px solid #ccc; padding-top: 8px; margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-  .license-hint { font-size: 11px; color: #555; flex: 1 1 200px; }
-  .license-close-btn { margin: 0; font-weight: bold; padding: 5px 12px; }
-  .footer-bar { background: #fff; border: 1px solid #888; padding: 6px 10px; margin-bottom: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #444; }
-  .footer-bar button { margin: 0; }
-  a { color: #00e; }
+  body.theme-miuix #console_root { display: none !important; }
+  body.theme-console #miuix_root,
+  body.theme-console .m-dropdown-preference__layer,
+  body.theme-console .m-bottom-sheet__backdrop,
+  body.theme-console .m-dialog__backdrop,
+  body.theme-console .m-snackbar-host { display: none !important; }
+  body.theme-miuix {
+    margin: 0;
+    padding: 0;
+    background: var(--m-color-surface, #f7f7f7);
+    color: var(--m-color-on-surface, #000);
+    font-family: "MiSans", "HarmonyOS Sans SC", -apple-system, "PingFang SC", "Noto Sans SC", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  body.theme-console { font-family: monospace; font-size: 13px; background: #efefef; color: #111; margin: 10px; }
+  body.theme-console .hdr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 2px solid #333; padding-bottom: 6px; margin: 0 0 8px 0; }
+  body.theme-console .hdr img.logo { width: 56px; height: 56px; flex: 0 0 auto; border: 1px solid #333; display: block; image-rendering: pixelated; }
+  body.theme-console .hdr-text { min-width: 0; flex: 1 1 200px; }
+  body.theme-console .hdr-text h1 { font-size: 16px; margin: 0; border: 0; padding: 0; }
+  body.theme-console .hdr-text .tagline { font-size: 11px; color: #555; margin-top: 2px; }
+  body.theme-console .hdr-lang { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 0 auto; font-size: 12px; }
+  body.theme-console .box { background: #fff; border: 1px solid #888; padding: 8px 10px; margin-bottom: 10px; }
+  body.theme-console .box h2 { font-size: 14px; margin: 0 0 6px 0; background: #ddd; padding: 3px 6px; border: 1px solid #aaa; }
+  body.theme-console table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
+  body.theme-console th, body.theme-console td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; word-break: break-all; }
+  body.theme-console th { width: 34%; background: #f7f7f7; }
+  body.theme-console input[type=text], body.theme-console input[type=number], body.theme-console input[type=file] { font-family: monospace; font-size: 12px; padding: 3px 5px; border: 1px solid #777; box-sizing: border-box; max-width: 100%; }
+  body.theme-console select { font-family: monospace; font-size: 12px; padding: 3px 5px; border: 1px solid #555; background: #e4e4e4; color: #111; }
+  body.theme-console button { font-family: monospace; font-size: 12px; padding: 4px 8px; margin: 2px 4px 2px 0; cursor: pointer; background: #e4e4e4; border: 1px solid #555; }
+  body.theme-console button:active { background: #ccc; }
+  body.theme-console button:disabled { opacity: 0.5; cursor: not-allowed; }
+  body.theme-console pre { background: #111; color: #0f0; padding: 8px; overflow-x: auto; font-size: 12px; margin: 6px 0 0 0; white-space: pre-wrap; word-break: break-all; }
+  body.theme-console #plugin_install_pre { max-height: 280px; overflow-y: auto; }
+  body.theme-console .ok { color: #070; font-weight: bold; }
+  body.theme-console .warn { color: #b50; font-weight: bold; }
+  body.theme-console .err { color: #b00; font-weight: bold; }
+  body.theme-console .row { margin: 5px 0; }
+  body.theme-console .sub { border-top: 1px dashed #ccc; padding-top: 6px; margin-top: 6px; }
+  body.theme-console .file-picker-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
+  body.theme-console .file-picker-row input[type=text] { flex: 1 1 220px; min-width: 0; }
+  body.theme-console .file-status { font-size: 11px; margin-top: 4px; color: #555; word-break: break-all; }
+  body.theme-console .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; z-index: 9999; padding: 10px; box-sizing: border-box; }
+  body.theme-console .plugin-backdrop { z-index: 9950; }
+  body.theme-console .plugin-modal-box { max-width: 760px; max-height: 90vh; }
+  body.theme-console .plugin-iframe { width: 100%; height: 70vh; border: 1px solid #bbb; background: #fff; }
+  body.theme-console .plugin-field { border-bottom: 1px dashed #ddd; padding: 6px 0; }
+  body.theme-console .plugin-field:last-child { border-bottom: 0; }
+  body.theme-console .plugin-field label { display: block; font-weight: bold; margin-bottom: 3px; }
+  body.theme-console .plugin-field-desc { font-size: 11px; color: #555; margin-bottom: 4px; }
+  body.theme-console .modal-box { background: #fff; border: 2px solid #333; width: 100%; max-width: 680px; max-height: 86vh; display: flex; flex-direction: column; padding: 8px 10px; box-sizing: border-box; }
+  body.theme-console .modal-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #ddd; border: 1px solid #aaa; padding: 4px 6px; margin-bottom: 6px; }
+  body.theme-console .modal-hdr b { font-size: 13px; }
+  body.theme-console .modal-hdr button { margin: 0; }
+  body.theme-console .modal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; }
+  body.theme-console .modal-bar button { margin: 0; }
+  body.theme-console .modal-path { background: #f5f5f5; border: 1px solid #ccc; padding: 3px 6px; font-size: 12px; word-break: break-all; margin-bottom: 4px; }
+  body.theme-console .modal-meta { font-size: 11px; color: #555; margin-bottom: 6px; }
+  body.theme-console .modal-list { border: 1px solid #bbb; overflow-y: auto; flex: 1 1 auto; min-height: 180px; background: #fafafa; }
+  body.theme-console .modal-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-bottom: 1px solid #e5e5e5; cursor: pointer; font-size: 12px; word-break: break-all; }
+  body.theme-console .modal-item:last-child { border-bottom: 0; }
+  body.theme-console .modal-item:hover, body.theme-console .modal-item:active { background: #e8f1ff; }
+  body.theme-console .modal-item-name { flex: 1 1 auto; min-width: 0; }
+  body.theme-console .modal-item-dir { font-weight: bold; color: #0b4a8b; }
+  body.theme-console .modal-item-info { flex: 0 0 auto; color: #666; font-size: 11px; white-space: nowrap; }
+  body.theme-console .modal-empty { padding: 14px 8px; text-align: center; color: #666; font-size: 12px; }
+  body.theme-console .banner-info { background: #eef6ff; border: 1px solid #4a86c8; padding: 8px 10px; margin-bottom: 10px; display: flex; align-items: flex-start; gap: 10px; }
+  body.theme-console .banner-info .banner-body { flex: 1 1 auto; line-height: 1.45; }
+  body.theme-console .banner-info .banner-close { flex: 0 0 auto; margin: 0; }
+  body.theme-console .banner-warn { background: #fff8e6; border: 1px solid #d48806; border-left: 4px solid #b50; padding: 8px 10px; margin-bottom: 10px; display: flex; align-items: flex-start; gap: 10px; }
+  body.theme-console .banner-warn .banner-body { flex: 1 1 auto; line-height: 1.45; }
+  body.theme-console .banner-warn .banner-close { flex: 0 0 auto; margin: 0; }
+  body.theme-console .license-backdrop { z-index: 10050; background: rgba(0,0,0,0.65); }
+  body.theme-console .license-box { max-width: 620px; border: 2px solid #8b1a1a; }
+  body.theme-console .license-hdr { background: #fbeaea; border: 1px solid #c97a7a; color: #7a0e0e; }
+  body.theme-console .license-body { overflow-y: auto; flex: 1 1 auto; padding: 4px 2px; line-height: 1.55; font-size: 12px; }
+  body.theme-console .license-alert { background: #fff6e6; border: 1px solid #d48806; border-left: 4px solid #b00; padding: 8px 10px; margin: 0 0 8px 0; color: #222; font-weight: bold; }
+  body.theme-console .license-list { margin: 0 0 8px 0; padding-left: 18px; }
+  body.theme-console .license-list li { margin-bottom: 6px; }
+  body.theme-console .license-link-row { background: #f5f5f5; border: 1px solid #ccc; padding: 5px 8px; font-size: 12px; word-break: break-all; }
+  body.theme-console .license-footer { border-top: 1px solid #ccc; padding-top: 8px; margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+  body.theme-console .license-hint { font-size: 11px; color: #555; flex: 1 1 200px; }
+  body.theme-console .license-close-btn { margin: 0; font-weight: bold; padding: 5px 12px; }
+  body.theme-console .footer-bar { background: #fff; border: 1px solid #888; padding: 6px 10px; margin-bottom: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #444; }
+  body.theme-console .footer-bar button { margin: 0; }
+  body.theme-console a { color: #00e; }
 </style>
 </head>
-<body>
+<body class="theme-console">
+<div id="miuix_root"></div>
+<div id="console_root">
 <div class="hdr">
   <img class="logo" src="logo.svg" width="56" height="56" data-i18n-alt="header.logoAlt" alt="PABL-FB Logo">
   <div class="hdr-text">
@@ -87,6 +105,11 @@
     <div class="tagline" data-i18n="header.tagline">The Fastboot runs after your stock ABL</div>
   </div>
   <div class="hdr-lang">
+    <label for="theme_select" data-i18n="theme.label">Theme:</label>
+    <select id="theme_select" data-i18n-aria-label="theme.aria" aria-label="Select UI theme" onchange="setUiTheme(this.value)">
+      <option value="console" data-i18n="theme.console">Console</option>
+      <option value="miuix" data-i18n="theme.miuix">Miuix</option>
+    </select>
     <label for="lang_select" data-i18n="header.langLabel">Language:</label>
     <select id="lang_select" data-i18n-aria-label="header.langAria" aria-label="Select display language"></select>
   </div>
@@ -137,8 +160,8 @@
     <input id="manifest_url" type="text" style="width:100%;" value="">
   </div>
   <div class="row">
-    <button onclick="saveManifestUrl()" data-i18n="sec2.saveUrlBtn">Save URL</button>
-    <button onclick="checkUpdates()" data-i18n="sec2.checkUpdatesBtn">Check Updates</button>
+    <button id="btn_save_url" onclick="saveManifestUrl()" data-i18n="sec2.saveUrlBtn">Save URL</button>
+    <button id="btn_check_updates" onclick="checkUpdates()" data-i18n="sec2.checkUpdatesBtn">Check Updates</button>
   </div>
   <table id="upd_tbl" style="display:none;">
     <tr><th data-i18n="sec2.matchedDevice">Matched Device</th><td id="r_dev">-</td></tr>
@@ -241,6 +264,24 @@
   </div>
 
   <div class="row sub">
+    <b data-i18n="splash.title">Boot Prompt (PABL-FB)</b>
+    <div class="row" style="margin-top:4px;">
+      <label for="cfg_boot_splash" data-i18n="splash.modeLabel">Boot Prompt Style</label>:
+      <select id="cfg_boot_splash">
+        <option value="0" data-i18n="splash.optExecuting">PABL-FB Executing (Banner)</option>
+        <option value="1" data-i18n="splash.optStateWarn">GREEN / ORANGE STATE (5s Blocking)</option>
+      </select>
+      <button id="btn_save_boot_splash" type="button" onclick="saveBootSplashMode()" data-i18n="splash.applyBtn">Apply Boot Prompt</button>
+    </div>
+    <div class="row warn" style="font-size:12px;margin-top:4px;" data-i18n="splash.warn5s">
+      Warning: ORANGE STATE series prompts (including the GREEN STATE tribute) will block the boot process for 5 seconds (press Power once to continue immediately). Locked or Spoof GREEN devices show GREEN STATE; unlocked ORANGE compat devices show ORANGE STATE.
+    </div>
+    <div id="cfg_boot_splash_unsupported" class="row err" style="display:none;font-size:12px;margin-top:4px;" data-i18n="splash.unsupportedPassthrough">
+      Unavailable on AVB2 Passthrough devices (only PABL-FB Executing banner is supported).
+    </div>
+  </div>
+
+  <div class="row sub">
     <b data-i18n="sec4.importTitle">Import Backup / Recovery Images:</b>
     <div id="cfg_import_status" style="font-size:12px;margin:4px 0;">-</div>
     <div class="row">
@@ -295,7 +336,7 @@
   <h2 data-i18n="plugins.title">Plugins &amp; Event Hooks</h2>
   <div class="row" style="font-size:12px;color:#555;" data-i18n="plugins.desc">Manage built-in and custom event plugins installed in this module or user data directory.</div>
   <div class="row">
-    <button type="button" onclick="loadConfig()" data-i18n="plugins.refreshBtn">Refresh Plugins</button>
+    <button id="btn_refresh_plugins" type="button" onclick="loadConfig()" data-i18n="plugins.refreshBtn">Refresh Plugins</button>
   </div>
   <div id="plugins_list" style="margin-top:8px;">-</div>
   <div class="row sub">
@@ -316,7 +357,7 @@
 
 <div class="box">
   <h2 data-i18n="sec5.title">5. Status &amp; Diagnostics</h2>
-  <button onclick="refreshStatus()" data-i18n="sec5.refreshStatusBtn">Refresh Status</button>
+  <button id="btn_refresh_status" onclick="refreshStatus()" data-i18n="sec5.refreshStatusBtn">Refresh Status</button>
   <pre id="status_pre">(click Refresh Status)</pre>
 </div>
 
@@ -396,6 +437,7 @@
     <div id="fb_list" class="modal-list"></div>
   </div>
 </div>
+</div>
 
 <script src="i18n.js"></script>
 <script>
@@ -406,6 +448,14 @@ var PLUGIN_STAGE_ZIP = "/data/adb/pabl_ota/work/plugin_stage.zip";
 var KSU_BANNER_LS_KEY = "pabl_ota_dismiss_ksu_restore_banner_v1";
 var LICENSE_NOTICE_LS_KEY = "pabl_ota_license_notice_ack_v1";
 var LICENSE_NOTICE_DELAY_SEC = 10;
+var UI_THEME_LS_KEY = "pabl_webui_theme";
+var UI_COLOR_MODE_LS_KEY = "pabl_webui_color_mode";
+var gUiTheme = "console";
+var gUiColorMode = "system";
+var gMiuixMounted = false;
+var gMiuixPluginIframe = null;
+var gI18nSeq = 0;
+var gSnapshotListeners = [];
 var gLicenseNotice = {
   open: false,
   mandatory: false,
@@ -416,15 +466,30 @@ var gLicenseNotice = {
 var gState = null;
 var gConfig = null;
 var gVbh = null;
+var gPabldCaps = null;
 var gVbhBusy = false;
+var gVbhChecking = false;
+var gVbhPromise = null;
 var gRemotePabl = null;
 var gRemoteData = null;
 var gFlashing = false;
 var gRebooting = false;
 var gPolicyBusy = false;
+var gBootSplashBusy = false;
 var gPluginInstallBusy = false;
+var gUpdateBusy = false;
 var gInitPromise = null;
 var gInitLoading = false;
+var gConfigLoading = false;
+var gConfigPromise = null;
+var gStatePromise = null;
+var gStatusLoading = false;
+var gStatusPromise = null;
+var gPluginPendingToggles = {};
+var gPluginInFlightToggles = {};
+var gPluginToggleTimer = null;
+var gPluginToggleFlushing = false;
+var PLUGIN_TOGGLE_DEBOUNCE_MS = 350;
 var gFlashLogDirty = false;
 var gImportLogDirty = false;
 var gStatusState = "idle";
@@ -459,7 +524,8 @@ var gPluginModal = {
   hasWebUi: false,
   schema: null,
   values: {},
-  nonce: ""
+  nonce: "",
+  customHtml: ""
 };
 
 function t(key, params) {
@@ -472,14 +538,16 @@ function shQuote(s) {
 
 function renderEnvWarn() {
   var w = document.getElementById("env_warn");
-  if (!w) return;
-  if (gEnvWarnVisible) {
-    w.style.display = "block";
-    w.textContent = t("msg.envWarnNoKsu");
-  } else {
-    w.style.display = "none";
-    w.textContent = "";
+  if (w) {
+    if (gEnvWarnVisible) {
+      w.style.display = "block";
+      w.textContent = t("msg.envWarnNoKsu");
+    } else {
+      w.style.display = "none";
+      w.textContent = "";
+    }
   }
+  emitPablSnapshot();
 }
 
 function isKsuBannerDismissed() {
@@ -497,8 +565,8 @@ function shouldShowKsuBanner() {
 
 function renderKsuBanner() {
   var b = document.getElementById("ksu_restore_banner");
-  if (!b) return;
-  b.style.display = shouldShowKsuBanner() ? "flex" : "none";
+  if (b) b.style.display = shouldShowKsuBanner() ? "flex" : "none";
+  emitPablSnapshot();
 }
 
 function dismissKsuBanner() {
@@ -527,12 +595,12 @@ function stopLicenseNoticeTimer() {
 
 function renderLicenseNoticeModal() {
   var modal = document.getElementById("license_modal");
-  if (!modal) return;
-  modal.style.display = gLicenseNotice.open ? "flex" : "none";
-  if (document.body) {
+  if (!modal) { emitPablSnapshot(); return; }
+  modal.style.display = (gLicenseNotice.open && gUiTheme === "console") ? "flex" : "none";
+  if (document.body && gUiTheme === "console") {
     document.body.style.overflow = gLicenseNotice.open ? "hidden" : "";
   }
-  if (!gLicenseNotice.open) return;
+  if (!gLicenseNotice.open) { emitPablSnapshot(); return; }
 
   var langBtn = document.getElementById("btn_license_lang");
   if (langBtn) {
@@ -554,6 +622,7 @@ function renderLicenseNoticeModal() {
       closeBtn.textContent = t("license.closeReadyBtn");
     }
   }
+  emitPablSnapshot();
 }
 
 function nowMonotonicMs() {
@@ -617,7 +686,52 @@ function onLicenseBackdropClick(ev) {
 function toggleLicenseModalLang() {
   var cur = window.PablI18n.getLocale();
   var next = (cur === "zh-CN") ? "en" : "zh-CN";
-  window.PablI18n.setLocale(next, { persist: true });
+  window.PablI18n.setLocale(next, { persist: true, syncBackend: true });
+}
+
+var gBackendLocaleSynced = false;
+
+function persistLocaleToBackend(pref) {
+  if (typeof ksu === "undefined" || (typeof ksu.exec !== "function" && typeof ksu.spawn !== "function")) {
+    return;
+  }
+  if (!window.PablI18n || typeof window.PablI18n.toBackendLocale !== "function") return;
+  var backendVal = window.PablI18n.toBackendLocale(pref);
+  runPabld("config-set --locale " + shQuote(backendVal) + " --no-reload").then(function() {
+    if (gConfig && typeof gConfig === "object") {
+      gConfig.locale = backendVal;
+    }
+  }).catch(function() {
+    /* Ignore on older pabld builds without --locale support */
+  });
+}
+
+function syncLocaleFromBackendConfig(cfg) {
+  if (gBackendLocaleSynced) return;
+  if (!cfg || typeof cfg !== "object" || typeof cfg.locale !== "string") return;
+  if (!window.PablI18n || window.PablI18n.hasQueryLang()) {
+    gBackendLocaleSynced = true;
+    return;
+  }
+  gBackendLocaleSynced = true;
+  var raw = cfg.locale.trim();
+  if (!raw || raw.toLowerCase() === "auto") {
+    if (window.PablI18n.getLocalePref() === "auto" && cfg.effective_locale) {
+      var effMapped = window.PablI18n.normalizeLocale(cfg.effective_locale);
+      if (effMapped && effMapped !== window.PablI18n.getLocale()) {
+        window.PablI18n.setLocale("auto", {
+          persist: false,
+          syncBackend: false,
+          autoFallbackLocale: effMapped
+        });
+      }
+    }
+    return;
+  }
+  var mapped = window.PablI18n.fromBackendLocale(raw);
+  if (mapped && (mapped !== window.PablI18n.getLocalePref() || mapped !== window.PablI18n.getLocale())) {
+    window.PablI18n.setLocale(mapped, { persist: true, syncBackend: false });
+  }
 }
 
 function maybeShowFirstOpenLicenseNotice() {
@@ -628,14 +742,16 @@ function maybeShowFirstOpenLicenseNotice() {
 
 function renderMsgBar() {
   var el = document.getElementById("msg_bar");
-  if (!el || !gLastMsg) return;
-  el.style.display = "block";
-  el.className = "box " + (gLastMsg.cls || "");
-  if (gLastMsg.type === "key") {
-    el.textContent = t(gLastMsg.key, gLastMsg.params);
-  } else {
-    el.textContent = gLastMsg.text;
+  if (el && gLastMsg) {
+    el.style.display = "block";
+    el.className = "box " + (gLastMsg.cls || "");
+    if (gLastMsg.type === "key") {
+      el.textContent = t(gLastMsg.key, gLastMsg.params);
+    } else {
+      el.textContent = gLastMsg.text;
+    }
   }
+  emitPablSnapshot();
 }
 
 function setMsg(text, cls) {
@@ -655,6 +771,7 @@ function appendFlashLog(line) {
     gFlashLogDirty = true;
   }
   pre.textContent += line + "\n";
+  emitPablSnapshot();
 }
 
 function renderTargetPolicy() {
@@ -689,9 +806,11 @@ function setFlashBusy(busy) {
 function setInitLoadingUi(loading) {
   gInitLoading = loading;
   var btn = document.getElementById("btn_reload_info");
-  if (!btn) return;
-  btn.disabled = loading;
-  btn.textContent = loading ? t("sec1.loading") : t("sec1.reloadBtn");
+  if (btn) {
+    btn.disabled = loading;
+    btn.textContent = loading ? t("sec1.loading") : t("sec1.reloadBtn");
+  }
+  emitPablSnapshot();
 }
 
 function activeSlotHasPabl(st) {
@@ -704,23 +823,26 @@ function activeSlotHasPabl(st) {
 function updateRebootButton() {
   var btn = document.getElementById("btn_reboot_pabl");
   var hint = document.getElementById("reboot_pabl_hint");
-  if (!btn || !hint) return;
+  if (!btn || !hint) { emitPablSnapshot(); return; }
   if (gRebooting) {
     btn.disabled = true;
     hint.className = "warn";
     hint.textContent = t("sec1.rebooting");
+    emitPablSnapshot();
     return;
   }
   if (!gState) {
     btn.disabled = true;
     hint.className = "";
     hint.textContent = "";
+    emitPablSnapshot();
     return;
   }
   if (!activeSlotHasPabl(gState)) {
     btn.disabled = true;
     hint.className = "err";
     hint.textContent = t("sec1.rebootNoPabl");
+    emitPablSnapshot();
     return;
   }
   btn.disabled = gFlashing;
@@ -731,6 +853,7 @@ function updateRebootButton() {
     hint.className = "";
     hint.textContent = "";
   }
+  emitPablSnapshot();
 }
 
 function resolveRemotePabl(data, st) {
@@ -815,6 +938,16 @@ function updateOnlineFlashButton() {
   });
 }
 
+function yieldToUiFrame() {
+  return new Promise(function(resolve) {
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(function() { setTimeout(resolve, 0); });
+    } else {
+      setTimeout(resolve, 0);
+    }
+  });
+}
+
 function ksuExec(cmd) {
   return new Promise(function(resolve, reject) {
     if (typeof ksu === "undefined" || typeof ksu.exec !== "function") {
@@ -835,9 +968,53 @@ function ksuExec(cmd) {
   });
 }
 
+var gSpawnShCSafe = null;
+var gSpawnShCProbePromise = null;
+
+/* Some KernelSU manager builds flatten ksu.spawn("sh", ["-c", cmd]) without
+ * quoting args, causing mksh to see `sh -c [ -x ...` -> `x: [: missing ]`.
+ * Probe once per session whether `sh -c` preserves a single argv element. */
+function ensureSpawnShCSafe() {
+  if (gSpawnShCSafe !== null) {
+    return Promise.resolve(gSpawnShCSafe);
+  }
+  if (gSpawnShCProbePromise) {
+    return gSpawnShCProbePromise;
+  }
+  if (typeof ksu === "undefined" || typeof ksu.spawn !== "function") {
+    gSpawnShCSafe = false;
+    return Promise.resolve(false);
+  }
+  gSpawnShCProbePromise = ksuSpawn("sh", ["-c", "echo __pabl_shc_ok__"]).then(function(res) {
+    gSpawnShCSafe = !!(res && res.errno === 0 && String(res.stdout || "").trim() === "__pabl_shc_ok__");
+    return gSpawnShCSafe;
+  }).catch(function() {
+    gSpawnShCSafe = false;
+    return false;
+  }).then(function(ok) {
+    gSpawnShCProbePromise = null;
+    return ok;
+  });
+  return gSpawnShCProbePromise;
+}
+
+/* Prefer ksu.spawn() over ksu.exec() when argv quoting is preserved so commands
+ * run asynchronously on a native worker thread instead of blocking the WebView UI. */
+async function ksuRunAsync(cmd) {
+  if (await ensureSpawnShCSafe()) {
+    try {
+      return await ksuSpawn("sh", ["-c", cmd]);
+    } catch (_) {
+      /* Fall through to ksu.exec() only if ksu.spawn() throws synchronously */
+    }
+  }
+  await yieldToUiFrame();
+  return await ksuExec(cmd);
+}
+
 async function runPabld(args) {
-  var cmd = "[ -x " + shQuote(PABLD_BIN) + " ] && BIN=" + shQuote(PABLD_BIN) + " || BIN=/dev/pabl_ota/pabld; $BIN " + args;
-  var res = await ksuExec(cmd);
+  var cmd = "[ -x " + shQuote(PABLD_BIN) + " ] && BIN=" + shQuote(PABLD_BIN) + " || BIN=/dev/pabl_ota/pabld; \"$BIN\" " + args;
+  var res = await ksuRunAsync(cmd);
   if (res.errno !== 0) {
     throw new Error((res.stderr || res.stdout || t("err.exitCode", { code: res.errno })).trim());
   }
@@ -914,10 +1091,10 @@ function ksuSpawn(command, args, opts) {
 }
 
 async function runPabldStream(args, onStdout) {
-  var cmd = "[ -x " + shQuote(PABLD_BIN) + " ] && BIN=" + shQuote(PABLD_BIN) + " || BIN=/dev/pabl_ota/pabld; exec \"$BIN\" " + args;
+  var cmd = "[ -x " + shQuote(PABLD_BIN) + " ] && BIN=" + shQuote(PABLD_BIN) + " || BIN=/dev/pabl_ota/pabld; \"$BIN\" " + args;
   var res = null;
   var streamed = false;
-  if (typeof ksu !== "undefined" && typeof ksu.spawn === "function") {
+  if (await ensureSpawnShCSafe()) {
     try {
       res = await ksuSpawn("sh", ["-c", cmd], {
         onStdout: function(line) {
@@ -930,6 +1107,7 @@ async function runPabldStream(args, onStdout) {
     }
   }
   if (!res) {
+    await yieldToUiFrame();
     res = await ksuExec(cmd);
     if (res.stdout && res.stdout.trim() && typeof onStdout === "function") {
       onStdout(res.stdout.trim());
@@ -1004,6 +1182,65 @@ function renderState() {
   document.getElementById("h_dismiss").textContent = st.valid ? ("#" + st.dismissed_code) : "-";
   document.getElementById("h_mod").textContent = st.valid && st.latest_mod_name ? (st.latest_mod_name + " (#" + st.latest_mod_code + ")") : "-";
   document.getElementById("h_time").textContent = st.valid ? fmtTime(st.checked_unix_time) : "-";
+  renderBootSplashUi();
+  emitPablSnapshot();
+}
+
+function renderBootSplashUi() {
+  var sel = document.getElementById("cfg_boot_splash");
+  var btn = document.getElementById("btn_save_boot_splash");
+  var unsup = document.getElementById("cfg_boot_splash_unsupported");
+  var supported = !(gState && gState.boot_splash_supported === false);
+  var mode = (gState && typeof gState.boot_splash_mode === "number")
+    ? (gState.boot_splash_mode === 1 ? 1 : 0)
+    : 0;
+  if (sel) {
+    sel.value = String(supported ? mode : 0);
+    sel.disabled = gBootSplashBusy || !supported;
+  }
+  if (btn) {
+    btn.disabled = gBootSplashBusy || !supported;
+  }
+  if (unsup) {
+    unsup.style.display = supported ? "none" : "block";
+  }
+}
+
+async function saveBootSplashMode(explicitMode) {
+  if (gBootSplashBusy) return;
+  var supported = !(gState && gState.boot_splash_supported === false);
+  var mode;
+  if (explicitMode !== undefined && explicitMode !== null) {
+    mode = Number(explicitMode) === 1 ? 1 : 0;
+  } else {
+    var sel = document.getElementById("cfg_boot_splash");
+    mode = (sel && Number(sel.value) === 1) ? 1 : 0;
+  }
+  if (!supported && mode === 1) {
+    setMsgKey("splash.unsupportedPassthrough", null, "warn");
+    renderBootSplashUi();
+    emitPablSnapshot();
+    return;
+  }
+  gBootSplashBusy = true;
+  renderBootSplashUi();
+  emitPablSnapshot();
+  setMsgKey("splash.msgSaving", null, "");
+  try {
+    await runPabld("boot-splash-set " + shQuote(String(mode)));
+    if (!gState) gState = {};
+    gState.boot_splash_mode = mode;
+    gState.boot_splash_name = mode === 1 ? "state-warn" : "executing";
+    setMsgKey("splash.msgSaved", {
+      mode: mode === 1 ? t("splash.optStateWarn") : t("splash.optExecuting")
+    }, "ok");
+  } catch (e) {
+    setMsgKey("splash.msgFailed", { error: e.message }, "err");
+  } finally {
+    gBootSplashBusy = false;
+    renderBootSplashUi();
+    emitPablSnapshot();
+  }
 }
 
 function renderRemoteUpdates() {
@@ -1030,23 +1267,26 @@ function renderRemoteUpdates() {
   if (d.imgUrl) links.push('<a href="' + escapeAttr(d.imgUrl) + '">' + escapeHtml(t("sec2.linkPablImg")) + '</a>');
   if (d.changelog) links.push('<a href="' + escapeAttr(d.changelog) + '">' + escapeHtml(t("sec2.linkReleases")) + '</a>');
   document.getElementById("r_links").innerHTML = links.join(" | ") || "-";
+  emitPablSnapshot();
 }
 
 function renderPickerStatus(key) {
   var p = gPickers[key];
   if (!p) return;
   var el = document.getElementById(p.statusElId);
-  if (!el) return;
-  if (p.mode === "local" && p.localPath) {
-    el.className = "file-status ok";
-    el.textContent = t("ui.fileLocalPath", { path: p.localPath });
-  } else if (p.mode === "stream" && p.file) {
-    el.className = "file-status";
-    el.textContent = t("ui.fileSafStream", { name: p.file.name, size: p.file.size });
-  } else {
-    el.className = "file-status";
-    el.textContent = t("ui.fileNone");
+  if (el) {
+    if (p.mode === "local" && p.localPath) {
+      el.className = "file-status ok";
+      el.textContent = t("ui.fileLocalPath", { path: p.localPath });
+    } else if (p.mode === "stream" && p.file) {
+      el.className = "file-status";
+      el.textContent = t("ui.fileSafStream", { name: p.file.name, size: p.file.size });
+    } else {
+      el.className = "file-status";
+      el.textContent = t("ui.fileNone");
+    }
   }
+  emitPablSnapshot();
 }
 
 function fmtSizeShort(bytes) {
@@ -1057,9 +1297,9 @@ function fmtSizeShort(bytes) {
 
 function renderFileBrowser() {
   var modal = document.getElementById("fb_modal");
-  if (!modal) return;
-  modal.style.display = gBrowser.open ? "flex" : "none";
-  if (!gBrowser.open) return;
+  if (!modal) { emitPablSnapshot(); return; }
+  modal.style.display = (gBrowser.open && gUiTheme === "console") ? "flex" : "none";
+  if (!gBrowser.open) { emitPablSnapshot(); return; }
 
   var pathEl = document.getElementById("fb_cur_path");
   var metaEl = document.getElementById("fb_meta");
@@ -1073,12 +1313,14 @@ function renderFileBrowser() {
     metaEl.className = "modal-meta";
     metaEl.textContent = t("fb.loading");
     listEl.textContent = "";
+    emitPablSnapshot();
     return;
   }
   if (gBrowser.error) {
     metaEl.className = "modal-meta err";
     metaEl.textContent = t("fb.loadFailed", { error: gBrowser.error });
     listEl.textContent = "";
+    emitPablSnapshot();
     return;
   }
   var data = gBrowser.data;
@@ -1086,6 +1328,7 @@ function renderFileBrowser() {
     metaEl.className = "modal-meta";
     metaEl.textContent = "";
     listEl.textContent = "";
+    emitPablSnapshot();
     return;
   }
 
@@ -1101,6 +1344,7 @@ function renderFileBrowser() {
     empty.className = "modal-empty";
     empty.textContent = t("fb.emptyDir");
     listEl.appendChild(empty);
+    emitPablSnapshot();
     return;
   }
 
@@ -1126,6 +1370,7 @@ function renderFileBrowser() {
       listEl.appendChild(row);
     })(entries[i]);
   }
+  emitPablSnapshot();
 }
 
 async function loadFileBrowserDir(dirPath) {
@@ -1249,6 +1494,7 @@ function selectFileFromBrowser(fullPath) {
 }
 
 function renderDynamicUi() {
+  gI18nSeq++;
   renderKsuBanner();
   renderVbhStatus();
   renderLicenseNoticeModal();
@@ -1260,8 +1506,10 @@ function renderDynamicUi() {
   renderRemoteUpdates();
   updateOnlineFlashButton();
   setInitLoadingUi(gInitLoading);
+  setStatusLoadingUi(gStatusLoading);
   renderPickerStatus("pabl");
   renderPickerStatus("imp");
+  renderPickerStatus("plugin");
   renderFileBrowser();
 
   if (!gFlashLogDirty) {
@@ -1278,6 +1526,7 @@ function renderDynamicUi() {
   } else if (gStatusState === "error") {
     statusPre.textContent = t("log.error", { error: gStatusErrorMsg });
   }
+  emitPablSnapshot();
 }
 
 function setPolicyBusy(busy) {
@@ -1288,6 +1537,7 @@ function setPolicyBusy(busy) {
   document.getElementById("btn_browse_imp").disabled = busy;
   document.getElementById("btn_pick_imp").disabled = busy;
   document.getElementById("btn_imp_apply").disabled = busy;
+  emitPablSnapshot();
 }
 
 function appendImportLog(line) {
@@ -1297,6 +1547,7 @@ function appendImportLog(line) {
     gImportLogDirty = true;
   }
   pre.textContent += line + "\n";
+  emitPablSnapshot();
 }
 
 function populateConfigInputs(cfg) {
@@ -1430,6 +1681,7 @@ function renderConfigStatus() {
   }
 
   renderPluginsList();
+  emitPablSnapshot();
 }
 
 function pluginSourceLabel(src) {
@@ -1438,7 +1690,51 @@ function pluginSourceLabel(src) {
   return t("plugins.srcUser");
 }
 
+function getPluginEffectiveEnabled(p) {
+  if (!p || !p.id) return false;
+  if (Object.prototype.hasOwnProperty.call(gPluginPendingToggles, p.id)) {
+    return !!gPluginPendingToggles[p.id];
+  }
+  if (Object.prototype.hasOwnProperty.call(gPluginInFlightToggles, p.id)) {
+    return !!gPluginInFlightToggles[p.id];
+  }
+  return !!p.enabled;
+}
+
+function isPluginTogglePending(id) {
+  return Object.prototype.hasOwnProperty.call(gPluginPendingToggles, id) ||
+         Object.prototype.hasOwnProperty.call(gPluginInFlightToggles, id);
+}
+
+function hasAnyPluginTogglePending() {
+  return gPluginToggleFlushing ||
+         Object.keys(gPluginPendingToggles).length > 0 ||
+         Object.keys(gPluginInFlightToggles).length > 0;
+}
+
+function buildPluginPendingMap() {
+  var out = {};
+  var list = (gConfig && Array.isArray(gConfig.plugins)) ? gConfig.plugins : [];
+  for (var i = 0; i < list.length; i++) {
+    var p = list[i];
+    if (!p || !p.id) continue;
+    out[p.id] = {
+      enabled: getPluginEffectiveEnabled(p),
+      pending: isPluginTogglePending(p.id)
+    };
+  }
+  return out;
+}
+
+function updatePluginsRefreshBtnUi() {
+  var btn = document.getElementById("btn_refresh_plugins");
+  if (btn) {
+    btn.disabled = gConfigLoading || hasAnyPluginTogglePending();
+  }
+}
+
 function renderPluginsList() {
+  updatePluginsRefreshBtnUi();
   var el = document.getElementById("plugins_list");
   if (!el) return;
   var list = (gConfig && Array.isArray(gConfig.plugins)) ? gConfig.plugins : [];
@@ -1453,11 +1749,17 @@ function renderPluginsList() {
     var stName = st.status || "IDLE";
     var stColor = (stName === "ERROR" || stName === "INVALID") ? "#b00020" : ((stName === "WARN") ? "#9a6700" : "#1b5e20");
     var evs = Array.isArray(p.events) ? p.events.join(", ") : "";
-    var btnLbl = p.enabled ? t("plugins.disableBtn") : t("plugins.enableBtn");
-    var nextEnable = p.enabled ? "false" : "true";
+    var effEnabled = getPluginEffectiveEnabled(p);
+    var pending = isPluginTogglePending(p.id);
+    var btnLbl = effEnabled ? t("plugins.disableBtn") : t("plugins.enableBtn");
+    var nextEnable = effEnabled ? "false" : "true";
     html += '<div style="border:1px solid #ddd;border-radius:6px;padding:8px;margin:6px 0;">';
     html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">';
-    html += '<div><b>' + escapeHtml(p.name || p.id) + '</b> <span style="font-size:12px;color:#666;">(' + escapeHtml(p.id) + ' · ' + escapeHtml(pluginSourceLabel(p.source)) + ')</span></div>';
+    html += '<div><b>' + escapeHtml(p.name || p.id) + '</b> <span style="font-size:12px;color:#666;">(' + escapeHtml(p.id) + ' · ' + escapeHtml(pluginSourceLabel(p.source)) + ')</span>';
+    if (pending) {
+      html += ' <span class="warn" style="font-size:11px;">' + escapeHtml(t("plugins.syncingTag")) + "</span>";
+    }
+    html += "</div>";
     html += '<div>';
     if (p.has_schema || p.has_web_ui) {
       html += '<button type="button" onclick="openPluginConfigModal(\'' + escapeAttr(p.id) + '\')">' + escapeHtml(t("plugins.configureBtn")) + "</button>";
@@ -1479,20 +1781,124 @@ function renderPluginsList() {
   el.innerHTML = html;
 }
 
-async function togglePluginEnabled(id, enable) {
+function schedulePluginToggleFlush(delayMs) {
+  if (gPluginToggleTimer !== null) {
+    clearTimeout(gPluginToggleTimer);
+    gPluginToggleTimer = null;
+  }
+  gPluginToggleTimer = setTimeout(function() {
+    gPluginToggleTimer = null;
+    flushPluginToggleBatch();
+  }, typeof delayMs === "number" ? delayMs : PLUGIN_TOGGLE_DEBOUNCE_MS);
+}
+
+function togglePluginEnabled(id, enable) {
+  var desired = !!enable;
+  var cur = findPluginById(id);
+  if (cur && !!cur.enabled === desired &&
+      !Object.prototype.hasOwnProperty.call(gPluginInFlightToggles, id)) {
+    delete gPluginPendingToggles[id];
+  } else {
+    gPluginPendingToggles[id] = desired;
+  }
+  renderPluginsList();
+  emitPablSnapshot();
+  if (Object.keys(gPluginPendingToggles).length > 0 && !gPluginToggleFlushing) {
+    schedulePluginToggleFlush(PLUGIN_TOGGLE_DEBOUNCE_MS);
+  }
+}
+
+async function flushPluginToggleBatch() {
+  if (gPluginToggleFlushing) return;
+  var keys = Object.keys(gPluginPendingToggles);
+  if (!keys.length) return;
+
+  var batch = [];
+  for (var i = 0; i < keys.length; i++) {
+    var pid = keys[i];
+    var want = !!gPluginPendingToggles[pid];
+    delete gPluginPendingToggles[pid];
+    var existing = findPluginById(pid);
+    if (existing && !!existing.enabled === want) continue;
+    batch.push({ id: pid, enable: want });
+    gPluginInFlightToggles[pid] = want;
+  }
+
+  if (!batch.length) {
+    renderPluginsList();
+    emitPablSnapshot();
+    return;
+  }
+
+  gPluginToggleFlushing = true;
+  renderPluginsList();
+  emitPablSnapshot();
+
   try {
-    var action = enable ? "enable" : "disable";
-    await runPabld("plugins " + action + " " + shQuote(id));
-    await loadConfig();
-    setMsgKey("msg.pluginToggled", { id: id }, "ok");
+    var useBatchCmd = !gPabldCaps || gPabldCaps.plugins_batch !== false;
+    var applied = false;
+    if (useBatchCmd) {
+      var args = ["plugins", "batch"];
+      for (var b = 0; b < batch.length; b++) {
+        args.push(batch[b].enable ? "--enable" : "--disable");
+        args.push(shQuote(batch[b].id));
+      }
+      args.push("--json");
+      try {
+        var raw = await runPabld(args.join(" "));
+        var parsed = JSON.parse(raw);
+        if (parsed && Array.isArray(parsed.plugins)) {
+          if (!gConfig) gConfig = {};
+          gConfig.plugins = parsed.plugins;
+        }
+        applied = true;
+      } catch (batchErr) {
+        var bmsg = (batchErr && batchErr.message) ? batchErr.message : String(batchErr);
+        if (bmsg.indexOf("unknown action") !== -1) {
+          if (!gPabldCaps) gPabldCaps = {};
+          gPabldCaps.plugins_batch = false;
+        } else {
+          throw batchErr;
+        }
+      }
+    }
+
+    if (!applied) {
+      /* Legacy pre-reboot pabld fallback: apply overrides with --no-reload, then ONE reload */
+      for (var f = 0; f < batch.length; f++) {
+        var act = batch[f].enable ? "enable" : "disable";
+        await runPabld("plugins " + act + " " + shQuote(batch[f].id) + " --no-reload");
+      }
+      try { await runPabld("reload"); } catch (_) {}
+      await loadConfig();
+    }
+
+    if (batch.length === 1) {
+      setMsgKey("msg.pluginToggled", { id: batch[0].id }, "ok");
+    } else {
+      setMsgKey("msg.pluginsBatchToggled", { count: batch.length }, "ok");
+    }
   } catch (e) {
-    setMsgKey("msg.pluginToggleFailed", { id: id, error: e.message }, "err");
+    if (batch.length === 1) {
+      setMsgKey("msg.pluginToggleFailed", { id: batch[0].id, error: e.message }, "err");
+    } else {
+      setMsgKey("msg.pluginsBatchFailed", { error: e.message }, "err");
+    }
+  } finally {
+    gPluginInFlightToggles = {};
+    gPluginToggleFlushing = false;
+    renderPluginsList();
+    emitPablSnapshot();
+    if (Object.keys(gPluginPendingToggles).length > 0) {
+      schedulePluginToggleFlush(100);
+    }
   }
 }
 
 async function removeUserPlugin(id, isOverride) {
   var q = isOverride ? t("plugins.confirmRestoreBuiltin", { id: id }) : t("plugins.confirmRemove", { id: id });
   if (!confirm(q)) return;
+  delete gPluginPendingToggles[id];
   try {
     await runPabld("plugins remove " + shQuote(id));
     await loadConfig();
@@ -1504,17 +1910,21 @@ async function removeUserPlugin(id, isOverride) {
 
 function setPluginInstallLog(msg) {
   var pre = document.getElementById("plugin_install_pre");
-  if (!pre) return;
-  pre.textContent = String(msg || "");
-  pre.scrollTop = pre.scrollHeight;
+  if (pre) {
+    pre.textContent = String(msg || "");
+    pre.scrollTop = pre.scrollHeight;
+  }
+  emitPablSnapshot();
 }
 
 function appendPluginInstallLog(msg) {
   var pre = document.getElementById("plugin_install_pre");
-  if (!pre) return;
-  var text = String(msg === undefined || msg === null ? "" : msg).replace(/\r\n/g, "\n").replace(/\n$/, "");
-  pre.textContent = (pre.textContent ? (pre.textContent + "\n") : "") + text;
-  pre.scrollTop = pre.scrollHeight;
+  if (pre) {
+    var text = String(msg === undefined || msg === null ? "" : msg).replace(/\r\n/g, "\n").replace(/\n$/, "");
+    pre.textContent = (pre.textContent ? (pre.textContent + "\n") : "") + text;
+    pre.scrollTop = pre.scrollHeight;
+  }
+  emitPablSnapshot();
 }
 
 function setPluginInstallBusy(busy) {
@@ -1524,17 +1934,18 @@ function setPluginInstallBusy(busy) {
     var el = document.getElementById(ids[i]);
     if (el) el.disabled = gPluginInstallBusy;
   }
+  emitPablSnapshot();
 }
 
 async function installPluginZipUnified() {
   if (gPluginInstallBusy) return;
   var p = gPickers.plugin;
   var typedPath = document.getElementById("plugin_zip_path").value.trim();
-  if (p.mode !== "saf" && typedPath) {
+  if (p.mode !== "stream" && typedPath) {
     p.mode = "local";
     p.localPath = typedPath;
   }
-  if (p.mode === "empty" || (p.mode === "local" && !p.localPath) || (p.mode === "saf" && !p.file)) {
+  if (p.mode === "empty" || (p.mode === "local" && !p.localPath) || (p.mode === "stream" && !p.file)) {
     setMsgKey("plugins.msgSelectZip", null, "err");
     return;
   }
@@ -1548,8 +1959,7 @@ async function installPluginZipUnified() {
     setMsgKey("plugins.msgInstalling", null, "warn");
     try {
       await runPabldStream("plugins install " + shQuote(directPath), appendPluginInstallLog);
-      await loadConfig();
-      if (gStatusState === "loaded") await refreshStatus();
+      await refreshAfterMutation({ includeVbh: false, includeStatus: gStatusState === "loaded" });
       setMsgKey("plugins.msgInstallOk", null, "ok");
     } catch (e) {
       appendPluginInstallLog(t("log.error", { error: e.message }));
@@ -1574,8 +1984,7 @@ async function installPluginZipUnified() {
     appendPluginInstallLog(t("plugins.logInstalling", { path: file.name }));
     await runPabldStream("plugins install " + shQuote(PLUGIN_STAGE_ZIP), appendPluginInstallLog);
     try { await runPabld("stage-b64 --target plugin --abort"); } catch (_) {}
-    await loadConfig();
-    if (gStatusState === "loaded") await refreshStatus();
+    await refreshAfterMutation({ includeVbh: false, includeStatus: gStatusState === "loaded" });
     setMsgKey("plugins.msgInstallOk", null, "ok");
   } catch (e) {
     try { await runPabld("stage-b64 --target plugin --abort"); } catch (_) {}
@@ -1707,9 +2116,10 @@ function updatePluginModalChrome() {
   var formWrap = document.getElementById("plugin_modal_form_wrap");
   var webWrap = document.getElementById("plugin_modal_web_wrap");
   var descEl = document.getElementById("plugin_modal_desc");
-  if (!modal) return;
-  modal.style.display = gPluginModal.open ? "flex" : "none";
-  if (!gPluginModal.open) return;
+  if (modal) {
+    modal.style.display = (gPluginModal.open && gUiTheme === "console") ? "flex" : "none";
+  }
+  if (!gPluginModal.open) { emitPablSnapshot(); return; }
 
   var p = gPluginModal.pluginObj;
   var title = (gPluginModal.schema && gPluginModal.schema.title) ? gPluginModal.schema.title : ((p && p.name) || gPluginModal.pluginId);
@@ -1725,6 +2135,7 @@ function updatePluginModalChrome() {
   if (formWrap) formWrap.style.display = (gPluginModal.mode === "form") ? "block" : "none";
   if (webWrap) webWrap.style.display = (gPluginModal.mode === "web") ? "block" : "none";
   if (descEl && gPluginModal.mode === "web") descEl.style.display = "none";
+  emitPablSnapshot();
 }
 
 async function loadPluginCustomWebUi() {
@@ -1735,9 +2146,10 @@ async function loadPluginCustomWebUi() {
     var nonce = "pabl_" + Date.now() + "_" + Math.floor(Math.random() * 1e9);
     gPluginModal.nonce = nonce;
     gPluginModal.mode = "web";
+    gPluginModal.customHtml = injectPluginBridgeIntoHtml(html, nonce);
     updatePluginModalChrome();
     var iframe = document.getElementById("plugin_modal_iframe");
-    if (iframe) iframe.srcdoc = injectPluginBridgeIntoHtml(html, nonce);
+    if (iframe) iframe.srcdoc = (gUiTheme === "console") ? gPluginModal.customHtml : "";
   } catch (e) {
     setMsgKey("plugins.webLoadFailed", { id: id, error: e.message }, "err");
   }
@@ -1794,6 +2206,7 @@ async function switchPluginModalMode() {
 function closePluginModal() {
   gPluginModal.open = false;
   gPluginModal.nonce = "";
+  gPluginModal.customHtml = "";
   var iframe = document.getElementById("plugin_modal_iframe");
   if (iframe) iframe.srcdoc = "";
   updatePluginModalChrome();
@@ -1805,19 +2218,14 @@ function onPluginModalBackdropClick(ev) {
   }
 }
 
-async function savePluginSchemaForm() {
+async function savePluginSchemaValues(valuesMap) {
   if (!gPluginModal.open || !gPluginModal.pluginId) return;
   var id = gPluginModal.pluginId;
-  var nodes = document.querySelectorAll("#plugin_modal_fields .plugin-field");
   var args = ["plugins", "config-set", shQuote(id)];
-  for (var i = 0; i < nodes.length; i++) {
-    var key = nodes[i].getAttribute("data-pkey");
-    var ftype = nodes[i].getAttribute("data-ptype");
-    var inp = nodes[i].querySelector("input,select");
-    if (!key || !inp) continue;
-    var val = (ftype === "bool") ? (inp.checked ? "1" : "0") : String(inp.value || "");
+  var keys = Object.keys(valuesMap || {});
+  for (var i = 0; i < keys.length; i++) {
     args.push("--set");
-    args.push(shQuote(key + "=" + val));
+    args.push(shQuote(keys[i] + "=" + String(valuesMap[keys[i]] === undefined || valuesMap[keys[i]] === null ? "" : valuesMap[keys[i]])));
   }
   try {
     await runPabld(args.join(" "));
@@ -1829,8 +2237,27 @@ async function savePluginSchemaForm() {
   }
 }
 
+async function savePluginSchemaForm() {
+  if (!gPluginModal.open || !gPluginModal.pluginId) return;
+  var nodes = document.querySelectorAll("#plugin_modal_fields .plugin-field");
+  var valuesMap = {};
+  for (var i = 0; i < nodes.length; i++) {
+    var key = nodes[i].getAttribute("data-pkey");
+    var ftype = nodes[i].getAttribute("data-ptype");
+    var inp = nodes[i].querySelector("input,select");
+    if (!key || !inp) continue;
+    valuesMap[key] = (ftype === "bool") ? (inp.checked ? "1" : "0") : String(inp.value || "");
+  }
+  await savePluginSchemaValues(valuesMap);
+}
+
+function getActivePluginIframe() {
+  if (gUiTheme === "miuix" && gMiuixPluginIframe) return gMiuixPluginIframe;
+  return document.getElementById("plugin_modal_iframe");
+}
+
 window.addEventListener("message", async function(ev) {
-  var iframe = document.getElementById("plugin_modal_iframe");
+  var iframe = getActivePluginIframe();
   if (!gPluginModal.open || gPluginModal.mode !== "web" || !iframe || ev.source !== iframe.contentWindow) return;
   var d = ev.data;
   if (!d || d.__pabl !== gPluginModal.nonce || !d.id || !d.op) return;
@@ -1890,16 +2317,29 @@ window.addEventListener("message", async function(ev) {
   }
 });
 
-async function loadConfig() {
-  try {
-    var raw = await runPabld("config-get --json");
-    var cfg = JSON.parse(raw);
-    gConfig = cfg;
-    populateConfigInputs(cfg);
-    renderConfigStatus();
-  } catch (e) {
-    setMsgKey("msg.loadConfigFailed", { error: e.message }, "err");
-  }
+function loadConfig() {
+  if (gConfigPromise) return gConfigPromise;
+  gConfigLoading = true;
+  updatePluginsRefreshBtnUi();
+  emitPablSnapshot();
+  gConfigPromise = (async function() {
+    try {
+      var raw = await runPabld("config-get --json");
+      var cfg = JSON.parse(raw);
+      gConfig = cfg;
+      syncLocaleFromBackendConfig(cfg);
+      populateConfigInputs(cfg);
+      renderConfigStatus();
+    } catch (e) {
+      setMsgKey("msg.loadConfigFailed", { error: e.message }, "err");
+    } finally {
+      gConfigLoading = false;
+      gConfigPromise = null;
+      updatePluginsRefreshBtnUi();
+      emitPablSnapshot();
+    }
+  })();
+  return gConfigPromise;
 }
 
 function collectPinnedCsvFromUi() {
@@ -1934,11 +2374,7 @@ async function savePolicyConfig() {
                " --ksud-patch-ota " + shQuote(patchOta) +
                " --ksud-kmi " + shQuote(kmi);
     var out = await runPabld(args);
-    await loadConfig();
-    await loadState();
-    if (gStatusState === "loaded") {
-      await refreshStatus();
-    }
+    await refreshAfterMutation({ includeVbh: false, includeStatus: gStatusState === "loaded" });
     setMsg(out.trim() || t("msg.savePolicyOk"), "ok");
   } catch (e) {
     setMsgKey("msg.savePolicyFailed", { error: e.message }, "err");
@@ -1952,13 +2388,14 @@ async function capturePinnedNow() {
   setPolicyBusy(true);
   setMsgKey("msg.capturingPinned", null, "");
   try {
-    var out = await runPabld("capture-pinned");
-    try { await runPabld("reload"); } catch (_) {}
-    await loadConfig();
-    await loadState();
-    if (gStatusState === "loaded") {
-      await refreshStatus();
+    var out;
+    if (gPabldCaps && gPabldCaps.async_reload) {
+      out = await runPabld("capture-pinned --async-reload");
+    } else {
+      out = await runPabld("capture-pinned");
+      try { await runPabld("reload"); } catch (_) {}
     }
+    await refreshAfterMutation({ includeVbh: false, includeStatus: gStatusState === "loaded" });
     setMsg(out.trim() || t("msg.capturePinnedOk"), "ok");
   } catch (e) {
     setMsgKey("msg.capturePinnedFailed", { error: e.message }, "err");
@@ -1976,11 +2413,7 @@ async function restoreInitBootNow() {
   setMsgKey("msg.restoringInitBoot", null, "");
   try {
     var out = await runPabld("restore-init-boot --force");
-    await loadConfig();
-    await loadState();
-    if (gStatusState === "loaded") {
-      await refreshStatus();
-    }
+    await refreshAfterMutation({ includeVbh: false, includeStatus: gStatusState === "loaded" });
     setMsg(out.trim() || t("msg.restoreInitBootOk"), "ok");
   } catch (e) {
     setMsgKey("msg.restoreInitBootFailed", { error: e.message }, "err");
@@ -2054,11 +2487,7 @@ async function importImageUnified() {
       appendImportLog(t("log.importingPath", { path: directPath, target: info.label }));
       var out = await runPabld("init-baseline --no-capture " + info.flag + " " + shQuote(directPath));
       appendImportLog(out.trim());
-      await loadConfig();
-      await loadState();
-      if (gStatusState === "loaded") {
-        await refreshStatus();
-      }
+      await refreshAfterMutation({ includeVbh: false, includeStatus: gStatusState === "loaded" });
       setMsgKey("msg.importImageOk", { target: info.label }, "ok");
     } catch (e) {
       appendImportLog(t("log.error", { error: e.message }));
@@ -2092,11 +2521,7 @@ async function importImageUnified() {
     appendImportLog(t("log.importingStaged", { target: info.label }));
     var out2 = await runPabld("init-baseline --no-capture " + info.flag + " " + shQuote(IMPORT_STAGE_IMG));
     appendImportLog(out2.trim());
-    await loadConfig();
-    await loadState();
-    if (gStatusState === "loaded") {
-      await refreshStatus();
-    }
+    await refreshAfterMutation({ includeVbh: false, includeStatus: gStatusState === "loaded" });
     setMsgKey("msg.importImageOk", { target: info.label }, "ok");
   } catch (e) {
     appendImportLog(t("log.error", { error: e.message }));
@@ -2112,19 +2537,26 @@ function applyLoadedState(st) {
   renderState();
   renderRemoteUpdates();
   var urlEl = document.getElementById("manifest_url");
-  if (!urlEl.value) {
+  if (urlEl && !urlEl.value) {
     urlEl.value = st.manifest_url || st.module_update_json || "";
   }
+  emitPablSnapshot();
 }
 
-async function loadState() {
-  try {
-    var raw = await runPabld("update-hint-get --json");
-    var st = JSON.parse(raw);
-    applyLoadedState(st);
-  } catch (e) {
-    setMsgKey("msg.loadFailed", { error: e.message }, "err");
-  }
+function loadState() {
+  if (gStatePromise) return gStatePromise;
+  gStatePromise = (async function() {
+    try {
+      var raw = await runPabld("update-hint-get --json");
+      var st = JSON.parse(raw);
+      applyLoadedState(st);
+    } catch (e) {
+      setMsgKey("msg.loadFailed", { error: e.message }, "err");
+    } finally {
+      gStatePromise = null;
+    }
+  })();
+  return gStatePromise;
 }
 
 function scrollToVbhCard() {
@@ -2196,7 +2628,8 @@ function renderVbhStatus() {
     if (btnReb) btnReb.disabled = true;
     if (btnRes) btnRes.disabled = true;
     if (btnSys) btnSys.style.display = "none";
-    if (btnRef) btnRef.disabled = gVbhBusy || gRebooting;
+    if (btnRef) btnRef.disabled = gVbhBusy || gVbhChecking || gRebooting;
+    emitPablSnapshot();
     return;
   }
 
@@ -2237,36 +2670,47 @@ function renderVbhStatus() {
   var lock = gVbhBusy || gFlashing || gRebooting;
   var canRebuild = !!(gVbh.eligible && (gVbh.needs_rebuild || gVbh.already_synthesized));
   var canRestore = !!(gVbh.eligible && gVbh.backup_available);
-  if (btnReb) btnReb.disabled = lock || !canRebuild;
-  if (btnRes) btnRes.disabled = lock || !canRestore;
-  if (btnRef) btnRef.disabled = lock;
+  if (btnReb) btnReb.disabled = lock || gVbhChecking || !canRebuild;
+  if (btnRes) btnRes.disabled = lock || gVbhChecking || !canRestore;
+  if (btnRef) btnRef.disabled = lock || gVbhChecking;
   if (btnSys) {
     btnSys.style.display = gVbh.reboot_pending ? "inline-block" : "none";
     btnSys.disabled = lock;
   }
+  emitPablSnapshot();
 }
 
-async function loadVbhStatus(showFeedback) {
+function loadVbhStatus(showFeedback) {
+  if (gVbhPromise) return gVbhPromise;
+  gVbhChecking = true;
+  renderVbhStatus();
   if (showFeedback) {
     setMsgKey("vbh.msgChecking", null, "");
   }
-  try {
-    var raw = await runPabld("rebuild-vbh --dry-run --json");
-    gVbh = JSON.parse(raw);
-    renderVbhStatus();
-    if (showFeedback) {
-      var diag = formatVbhDiagnosis(gVbh);
-      setMsg(diag.text, diag.cls);
-    }
-  } catch (e) {
-    var msg = (e && e.message) ? e.message : String(e);
-    if (msg.indexOf("Unknown subcommand") !== -1) {
-      gVbh = { unsupported: true };
+  gVbhPromise = (async function() {
+    try {
+      var raw = await runPabld("rebuild-vbh --dry-run --json");
+      gVbh = JSON.parse(raw);
       renderVbhStatus();
-    } else if (showFeedback) {
-      setMsgKey("vbh.msgRebuildFailed", { error: msg }, "err");
+      if (showFeedback) {
+        var diag = formatVbhDiagnosis(gVbh);
+        setMsg(diag.text, diag.cls);
+      }
+    } catch (e) {
+      var msg = (e && e.message) ? e.message : String(e);
+      if (msg.indexOf("Unknown subcommand") !== -1) {
+        gVbh = { unsupported: true };
+        renderVbhStatus();
+      } else if (showFeedback) {
+        setMsgKey("vbh.msgRebuildFailed", { error: msg }, "err");
+      }
+    } finally {
+      gVbhChecking = false;
+      gVbhPromise = null;
+      renderVbhStatus();
     }
-  }
+  })();
+  return gVbhPromise;
 }
 
 async function promptRebootSystemNow(confirmText) {
@@ -2325,10 +2769,7 @@ async function rebuildVbhOneShot() {
     var res = JSON.parse(outRaw);
     gVbh = res;
     renderVbhStatus();
-    await loadState();
-    if (gStatusState === "loaded") {
-      await refreshStatus();
-    }
+    await refreshAfterMutation({ includeVbh: false, includeStatus: gStatusState === "loaded" });
     setMsgKey("vbh.msgRebuildOk", null, "ok");
     gVbhBusy = false;
     renderVbhStatus();
@@ -2358,10 +2799,7 @@ async function restoreVbhOriginal() {
     var outRaw = await runPabld("rebuild-vbh --restore --json");
     gVbh = JSON.parse(outRaw);
     renderVbhStatus();
-    await loadState();
-    if (gStatusState === "loaded") {
-      await refreshStatus();
-    }
+    await refreshAfterMutation({ includeVbh: false, includeStatus: gStatusState === "loaded" });
     setMsgKey("vbh.msgRestoreOk", null, "ok");
   } catch (e) {
     setMsgKey("vbh.msgRestoreFailed", { error: e.message }, "err");
@@ -2371,21 +2809,73 @@ async function restoreVbhOriginal() {
   }
 }
 
+function applyCombinedWebuiInit(combined) {
+  if (!combined || typeof combined !== "object") return false;
+  if (combined.capabilities && typeof combined.capabilities === "object") {
+    gPabldCaps = combined.capabilities;
+  }
+  if (combined.state) {
+    applyLoadedState(combined.state);
+  }
+  if (combined.config) {
+    gConfig = combined.config;
+    syncLocaleFromBackendConfig(combined.config);
+    populateConfigInputs(combined.config);
+    renderConfigStatus();
+  }
+  if (combined.vbh && typeof combined.vbh === "object") {
+    gVbh = combined.vbh;
+    renderVbhStatus();
+  }
+  if (typeof combined.status_text === "string") {
+    var pre = document.getElementById("status_pre");
+    gStatusState = "loaded";
+    gStatusErrorMsg = "";
+    if (pre) pre.textContent = combined.status_text;
+    emitPablSnapshot();
+  }
+  return true;
+}
+
+async function refreshAfterMutation(opts) {
+  opts = opts || {};
+  var wantVbh = (opts.includeVbh !== false);
+  var wantStatus = !!opts.includeStatus;
+  var args = "webui-init --json";
+  if (!wantVbh && gPabldCaps && gPabldCaps.vbh) {
+    args += " --no-vbh";
+  }
+  if (wantStatus && gPabldCaps && gPabldCaps.include_status) {
+    args += " --include-status";
+  }
+  try {
+    var raw = await runPabld(args);
+    var combined = JSON.parse(raw);
+    applyCombinedWebuiInit(combined);
+    if (wantVbh && (!combined || !combined.vbh)) {
+      await loadVbhStatus(false);
+    }
+    if (wantStatus && (!combined || typeof combined.status_text !== "string")) {
+      await refreshStatus();
+    }
+  } catch (_) {
+    await loadConfig();
+    await loadState();
+    if (wantVbh) await loadVbhStatus(false);
+    if (wantStatus) await refreshStatus();
+  }
+}
+
 function loadInitialData() {
   if (gInitPromise) return gInitPromise;
   setInitLoadingUi(true);
   gInitPromise = (async function() {
+    var gotVbh = false;
     try {
       var raw = await runPabld("webui-init --json");
       var combined = JSON.parse(raw);
-      if (combined && combined.state) {
-        applyLoadedState(combined.state);
-      }
-      if (combined && combined.config) {
-        gConfig = combined.config;
-        populateConfigInputs(combined.config);
-        renderConfigStatus();
-      }
+      applyCombinedWebuiInit(combined);
+      gotVbh = !!(combined && combined.vbh);
     } catch (_) {
       try {
         await loadState();
@@ -2394,7 +2884,9 @@ function loadInitialData() {
         setMsgKey("msg.loadFailed", { error: e2.message }, "err");
       }
     }
-    await loadVbhStatus(false);
+    if (!gotVbh) {
+      await loadVbhStatus(false);
+    }
     gInitPromise = null;
     setInitLoadingUi(false);
   })();
@@ -2405,14 +2897,27 @@ function reloadInfo() {
   return loadInitialData();
 }
 
+function setUpdateBusy(busy) {
+  gUpdateBusy = !!busy;
+  var b1 = document.getElementById("btn_save_url");
+  var b2 = document.getElementById("btn_check_updates");
+  if (b1) b1.disabled = gUpdateBusy;
+  if (b2) b2.disabled = gUpdateBusy;
+  emitPablSnapshot();
+}
+
 async function saveManifestUrl() {
+  if (gUpdateBusy) return;
   var url = document.getElementById("manifest_url").value.trim();
+  setUpdateBusy(true);
   try {
     var out = await runPabld("config-set-url " + shQuote(url));
     setMsg(out.trim(), "ok");
     await loadState();
   } catch (e) {
     setMsgKey("msg.saveUrlFailed", { error: e.message }, "err");
+  } finally {
+    setUpdateBusy(false);
   }
 }
 
@@ -2457,11 +2962,13 @@ async function fetchTextWithFallback(url) {
 }
 
 async function checkUpdates() {
+  if (gUpdateBusy) return;
   var url = document.getElementById("manifest_url").value.trim();
   if (!url) {
     setMsgKey("msg.manifestUrlEmpty", null, "err");
     return;
   }
+  setUpdateBusy(true);
   setMsgKey("msg.fetchingUrl", { url: url }, "");
   try {
     var rawText = await fetchTextWithFallback(url);
@@ -2523,6 +3030,8 @@ async function checkUpdates() {
     }
   } catch (e) {
     setMsgKey("msg.checkUpdatesFailed", { error: e.message }, "err");
+  } finally {
+    setUpdateBusy(false);
   }
 }
 
@@ -2621,8 +3130,10 @@ async function stageBlobToPabld(blobOrU8, target, maxBytes, expectedSha256, logF
   }
 
   var binExpr = "[ -x " + shQuote(PABLD_BIN) + " ] && BIN=" + shQuote(PABLD_BIN) + " || BIN=/dev/pabl_ota/pabld";
+  var hasSpawn = await ensureSpawnShCSafe();
   var useStdin = true;
-  var chunkSz = 196608; /* 192 KiB -> 256 KiB base64 via stdin heredoc */
+  /* Keep sh -c argv safely below Linux 128 KiB MAX_ARG_STRLEN when running async via ksu.spawn() */
+  var chunkSz = hasSpawn ? 65536 : 196608;
   var offset = 0;
   var first = true;
   var chunks = 0;
@@ -2642,8 +3153,8 @@ async function stageBlobToPabld(blobOrU8, target, maxBytes, expectedSha256, logF
 
     if (useStdin) {
       var stdinFlag = first ? "--begin-stdin" : "--append-stdin";
-      var cmd = binExpr + "; $BIN stage-b64 --target " + shQuote(target) + " " + stdinFlag + " <<'PABL_B64_EOF'\n" + b64 + "\nPABL_B64_EOF\n";
-      var res = await ksuExec(cmd);
+      var cmd = binExpr + "; \"$BIN\" stage-b64 --target " + shQuote(target) + " " + stdinFlag + " <<'PABL_B64_EOF'\n" + b64 + "\nPABL_B64_EOF\n";
+      var res = await ksuRunAsync(cmd);
       if (res.errno !== 0) {
         if (first) {
           /* Automatic fallback for pre-reboot older pabld without --begin-stdin */
@@ -2852,20 +3363,39 @@ async function flashLocalUnified() {
   }
 }
 
-async function refreshStatus() {
+function setStatusLoadingUi(loading) {
+  gStatusLoading = !!loading;
+  var btn = document.getElementById("btn_refresh_status");
+  if (btn) {
+    btn.disabled = gStatusLoading;
+    btn.textContent = gStatusLoading ? t("sec5.loading") : t("sec5.refreshStatusBtn");
+  }
+}
+
+function refreshStatus() {
+  if (gStatusPromise) return gStatusPromise;
   var pre = document.getElementById("status_pre");
   gStatusState = "loading";
   gStatusErrorMsg = "";
-  pre.textContent = t("sec5.loading");
-  try {
-    var out = await runPabld("status");
-    gStatusState = "loaded";
-    pre.textContent = out;
-  } catch (e) {
-    gStatusState = "error";
-    gStatusErrorMsg = e.message;
-    pre.textContent = t("log.error", { error: e.message });
-  }
+  setStatusLoadingUi(true);
+  if (pre) pre.textContent = t("sec5.loading");
+  emitPablSnapshot();
+  gStatusPromise = (async function() {
+    try {
+      var out = await runPabld("status");
+      gStatusState = "loaded";
+      if (pre) pre.textContent = out;
+    } catch (e) {
+      gStatusState = "error";
+      gStatusErrorMsg = e.message;
+      if (pre) pre.textContent = t("log.error", { error: e.message });
+    } finally {
+      setStatusLoadingUi(false);
+      gStatusPromise = null;
+      emitPablSnapshot();
+    }
+  })();
+  return gStatusPromise;
 }
 
 async function rebootToPablFb() {
@@ -2922,11 +3452,356 @@ window.addEventListener("keydown", function(ev) {
   }
 });
 
+function readQueryParam(name) {
+  try {
+    var search = window.location && window.location.search ? window.location.search : "";
+    if (!search) return null;
+    if (typeof URLSearchParams === "function") {
+      return new URLSearchParams(search).get(name);
+    }
+    var m = new RegExp("[?&]" + name + "=([^&#]+)", "i").exec(search);
+    return m ? decodeURIComponent(m[1].replace(/\+/g, " ")) : null;
+  } catch (_) {
+    return null;
+  }
+}
+
+function normalizeUiTheme(v) {
+  var s = String(v || "").trim().toLowerCase();
+  if (s === "console" || s === "miuix") return s;
+  return null;
+}
+
+function normalizeColorMode(v) {
+  var s = String(v || "").trim().toLowerCase();
+  if (s === "system" || s === "light" || s === "dark") return s;
+  return null;
+}
+
+function detectInitialUiTheme() {
+  var q = normalizeUiTheme(readQueryParam("theme"));
+  if (q) return q;
+  try {
+    var saved = window.localStorage ? normalizeUiTheme(window.localStorage.getItem(UI_THEME_LS_KEY)) : null;
+    if (saved) return saved;
+  } catch (_) {}
+  return "console";
+}
+
+function detectInitialColorMode() {
+  var q = normalizeColorMode(readQueryParam("color"));
+  if (q) return q;
+  try {
+    var saved = window.localStorage ? normalizeColorMode(window.localStorage.getItem(UI_COLOR_MODE_LS_KEY)) : null;
+    if (saved) return saved;
+  } catch (_) {}
+  return "system";
+}
+
+function applyUiThemeDom() {
+  var effective = (gUiTheme === "miuix" && gMiuixMounted) ? "miuix" : "console";
+  if (document.body) {
+    document.body.classList.remove("theme-miuix", "theme-console");
+    document.body.classList.add(effective === "miuix" ? "theme-miuix" : "theme-console");
+    if (effective === "miuix") {
+      document.body.style.overflow = "";
+    }
+  }
+  if (effective === "console" && document.documentElement) {
+    document.documentElement.classList.remove("m-theme-dark", "m-theme-light");
+  } else if (effective === "miuix" && window.PablMiuixUi && typeof window.PablMiuixUi.applyColorMode === "function") {
+    window.PablMiuixUi.applyColorMode(gUiColorMode);
+  }
+  var sel = document.getElementById("theme_select");
+  if (sel && sel.value !== effective) sel.value = effective;
+
+  /* Sync console modals visibility when switching themes */
+  var consoleIframe = document.getElementById("plugin_modal_iframe");
+  if (consoleIframe) {
+    consoleIframe.srcdoc = (effective === "console" && gPluginModal.open && gPluginModal.mode === "web")
+      ? (gPluginModal.customHtml || "")
+      : "";
+  }
+  renderLicenseNoticeModal();
+  renderFileBrowser();
+  updatePluginModalChrome();
+}
+
+function setUiTheme(next, opts) {
+  var norm = normalizeUiTheme(next) || "console";
+  if (norm === "miuix" && !gMiuixMounted && window.PablMiuixUi && typeof window.PablMiuixUi.mount === "function") {
+    try {
+      gMiuixMounted = !!window.PablMiuixUi.mount("#miuix_root", window.PablApp);
+    } catch (e) {
+      if (window.console && console.error) console.error("Failed to mount Miuix UI:", e);
+      gMiuixMounted = false;
+    }
+  }
+  gUiTheme = (norm === "miuix" && gMiuixMounted) ? "miuix" : "console";
+  if (!opts || opts.persist !== false) {
+    try {
+      if (window.localStorage) window.localStorage.setItem(UI_THEME_LS_KEY, gUiTheme);
+    } catch (_) {}
+  }
+  applyUiThemeDom();
+  emitPablSnapshot();
+}
+
+function setColorMode(mode, opts) {
+  var norm = normalizeColorMode(mode) || "system";
+  gUiColorMode = norm;
+  if (!opts || opts.persist !== false) {
+    try {
+      if (window.localStorage) window.localStorage.setItem(UI_COLOR_MODE_LS_KEY, norm);
+    } catch (_) {}
+  }
+  if (gUiTheme === "miuix" && window.PablMiuixUi && typeof window.PablMiuixUi.applyColorMode === "function") {
+    window.PablMiuixUi.applyColorMode(norm);
+  }
+  emitPablSnapshot();
+}
+
+function getElVal(id, fallback) {
+  var el = document.getElementById(id);
+  return el ? el.value : fallback;
+}
+
+function getElChecked(id) {
+  var el = document.getElementById(id);
+  return !!(el && el.checked);
+}
+
+function getElText(id, fallback) {
+  var el = document.getElementById(id);
+  return el ? (el.textContent || "") : fallback;
+}
+
+function getPablSnapshot() {
+  var pablP = gPickers.pabl;
+  var impP = gPickers.imp;
+  var plugP = gPickers.plugin;
+  return {
+    theme: gUiTheme,
+    colorMode: gUiColorMode,
+    miuixAvailable: gMiuixMounted,
+    i18nSeq: gI18nSeq,
+    locale: window.PablI18n ? window.PablI18n.getLocale() : "en",
+    localePref: window.PablI18n ? window.PablI18n.getLocalePref() : "auto",
+    locales: window.PablI18n ? window.PablI18n.getSupportedLocales() : [],
+    envWarnVisible: gEnvWarnVisible,
+    ksuBannerVisible: shouldShowKsuBanner(),
+    vbhBannerVisible: !!(gVbh && !gVbh.unsupported && gVbh.eligible && gVbh.needs_rebuild),
+    msg: gLastMsg ? {
+      type: gLastMsg.type,
+      key: gLastMsg.key,
+      params: gLastMsg.params,
+      text: gLastMsg.type === "key" ? t(gLastMsg.key, gLastMsg.params) : gLastMsg.text,
+      cls: gLastMsg.cls || ""
+    } : null,
+    initLoading: gInitLoading,
+    configLoading: gConfigLoading,
+    statusLoading: gStatusLoading,
+    flashing: gFlashing,
+    rebooting: gRebooting,
+    policyBusy: gPolicyBusy,
+    bootSplashBusy: gBootSplashBusy,
+    bootSplashMode: (gState && typeof gState.boot_splash_mode === "number") ? (gState.boot_splash_mode === 1 ? 1 : 0) : 0,
+    bootSplashSupported: !(gState && gState.boot_splash_supported === false),
+    pluginInstallBusy: gPluginInstallBusy,
+    pluginToggleBusy: hasAnyPluginTogglePending(),
+    pluginPendingMap: buildPluginPendingMap(),
+    updateBusy: gUpdateBusy,
+    vbhBusy: gVbhBusy,
+    vbhChecking: gVbhChecking,
+    state: gState,
+    activeSlotHasPabl: activeSlotHasPabl(gState),
+    targetSlots: gState ? targetSlotDesc(gState) : "-",
+    config: gConfig,
+    vbh: gVbh,
+    vbhDiag: formatVbhDiagnosis(gVbh),
+    remotePabl: gRemotePabl,
+    remoteData: gRemoteData,
+    manifestUrl: getElVal("manifest_url", ""),
+    policyForm: {
+      pinAbl: getElChecked("cfg_pin_abl"),
+      pinXbl: getElChecked("cfg_pin_xbl"),
+      pinRecovery: getElChecked("cfg_pin_recovery"),
+      pinnedExtra: getElVal("cfg_pinned_extra", ""),
+      ksudRestoreIb: getElChecked("cfg_ksud_restore_ib"),
+      ksudPatchOta: getElChecked("cfg_ksud_patch_ota"),
+      ksudKmi: getElVal("cfg_ksud_kmi", "auto")
+    },
+    impTarget: getElVal("imp_target", "stock_init_boot"),
+    pickers: {
+      pabl: { mode: pablP.mode, localPath: pablP.localPath, fileName: pablP.file ? pablP.file.name : "", fileSize: pablP.file ? pablP.file.size : 0, inputValue: getElVal(pablP.pathElId, "") },
+      imp: { mode: impP.mode, localPath: impP.localPath, fileName: impP.file ? impP.file.name : "", fileSize: impP.file ? impP.file.size : 0, inputValue: getElVal(impP.pathElId, "") },
+      plugin: { mode: plugP.mode, localPath: plugP.localPath, fileName: plugP.file ? plugP.file.name : "", fileSize: plugP.file ? plugP.file.size : 0, inputValue: getElVal(plugP.pathElId, "") }
+    },
+    logs: {
+      flash: getElText("flash_pre", ""),
+      flashDirty: gFlashLogDirty,
+      imp: getElText("import_pre", ""),
+      impDirty: gImportLogDirty,
+      pluginInstall: getElText("plugin_install_pre", ""),
+      status: getElText("status_pre", ""),
+      statusState: gStatusState
+    },
+    license: {
+      open: gLicenseNotice.open,
+      mandatory: gLicenseNotice.mandatory,
+      remaining: gLicenseNotice.remaining
+    },
+    browser: {
+      open: gBrowser.open,
+      targetKey: gBrowser.targetKey,
+      extFilter: gBrowser.extFilter,
+      curPath: gBrowser.curPath,
+      parentPath: gBrowser.parentPath,
+      loading: gBrowser.loading,
+      error: gBrowser.error,
+      data: gBrowser.data,
+      showAll: getElChecked("fb_show_all")
+    },
+    pluginModal: {
+      open: gPluginModal.open,
+      pluginId: gPluginModal.pluginId,
+      pluginObj: gPluginModal.pluginObj,
+      mode: gPluginModal.mode,
+      hasSchema: gPluginModal.hasSchema,
+      hasWebUi: gPluginModal.hasWebUi,
+      schema: gPluginModal.schema,
+      values: gPluginModal.values,
+      nonce: gPluginModal.nonce,
+      customHtml: gPluginModal.customHtml
+    }
+  };
+}
+
+function emitPablSnapshot() {
+  if (!gSnapshotListeners.length) return;
+  var snap = getPablSnapshot();
+  for (var i = 0; i < gSnapshotListeners.length; i++) {
+    try { gSnapshotListeners[i](snap); } catch (_) {}
+  }
+}
+
+window.PablApp = {
+  getSnapshot: getPablSnapshot,
+  subscribe: function(fn) {
+    if (typeof fn !== "function") return function() {};
+    gSnapshotListeners.push(fn);
+    return function() {
+      var idx = gSnapshotListeners.indexOf(fn);
+      if (idx !== -1) gSnapshotListeners.splice(idx, 1);
+    };
+  },
+  t: t,
+  fmtTime: fmtTime,
+  fmtSizeShort: fmtSizeShort,
+  pluginSourceLabel: pluginSourceLabel,
+  targetSlotDesc: targetSlotDesc,
+  formatVbhDiagnosis: formatVbhDiagnosis,
+  setUiTheme: setUiTheme,
+  setColorMode: setColorMode,
+  setLocale: function(code) {
+    return window.PablI18n.setLocale(code, { persist: true, syncBackend: true });
+  },
+  setManifestUrl: function(val) {
+    var el = document.getElementById("manifest_url");
+    if (el) el.value = String(val === undefined || val === null ? "" : val);
+    emitPablSnapshot();
+  },
+  setPolicyField: function(field, val) {
+    var map = {
+      pinAbl: { id: "cfg_pin_abl", bool: true },
+      pinXbl: { id: "cfg_pin_xbl", bool: true },
+      pinRecovery: { id: "cfg_pin_recovery", bool: true },
+      pinnedExtra: { id: "cfg_pinned_extra", bool: false },
+      ksudRestoreIb: { id: "cfg_ksud_restore_ib", bool: true },
+      ksudPatchOta: { id: "cfg_ksud_patch_ota", bool: true },
+      ksudKmi: { id: "cfg_ksud_kmi", bool: false }
+    };
+    var spec = map[field];
+    if (!spec) return;
+    var el = document.getElementById(spec.id);
+    if (!el) return;
+    if (spec.bool) el.checked = !!val;
+    else el.value = String(val === undefined || val === null ? "" : val);
+    emitPablSnapshot();
+  },
+  setImpTarget: function(val) {
+    var el = document.getElementById("imp_target");
+    if (el) el.value = String(val || "stock_init_boot");
+    emitPablSnapshot();
+  },
+  setPickerPath: function(key, val) {
+    var p = gPickers[key];
+    if (!p) return;
+    var el = document.getElementById(p.pathElId);
+    if (el) el.value = String(val === undefined || val === null ? "" : val);
+    onUnifiedPathInput(key, val);
+  },
+  triggerFilePicker: triggerUnifiedFilePicker,
+  openFileBrowser: openFileBrowser,
+  setBrowserShowAll: function(checked) {
+    var cb = document.getElementById("fb_show_all");
+    if (cb) cb.checked = !!checked;
+    reloadFileBrowser();
+  },
+  navigateFileBrowser: navigateFileBrowser,
+  navigateFileBrowserUp: navigateFileBrowserUp,
+  selectFileFromBrowser: selectFileFromBrowser,
+  closeFileBrowser: closeFileBrowser,
+  reloadInfo: reloadInfo,
+  rebootToPablFb: rebootToPablFb,
+  saveManifestUrl: saveManifestUrl,
+  checkUpdates: checkUpdates,
+  flashOnlinePabl: flashOnlinePabl,
+  flashLocalUnified: flashLocalUnified,
+  savePolicyConfig: savePolicyConfig,
+  setBootSplashMode: saveBootSplashMode,
+  capturePinnedNow: capturePinnedNow,
+  restoreInitBootNow: restoreInitBootNow,
+  importImageUnified: importImageUnified,
+  loadVbhStatus: loadVbhStatus,
+  rebuildVbhOneShot: rebuildVbhOneShot,
+  restoreVbhOriginal: restoreVbhOriginal,
+  rebootSystemForVbh: rebootSystemForVbh,
+  loadConfig: loadConfig,
+  togglePluginEnabled: togglePluginEnabled,
+  removeUserPlugin: removeUserPlugin,
+  installPluginZipUnified: installPluginZipUnified,
+  openPluginConfigModal: openPluginConfigModal,
+  switchPluginModalMode: switchPluginModalMode,
+  closePluginModal: closePluginModal,
+  savePluginSchemaValues: savePluginSchemaValues,
+  pickPluginFieldFileCallback: function(curPath, onPicked) {
+    openFileBrowserForCallback(curPath || "", true, onPicked, null);
+  },
+  registerPluginIframe: function(el) {
+    gMiuixPluginIframe = el || null;
+  },
+  refreshStatus: refreshStatus,
+  dismissKsuBanner: dismissKsuBanner,
+  openLicenseNoticeModal: openLicenseNoticeModal,
+  closeLicenseNoticeModal: closeLicenseNoticeModal,
+  toggleLicenseModalLang: toggleLicenseModalLang
+};
+
 window.addEventListener("DOMContentLoaded", async function() {
-  window.PablI18n.onChange(renderDynamicUi);
+  window.PablI18n.onChange(function(_loc, pref, opts) {
+    if (opts && opts.syncBackend) {
+      persistLocaleToBackend(pref);
+    }
+    renderDynamicUi();
+  });
   var i18nPromise = window.PablI18n.init(document.getElementById("lang_select"));
 
-  if (typeof ksu === "undefined" || typeof ksu.exec !== "function") {
+  gUiColorMode = detectInitialColorMode();
+  var preferredTheme = detectInitialUiTheme();
+  setUiTheme(preferredTheme, { persist: false });
+
+  if (typeof ksu === "undefined" || (typeof ksu.exec !== "function" && typeof ksu.spawn !== "function")) {
     await i18nPromise;
     gEnvWarnVisible = true;
     renderDynamicUi();
@@ -2935,7 +3810,9 @@ window.addEventListener("DOMContentLoaded", async function() {
     await i18nPromise;
   }
   maybeShowFirstOpenLicenseNotice();
+  emitPablSnapshot();
 });
 </script>
+<script src="miuix/miuix-ui.js"></script>
 </body>
 </html>

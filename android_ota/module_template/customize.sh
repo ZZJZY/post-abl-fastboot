@@ -1,8 +1,6 @@
 #!/system/bin/sh
 SKIPUNZIP=0
 
-ui_print "- Installing PABL-FB OTA Bridge"
-
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/bin/pabld" 0 0 0755
 set_perm "$MODPATH/bin/pabl_ue_shim" 0 2000 0755 u:object_r:update_engine_exec:s0
@@ -30,11 +28,21 @@ if [ -d "$MODPATH/plugins" ]; then
     done
 fi
 
+if [ -r "$MODPATH/i18n.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$MODPATH/i18n.sh"
+    pabl_i18n_init "$MODPATH/bin/pabld"
+else
+    pabl_t() { printf '%s' "$1"; }
+fi
+
+ui_print "$(pabl_t inst.installing)"
+
 OTA_CHECK_OUT="$("$MODPATH/bin/pabld" ota-check 2>&1)"
 OTA_CHECK_RC=$?
 if [ "$OTA_CHECK_RC" -eq 2 ]; then
-    ui_print "! Installation rejected: OTA is active or pending reboot ($OTA_CHECK_OUT)"
-    abort "Please finish/cancel the OTA and reboot before installing or updating PABL-FB OTA Bridge."
+    ui_print "$(pabl_t inst.ota_rejected "$OTA_CHECK_OUT")"
+    abort "$(pabl_t inst.ota_abort)"
 fi
 
 mkdir -p /data/adb/pabl_ota/pinned \
@@ -49,24 +57,24 @@ mkdir -p /data/adb/pabl_ota/pinned \
          /data/adb/pabl_ota/plugin_data
 
 GPT_MIGRATED=0
-ui_print "- Checking LUN4 GPT layout..."
+ui_print "$(pabl_t inst.checking_gpt)"
 MIG_OUT="$("$MODPATH/bin/pabld" migrate-gpt --apply --backup-dir /data/adb/pabl_ota/backups 2>&1)"
 MIG_RC=$?
 if [ "$MIG_RC" -eq 0 ]; then
     if printf '%s\n' "$MIG_OUT" | grep -q 'SUCCESS on '; then
         GPT_MIGRATED=1
         printf 'migrated\n' > /data/adb/pabl_ota/work/gpt_migrated.notice 2>/dev/null || true
-        ui_print "- Auto-migrated legacy hole LUN4 GPT -> renamed layout (xbmeta_a / qvmfw):"
+        ui_print "$(pabl_t inst.gpt_migrated)"
         printf '%s\n' "$MIG_OUT" | while IFS= read -r _ml; do ui_print "  $_ml"; done
-        ui_print "- Backup saved under /data/adb/pabl_ota/backups. Reboot required to activate."
+        ui_print "$(pabl_t inst.gpt_backup_reboot)"
     else
-        ui_print "- LUN4 GPT already uses zero-hole renamed layout."
+        ui_print "$(pabl_t inst.gpt_already_renamed)"
     fi
 elif [ "$MIG_RC" -eq 3 ]; then
-    ui_print "- Stock LUN4 GPT detected (vbmeta_a present); no GPT migration needed."
+    ui_print "$(pabl_t inst.gpt_stock_no_mig)"
 else
-    ui_print "! Warning: legacy GPT auto-migration skipped ($MIG_OUT)"
-    ui_print "! If using a legacy hole GPT, run 'pabld migrate-gpt --apply' or 'fastboot oem migrate-gpt' and reboot."
+    ui_print "$(pabl_t inst.gpt_mig_warn "$MIG_OUT")"
+    ui_print "$(pabl_t inst.gpt_mig_hint)"
 fi
 
 if [ ! -f /data/adb/pabl_ota/config.conf ]; then
@@ -88,27 +96,29 @@ ksud_kmi=auto
 update_manifest_url=https://raw.githubusercontent.com/WASDDestroy/post-abl-fastboot/main/update.json
 # Device identifier for multi-device update.json matching (`auto` uses ro.product.device / ro.product.model).
 device_id=auto
+# Display locale for module scripts, notifications, and plugin PABL_LOCALE (`auto`, `en-US`, `zh-CN`, or BCP-47 tag).
+locale=auto
 EOF
 elif grep -q '^update_manifest_url=.*raw\.githubusercontent\.com/WASDDestroy/tb522fu-edk2-bootloader/' /data/adb/pabl_ota/config.conf 2>/dev/null; then
     sed -i 's|raw\.githubusercontent\.com/WASDDestroy/tb522fu-edk2-bootloader/|raw.githubusercontent.com/WASDDestroy/post-abl-fastboot/|g' /data/adb/pabl_ota/config.conf
-    ui_print "- Migrated legacy update_manifest_url to WASDDestroy/post-abl-fastboot"
+    ui_print "$(pabl_t inst.url_migrated)"
 fi
 
 rm -f /data/adb/pabl_ota/last_error.txt
 "$MODPATH/bin/pabld" sync-vbh >/dev/null 2>&1 || true
 
-ui_print "- Capturing working NO_AVB abl/xbl from active slot into pinned/..."
+ui_print "$(pabl_t inst.capturing_pinned)"
 if PABL_MODULE_PROP="$MODPATH/module.prop" "$MODPATH/bin/pabld" capture-pinned; then
-    ui_print "- Full OTA is ready immediately (target slot self-heals to CLEAN stock after 1st Full OTA)."
+    ui_print "$(pabl_t inst.full_ota_ready)"
 else
-    ui_print "! Warning: capture-pinned could not run in installer; daemon will retry at boot."
+    ui_print "$(pabl_t inst.capture_warn)"
     PABL_MODULE_PROP="$MODPATH/module.prop" "$MODPATH/bin/pabld" update-prop 2>/dev/null || true
 fi
 
-ui_print "- Data directory ready: /data/adb/pabl_ota"
-ui_print "- For immediate Incremental OTA on the current OS build, import genuine unmodified stock abl/xbl via:"
-ui_print "  pabld init-baseline --stock-abl <clean_abl.img> --stock-xbl <clean_xbl.img>"
-ui_print "- Do NOT dump replaced live partitions into stock/ (pabld refuses dirty baselines)."
+ui_print "$(pabl_t inst.data_ready)"
+ui_print "$(pabl_t inst.inc_ota_hint1)"
+ui_print "$(pabl_t inst.inc_ota_hint2)"
+ui_print "$(pabl_t inst.no_dirty_stock)"
 
 read_arch_ver() {
     sed -n 's/^archVer=//p' "$1" 2>/dev/null | head -n 1 | tr -d '\r\n '
@@ -134,30 +144,30 @@ RUN_DIR="/dev/pabl_ota"
 HOT_REASON=""
 
 if [ "$GPT_MIGRATED" -eq 1 ]; then
-    HOT_REASON="LUN4 GPT was migrated to renamed layout; reboot required for kernel partition rescan"
+    HOT_REASON="$(pabl_t inst.hot_reason_gpt)"
 elif [ "${KSU_HAS_HOT_INSTALL:-}" != "true" ]; then
-    HOT_REASON="manager does not support hot install"
+    HOT_REASON="$(pabl_t inst.hot_reason_no_hot)"
 elif [ ! -f "$OLD_MODDIR/module.prop" ]; then
-    HOT_REASON="first installation"
+    HOT_REASON="$(pabl_t inst.hot_reason_first)"
 elif [ -e "$OLD_MODDIR/disable" ] || [ -e "$OLD_MODDIR/remove" ] || [ -e "$OLD_MODDIR/update" ]; then
-    HOT_REASON="module disabled, pending removal, or pending update"
+    HOT_REASON="$(pabl_t inst.hot_reason_state)"
 elif [ ! -S "$RUN_DIR/pabld.sock" ]; then
-    HOT_REASON="daemon not active in current boot"
+    HOT_REASON="$(pabl_t inst.hot_reason_daemon)"
 else
     NEW_ARCH="$(read_arch_ver "$MODPATH/module.prop")"
     OLD_ARCH="$(read_arch_ver "$OLD_MODDIR/module.prop")"
     RUN_ARCH="$(tr -d '\r\n ' < "$RUN_DIR/arch_ver" 2>/dev/null || true)"
     if [ -z "$NEW_ARCH" ] || [ "$NEW_ARCH" != "$OLD_ARCH" ] || [ "$NEW_ARCH" != "$RUN_ARCH" ]; then
-        HOT_REASON="archVer changed (running=$RUN_ARCH installed=$OLD_ARCH new=$NEW_ARCH)"
+        HOT_REASON="$(pabl_t inst.hot_reason_arch "$RUN_ARCH" "$OLD_ARCH" "$NEW_ARCH")"
     elif ! files_identical "$OLD_MODDIR/sepolicy.rule" "$MODPATH/sepolicy.rule"; then
-        HOT_REASON="sepolicy.rule changed"
+        HOT_REASON="$(pabl_t inst.hot_reason_sepolicy)"
     fi
 fi
 
 if [ -z "$HOT_REASON" ]; then
-    ui_print "- Requesting KernelSU hot install (archVer=$NEW_ARCH, no reboot required)"
+    ui_print "$(pabl_t inst.hot_request "$NEW_ARCH")"
     export MODULE_HOT_INSTALL_REQUEST=true
     export MODULE_HOT_RUN_SCRIPT=hotinstall.sh
 else
-    ui_print "- Cold install selected (reboot required: $HOT_REASON)"
+    ui_print "$(pabl_t inst.cold_selected "$HOT_REASON")"
 fi

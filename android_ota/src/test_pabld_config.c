@@ -154,7 +154,66 @@ int main(void)
     pabld_load_config_from_path(cfg_file);
     assert(strcmp(pabld_cfg()->effective_device_key, "tb522") == 0);
 
-    /* 5. Directory entry comparator */
+    /* 5. BCP-47 locale validation, resolution priority & UTF-8 safe truncation */
+    char norm_loc[32];
+    assert(pabld_normalize_bcp47_locale("en", norm_loc, sizeof(norm_loc)) == 0 && strcmp(norm_loc, "en-US") == 0);
+    assert(pabld_normalize_bcp47_locale("en_us", norm_loc, sizeof(norm_loc)) == 0 && strcmp(norm_loc, "en-US") == 0);
+    assert(pabld_normalize_bcp47_locale("zh", norm_loc, sizeof(norm_loc)) == 0 && strcmp(norm_loc, "zh-CN") == 0);
+    assert(pabld_normalize_bcp47_locale("zh_hans_cn", norm_loc, sizeof(norm_loc)) == 0 && strcmp(norm_loc, "zh-Hans-CN") == 0);
+    assert(pabld_normalize_bcp47_locale("ja_jp", norm_loc, sizeof(norm_loc)) == 0 && strcmp(norm_loc, "ja-JP") == 0);
+    assert(pabld_normalize_bcp47_locale("", norm_loc, sizeof(norm_loc)) != 0);
+    assert(pabld_normalize_bcp47_locale("a", norm_loc, sizeof(norm_loc)) != 0);
+    assert(pabld_normalize_bcp47_locale("en--US", norm_loc, sizeof(norm_loc)) != 0);
+    assert(pabld_normalize_bcp47_locale("en;rm", norm_loc, sizeof(norm_loc)) != 0);
+
+    assert(pabld_validate_locale_setting("AUTO", norm_loc, sizeof(norm_loc), err, sizeof(err)) == 0 &&
+           strcmp(norm_loc, "auto") == 0);
+    assert(pabld_validate_locale_setting("zh-cn", norm_loc, sizeof(norm_loc), err, sizeof(err)) == 0 &&
+           strcmp(norm_loc, "zh-CN") == 0);
+    assert(pabld_validate_locale_setting("bad/loc", norm_loc, sizeof(norm_loc), err, sizeof(err)) != 0);
+
+    assert(pabld_locale_to_core_lang("zh-CN") == PABL_CORE_LANG_ZH_CN);
+    assert(pabld_locale_to_core_lang("zh-Hans-TW") == PABL_CORE_LANG_ZH_CN);
+    assert(pabld_locale_to_core_lang("en-US") == PABL_CORE_LANG_EN_US);
+    assert(pabld_locale_to_core_lang("ja-JP") == PABL_CORE_LANG_EN_US);
+
+    /* Priority: config.conf explicit > system locale > default en-US */
+    unsetenv("PABL_TEST_SYS_LOCALE");
+    char loc_cfg[PATH_MAX];
+    snprintf(loc_cfg, sizeof(loc_cfg), "%s/locale_test.conf", td);
+    pabld_load_config_from_path(loc_cfg); /* missing -> auto -> no sys -> en-US */
+    assert(strcmp(pabld_cfg()->locale, "auto") == 0);
+    assert(strcmp(pabld_get_effective_locale(), "en-US") == 0);
+    assert(pabld_get_core_lang() == PABL_CORE_LANG_EN_US);
+
+    setenv("PABL_TEST_SYS_LOCALE", "ja_JP", 1);
+    pabld_load_config_from_path(loc_cfg); /* auto -> sys ja-JP, core fallback en-US */
+    assert(strcmp(pabld_get_effective_locale(), "ja-JP") == 0);
+    assert(pabld_get_core_lang() == PABL_CORE_LANG_EN_US);
+
+    assert(pabld_write_kv_meta(loc_cfg, "locale=zh-CN\n") == 0);
+    pabld_load_config_from_path(loc_cfg); /* config overrides sys */
+    assert(strcmp(pabld_cfg()->locale, "zh-CN") == 0);
+    assert(strcmp(pabld_get_effective_locale(), "zh-CN") == 0);
+    assert(pabld_get_core_lang() == PABL_CORE_LANG_ZH_CN);
+    unsetenv("PABL_TEST_SYS_LOCALE");
+
+    /* UTF-8 truncation safety in pabl_plugin_sanitize_line */
+    const char *zh_sample = "\xe4\xb8\xad\xe6\x96\x87\xe6\xb5\x8b\xe8\xaf\x95"; /* 4 CJK chars = 12 bytes */
+    char trunc_buf[8]; /* cap 7 bytes -> cannot fit 3rd char (9 bytes), must truncate cleanly to 6 bytes */
+    pabl_plugin_sanitize_line(zh_sample, trunc_buf, sizeof(trunc_buf));
+    assert(strlen(trunc_buf) == 6U);
+    assert(memcmp(trunc_buf, "\xe4\xb8\xad\xe6\x96\x87", 6U) == 0);
+
+    char trunc_buf2[9]; /* cap 8 bytes -> still only 2 CJK chars = 6 bytes */
+    pabl_plugin_sanitize_line(zh_sample, trunc_buf2, sizeof(trunc_buf2));
+    assert(strlen(trunc_buf2) == 6U);
+
+    char trunc_buf3[10]; /* cap 9 bytes -> fits 3 CJK chars = 9 bytes */
+    pabl_plugin_sanitize_line(zh_sample, trunc_buf3, sizeof(trunc_buf3));
+    assert(strlen(trunc_buf3) == 9U);
+
+    /* 6. Directory entry comparator */
     pabld_list_dir_ent_t ents[4] = {
         { .name = "old.img", .is_dir = 0, .size = 10, .mtime = 100 },
         { .name = "zeta_dir", .is_dir = 1, .size = 0, .mtime = 50 },

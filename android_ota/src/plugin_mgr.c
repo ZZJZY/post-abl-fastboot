@@ -25,10 +25,21 @@
 static uint64_t g_notify_seq = 0;
 
 static pabl_plugin_log_fn_t g_plugin_log_fn = NULL;
+static pabl_notify_lang_fn_t g_notify_lang_fn = NULL;
 
 void pabl_plugin_set_logger(pabl_plugin_log_fn_t fn)
 {
     g_plugin_log_fn = fn;
+}
+
+void pabl_notify_set_lang_fn(pabl_notify_lang_fn_t fn)
+{
+    g_notify_lang_fn = fn;
+}
+
+static pabl_core_lang_t pm_current_notify_lang(void)
+{
+    return g_notify_lang_fn ? g_notify_lang_fn() : PABL_CORE_LANG_EN_US;
 }
 
 static void pm_log(const char *level, const char *fmt, ...)
@@ -224,13 +235,44 @@ int pabl_plugin_code_valid(const char *code)
     return 1;
 }
 
+static size_t trim_incomplete_utf8_tail(const char *buf, size_t len)
+{
+    if (len == 0) return 0;
+    unsigned char last = (unsigned char)buf[len - 1];
+    if (last < 0x80U) return len;
+
+    size_t back = 0;
+    while (back < len && back < 4U && (((unsigned char)buf[len - 1 - back]) & 0xC0U) == 0x80U) {
+        back++;
+    }
+    if (back == len) {
+        return 0;
+    }
+    size_t lead_idx = len - 1 - back;
+    unsigned char lead = (unsigned char)buf[lead_idx];
+    size_t need = 0;
+    if (lead >= 0xC2U && lead <= 0xDFU) {
+        need = 2U;
+    } else if (lead >= 0xE0U && lead <= 0xEFU) {
+        need = 3U;
+    } else if (lead >= 0xF0U && lead <= 0xF4U) {
+        need = 4U;
+    }
+    size_t have = len - lead_idx;
+    if (need == 0 || have < need) {
+        return lead_idx;
+    }
+    return len;
+}
+
 void pabl_plugin_sanitize_line(const char *in, char *out, size_t out_sz)
 {
     if (!out || out_sz == 0) return;
     out[0] = '\0';
     if (!in) return;
+    size_t i = 0;
     size_t j = 0;
-    for (size_t i = 0; in[i] && j + 1 < out_sz; i++) {
+    for (; in[i] && j + 1 < out_sz; i++) {
         unsigned char c = (unsigned char)in[i];
         if (c == '\r' || c == '\n' || c == '\t') {
             if (j > 0 && out[j - 1] != ' ') {
@@ -242,6 +284,9 @@ void pabl_plugin_sanitize_line(const char *in, char *out, size_t out_sz)
             continue;
         }
         out[j++] = (char)c;
+    }
+    if (in[i] != '\0') {
+        j = trim_incomplete_utf8_tail(out, j);
     }
     while (j > 0 && out[j - 1] == ' ') j--;
     out[j] = '\0';
@@ -1059,7 +1104,7 @@ static void handle_ctl_line(const pabl_plugin_paths_t *paths,
         char tag[65] = {0};
         char title_b64[256] = {0};
         char title[128] = {0};
-        char msg[384] = {0};
+        char msg[512] = {0};
         (void)extract_kv_token(line + 7, "tag=", tag, sizeof(tag));
         if (extract_kv_token(line + 7, "title_b64=", title_b64, sizeof(title_b64)) == 0) {
             (void)pabl_b64_decode_str(title_b64, title, sizeof(title));
@@ -1246,6 +1291,7 @@ int pabl_plugin_run_one(const pabl_plugin_paths_t *paths,
         setenv("PABL_KSUD_RESTORE_INIT_BOOT", ctx->ksud_restore_init_boot ? "1" : "0", 1);
         setenv("PABL_KSUD_PATCH_OTA", ctx->ksud_patch_ota ? "1" : "0", 1);
         setenv("PABL_KSUD_KMI", ctx->ksud_kmi[0] ? ctx->ksud_kmi : "auto", 1);
+        setenv("PABL_LOCALE", ctx->locale[0] ? ctx->locale : "en-US", 1);
         if (paths->host_test_mode) {
             setenv("PABL_HOST_TEST", "1", 1);
         }
@@ -1993,14 +2039,17 @@ int pabl_send_shell_notification(const char *title_in,
         return -1;
     }
 
+    pabl_core_lang_t lang = pm_current_notify_lang();
+    const char *def_title = pabl_i18n_lookup(lang, PABL_I18N_NOTIFY_DEFAULT_TITLE);
+    const char *def_body = pabl_i18n_lookup(lang, PABL_I18N_NOTIFY_DEFAULT_BODY);
     char title[97] = {0};
-    char body[361] = {0};
-    pabl_plugin_sanitize_line((title_in && title_in[0]) ? title_in : "PABL-FB OTA Bridge",
+    char body[512] = {0};
+    pabl_plugin_sanitize_line((title_in && title_in[0]) ? title_in : def_title,
                               title, sizeof(title));
-    pabl_plugin_sanitize_line((body_in && body_in[0]) ? body_in : "(no details)",
+    pabl_plugin_sanitize_line((body_in && body_in[0]) ? body_in : def_body,
                               body, sizeof(body));
-    if (!title[0]) snprintf(title, sizeof(title), "PABL-FB OTA Bridge");
-    if (!body[0]) snprintf(body, sizeof(body), "(no details)");
+    if (!title[0]) snprintf(title, sizeof(title), "%s", def_title);
+    if (!body[0]) snprintf(body, sizeof(body), "%s", def_body);
 
     char sender[97];
     snprintf(sender, sizeof(sender), "%s", title);
@@ -2008,7 +2057,7 @@ int pabl_send_shell_notification(const char *title_in,
         if (sender[i] == ':') sender[i] = '-';
     }
 
-    char msg_pair[512];
+    char msg_pair[640];
     snprintf(msg_pair, sizeof(msg_pair), "%s:%s", sender, body);
 
     time_t now = time(NULL);
@@ -2058,7 +2107,7 @@ int pabl_send_shell_notification(const char *title_in,
 
 typedef struct {
     char     title[97];
-    char     body[361];
+    char     body[512];
     char     tag[65];
     char     cmd_bin[PATH_MAX];
     uint32_t uid;

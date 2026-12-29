@@ -221,12 +221,28 @@ int main(void)
     assert(strcmp(pabl_primary_boot_name(cfg_out.primary_boot_esp), "Android (Trailing Boot)") == 0);
     assert(strcmp(pabl_primary_boot_name(PABL_PRIMARY_BOOT_ESP), "UEFI ESP") == 0);
 
-    /* 16. Corrupt byte inside misc+0x1000 -> CORRUPT, then arming recovers to defaults */
+    /* 15b. Set boot_splash_mode while preserving all other fields & reserved bytes */
+    assert(pabl_set_boot_splash_fd(fd, PABL_BOOT_SPLASH_STATE_WARN, &cfg_out, err, sizeof(err)) == 0);
+    assert(cfg_out.boot_splash_mode == PABL_BOOT_SPLASH_STATE_WARN);
+    assert(strcmp(pabl_boot_splash_name(cfg_out.boot_splash_mode), "state-warn") == 0);
+    assert(cfg_out.primary_boot_esp == PABL_PRIMARY_BOOT_ANDROID);
+    assert(cfg_out.one_shot_action == PABL_ONESHOT_FASTBOOT_MENU);
+    assert(cfg_out.disable_screen_log == 1U);
+    assert(cfg_out.record_early_klog == 1U);
+    assert(cfg_out.color_mode == PABL_COLOR_MODE_LIGHT);
+    assert(memcmp(cfg_out.reserved, cfg_custom.reserved, sizeof(cfg_custom.reserved)) == 0);
+    assert(pabl_set_boot_splash_fd(fd, PABL_BOOT_SPLASH_MAX, &cfg_out, err, sizeof(err)) != 0);
+    assert(pabl_set_boot_splash_fd(fd, PABL_BOOT_SPLASH_EXECUTING, &cfg_out, err, sizeof(err)) == 0);
+    assert(cfg_out.boot_splash_mode == PABL_BOOT_SPLASH_EXECUTING);
+    assert(strcmp(pabl_boot_splash_name(cfg_out.boot_splash_mode), "executing") == 0);
+
+    /* 16. Corrupt byte inside misc+0x1000 -> CORRUPT; boot-splash-set fails closed, arming recovers */
     assert(pread(fd, cur, sizeof(cur), 0) == (ssize_t)sizeof(cur));
     uint8_t cfg_flip = cur[PABL_CFG_MISC_OFFSET + 8] ^ 0x01U;
     assert(pwrite(fd, &cfg_flip, 1, PABL_CFG_MISC_OFFSET + 8) == 1);
     assert(pabl_read_misc_cfg_fd(fd, &cfg_out, &cfg_state, err, sizeof(err)) == 0);
     assert(cfg_state == PABL_CFG_STATE_CORRUPT);
+    assert(pabl_set_boot_splash_fd(fd, PABL_BOOT_SPLASH_STATE_WARN, &cfg_out, err, sizeof(err)) != 0);
     assert(pabl_arm_oneshot_pabl_fd(fd, &cfg_out, err, sizeof(err)) == 0);
     assert(cfg_out.primary_boot_esp == PABL_PRIMARY_BOOT_FASTBOOT);
     assert(cfg_out.one_shot_action == PABL_ONESHOT_FASTBOOT_MENU);

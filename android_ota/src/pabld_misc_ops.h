@@ -27,6 +27,9 @@ int pabld_read_misc_cfg_path(const char *misc_override, pabl_misc_cfg_t *out_cfg
                              int *out_state, char *err, size_t err_sz);
 int pabld_arm_misc_oneshot_pabl_path(const char *misc_override, pabl_misc_cfg_t *out_cfg,
                                      char *err, size_t err_sz);
+int pabld_set_misc_boot_splash_path(const char *misc_override, uint8_t mode,
+                                    pabl_misc_cfg_t *out_cfg,
+                                    char *err, size_t err_sz);
 
 int pabld_read_misc_rtc_anchor_path(const char *misc_override, pabl_rtc_anchor_t *out_anchor,
                                     int *out_state, char *err, size_t err_sz);
@@ -59,6 +62,7 @@ int pabld_cmd_update_hint_set(int argc, char **argv);
 int pabld_cmd_update_hint_dismiss(int argc, char **argv);
 int pabld_cmd_update_hint_clear(int argc, char **argv);
 int pabld_cmd_sync_rtc_anchor(int argc, char **argv);
+int pabld_cmd_boot_splash_set(int argc, char **argv);
 int pabld_cmd_reboot_pabl(int argc, char **argv);
 int pabld_cmd_reboot_system(int argc, char **argv);
 

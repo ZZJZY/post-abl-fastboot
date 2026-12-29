@@ -5,7 +5,15 @@ LIB64_LAYER="$RUN_DIR/lib64_layer"
 LOG_DIR="/data/adb/pabl_ota/logs"
 LOG_FILE="$LOG_DIR/service.log"
 
-echo "- Hot-installing PABL-FB OTA Bridge..."
+if [ -r "$MODDIR/i18n.sh" ]; then
+    # shellcheck disable=SC1091
+    . "$MODDIR/i18n.sh"
+    pabl_i18n_init "$MODDIR/bin/pabld"
+else
+    pabl_t() { printf '%s' "$1"; }
+fi
+
+echo "$(pabl_t hot.starting)"
 
 # 1. Detect active update_engine service name before stopping anything.
 UE_SVC=""
@@ -26,12 +34,12 @@ done
 if [ -x "$MODDIR/bin/pabld" ]; then
     _stop_out="$("$MODDIR/bin/pabld" stop-daemon --timeout-ms 5000 2>&1)"
     _stop_rc=$?
-    echo "- stop-daemon: $_stop_out (rc=$_stop_rc)"
+    echo "$(pabl_t hot.stop_daemon "$_stop_out" "$_stop_rc")"
 fi
 
 # 3. Stop update_engine so its private OverlayFS and by-name tmpfs are torn down before replacing hook .so.
 if [ -n "$UE_SVC" ] && [ "$UE_STATE" != "stopped" ]; then
-    echo "- Stopping $UE_SVC (was $UE_STATE)..."
+    echo "$(pabl_t hot.stopping_ue "$UE_SVC" "$UE_STATE")"
     setprop ctl.stop "$UE_SVC" 2>/dev/null || stop "$UE_SVC" 2>/dev/null || true
     _stopped=0
     if sleep 0.1 2>/dev/null; then
@@ -56,7 +64,7 @@ if [ -n "$UE_SVC" ] && [ "$UE_STATE" != "stopped" ]; then
         done
     fi
     if [ "$_stopped" -ne 1 ]; then
-        echo "! Warning: $UE_SVC did not reach stopped state in time"
+        echo "$(pabl_t hot.ue_stop_warn "$UE_SVC")"
     fi
 fi
 
@@ -111,9 +119,9 @@ if [ -x "$MODDIR/bin/pabld" ]; then
     _ready_out="$("$MODDIR/bin/pabld" wait-ready --timeout-ms 10000 --require-hook 2>&1)"
     _ready_rc=$?
     if [ "$_ready_rc" -eq 0 ]; then
-        echo "- Hot install ready: $_ready_out"
+        echo "$(pabl_t hot.ready "$_ready_out")"
     else
-        echo "! Warning: wait-ready did not confirm hook within 10s: $_ready_out"
+        echo "$(pabl_t hot.wait_warn "$_ready_out")"
     fi
 fi
 
@@ -128,4 +136,4 @@ fi
     "$MODDIR/bin/pabld" status
 } >"$LOG_FILE" 2>&1
 
-echo "- PABL-FB OTA Bridge hot install complete."
+echo "$(pabl_t hot.complete)"

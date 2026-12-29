@@ -120,6 +120,9 @@ extern "C" {
 #define PABL_COLOR_MODE_AUTO        0U
 #define PABL_COLOR_MODE_DARK        1U
 #define PABL_COLOR_MODE_LIGHT       2U
+#define PABL_BOOT_SPLASH_EXECUTING  0U
+#define PABL_BOOT_SPLASH_STATE_WARN 1U
+#define PABL_BOOT_SPLASH_MAX        2U
 #define PABL_ONESHOT_NONE           0U
 #define PABL_ONESHOT_FASTBOOT_MENU  1U
 #define PABL_CFG_STATE_CORRUPT      -1
@@ -205,7 +208,8 @@ typedef struct __attribute__((packed)) {
     uint8_t  license_terms_accepted;
     uint8_t  ui_profile;
     uint8_t  color_mode;
-    uint8_t  reserved[11];
+    uint8_t  boot_splash_mode;
+    uint8_t  reserved[10];
     uint32_t crc32;
 } pabl_misc_cfg_t;
 
@@ -213,6 +217,7 @@ typedef struct __attribute__((packed)) {
 _Static_assert(sizeof(pabl_misc_cfg_t) == 32, "pabl_misc_cfg_t must be 32 bytes");
 _Static_assert(offsetof(pabl_misc_cfg_t, ui_profile) == 15, "pabl_misc_cfg_t ui_profile offset must be 15");
 _Static_assert(offsetof(pabl_misc_cfg_t, color_mode) == 16, "pabl_misc_cfg_t color_mode offset must be 16");
+_Static_assert(offsetof(pabl_misc_cfg_t, boot_splash_mode) == 17, "pabl_misc_cfg_t boot_splash_mode offset must be 17");
 _Static_assert(offsetof(pabl_misc_cfg_t, crc32) == 28, "pabl_misc_cfg_t crc32 offset must be 28");
 #endif
 
@@ -351,10 +356,13 @@ int pabl_flash_front_pabl_fd(int fd, const uint8_t *img_buf, size_t img_size, ui
 
 /* misc_hint.c */
 const char *pabl_primary_boot_name(uint8_t target);
+const char *pabl_boot_splash_name(uint8_t mode);
 int pabl_read_misc_cfg_fd(int fd, pabl_misc_cfg_t *out_cfg, int *out_state,
                           char *err, size_t err_sz);
 int pabl_arm_oneshot_pabl_fd(int fd, pabl_misc_cfg_t *out_cfg,
                              char *err, size_t err_sz);
+int pabl_set_boot_splash_fd(int fd, uint8_t mode, pabl_misc_cfg_t *out_cfg,
+                            char *err, size_t err_sz);
 int pabl_prop_requests_pabl_reboot(const char *prop_name, const char *prop_val);
 int pabl_extract_kmsg_powerctl(const char *kmsg_record, char *out_val, size_t out_sz);
 int pabl_powerctl_is_shutdown_cmd(const char *val);

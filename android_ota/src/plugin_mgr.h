@@ -2,6 +2,7 @@
 #define PABL_PLUGIN_MGR_H
 
 #include "common.h"
+#include "pabld_i18n_gen.h"
 
 #include <limits.h>
 #include <stddef.h>
@@ -105,6 +106,7 @@ typedef struct {
     int             ksud_restore_init_boot;
     int             ksud_patch_ota;
     char            ksud_kmi[64];
+    char            locale[32];
     char            fail_stage[64];
     char            fail_plugin[64];
     char            fail_code[48];
@@ -136,8 +138,10 @@ typedef struct {
 } pabl_plugin_state_snap_t;
 
 typedef void (*pabl_plugin_log_fn_t)(const char *level, const char *fmt, ...);
+typedef pabl_core_lang_t (*pabl_notify_lang_fn_t)(void);
 
 void pabl_plugin_set_logger(pabl_plugin_log_fn_t fn);
+void pabl_notify_set_lang_fn(pabl_notify_lang_fn_t fn);
 
 const char *pabl_event_name(pabl_event_id_t ev);
 int pabl_event_from_name(const char *name, pabl_event_id_t *out_ev);

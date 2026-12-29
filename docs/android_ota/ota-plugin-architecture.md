@@ -94,7 +94,7 @@ managed_partitions=init_boot
 - `PABL_MOD_DIR`、`PABL_DATA_DIR`、`PABL_RUN_DIR`
 - `PABL_PLUGIN_ID`、`PABL_PLUGIN_DIR`、`PABL_PLUGIN_DATA_DIR`
 - `PABL_ACTIVE_SLOT`（`a`/`b`）、`PABL_ACTIVE_SUFFIX`（`_a`/`_b`）、`PABL_TARGET_SLOT`、`PABL_TARGET_SUFFIX`
-- `PABL_BYNAME_DIR`（始终指向真实物理分区目录）、`PABL_DEVICE_KEY`
+- `PABL_BYNAME_DIR`（始终指向真实物理分区目录）、`PABL_DEVICE_KEY`、`PABL_LOCALE`（按 `config.conf` > 系统语言属性 > 默认 `en-US` 解析的原始 BCP-47 语言标签，供插件自行实现通知与输出国际化）
 - 失败事件附加：`PABL_FAIL_STAGE`、`PABL_FAIL_PLUGIN`、`PABL_FAIL_CODE`、`PABL_FAIL_MSG`
 
 ## 辅助 CLI 原语与本地调试
@@ -127,7 +127,7 @@ managed_partitions=init_boot
   - `exec_files=<csv>`（可选，附加需要标记为 `0755` 的相对路径二进制列表；安装器同时会自动识别 `customize.sh`、`plugin.conf` 的 `entry`、`*.sh`、ELF 魔数与 `#!` 脚本头并赋予 `0755`，即使在 Windows 上打包丢失 UNIX 权限位也能正常执行）
   - `customize_timeout_sec=<5..120>`（可选，默认 90 秒）
 - 安装期自举脚本 `customize.sh`（可选，位于插件根目录）：
-  - 安装器强制赋予 `0755` 权限（`root:root`），自动规范化 CRLF 为 LF，并注入 `PABL_NONINTERACTIVE=1`、`PABL_INSTALL_MODE=1`、`PABL_PLUGIN_ID`、`PABL_PLUGIN_DIR`、`PABL_PLUGIN_DATA_DIR`、`PABL_DATA_DIR`、`PABL_BIN`、`PABL_ACTIVE_SLOT`、`PABL_BYNAME_DIR`、`PABL_DEVICE_KEY` 等环境变量。
+  - 安装器强制赋予 `0755` 权限（`root:root`），自动规范化 CRLF 为 LF，并注入 `PABL_NONINTERACTIVE=1`、`PABL_INSTALL_MODE=1`、`PABL_PLUGIN_ID`、`PABL_PLUGIN_DIR`、`PABL_PLUGIN_DATA_DIR`、`PABL_DATA_DIR`、`PABL_BIN`、`PABL_ACTIVE_SLOT`、`PABL_BYNAME_DIR`、`PABL_DEVICE_KEY`、`PABL_LOCALE` 等环境变量（插件安装脚本自身输出的国际化由插件按 `PABL_LOCALE` 自行处理）。
   - 严禁任何交互操作：`stdin` 强制重定向至 `/dev/null`，禁止监听音量键或阻塞等待用户输入；全部可调选项应通过 `settings.schema.json` 或 `web/index.html` 在 WebUI 中提供。
   - 失败自动回滚：若 `customize.sh` 返回非 0 退出码或超时（进程组 `SIGTERM` -> `SIGKILL` 回收），首次安装将清理已解压目录，升级覆盖将自动还原旧版插件目录。
 

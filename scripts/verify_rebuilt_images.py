@@ -779,6 +779,12 @@ def verify_universal_core(
         b"PABL-FB Executing - Press Power + Vol- to force reset if the screen freezes for 30s+\x00",
         "PABL-FB 正在运行 - 若卡屏超过 30 秒，请长按电源键 + 音量减强制重启".encode("utf-8") + b"\x00",
         b"BootExecutingBanner:",
+        b"oem set-boot-splash\x00",
+        b"boot-splash\x00",
+        b"GREEN STATE\x00",
+        b"ORANGE STATE\x00",
+        b"Press Power key to continue immediately\x00",
+        "按电源键立即继续启动".encode("utf-8") + b"\x00",
         b"Avoid flashing between 00:00 and 06:00!",
         b"LinuxLoader: first-boot license terms not yet accepted; showing prompt\n",
         b"LinuxLoader: license terms declined; entering stock-restore-only Fastboot\n",
@@ -841,6 +847,7 @@ def verify_universal_core(
         )
     if supports_no_avb:
         core_ll_strings.extend([
+            b"BootStateWarn:",
             b"[Fastboot] Cleared RPMB rollback indices: 0..31 (no reboot)\n",
             b"[Fastboot] FRP OEM Unlock Switch: 0x%02x (%a)\n",
             b"[Fastboot] Flashing Unlock is not allowed (FRP=%u, status=%r)\n",

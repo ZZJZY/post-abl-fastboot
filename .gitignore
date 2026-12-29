@@ -14,6 +14,8 @@
 /output/
 /android_ota/build/
 /android_ota/output/
+/android_ota/module_template/webroot/miuix/
+/android_ota/webui_src/node_modules/
 /tools/fastboot_ui_sim/build/
 /tools/fastboot_ui_sim/sim_config.local.json
 /src_overlay/patches/

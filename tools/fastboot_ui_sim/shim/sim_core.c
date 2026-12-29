@@ -135,6 +135,7 @@ typedef struct {
   UINT8            UiLanguage;
   UINT8            UiProfile;
   UINT8            ColorMode;
+  UINT8            BootSplashMode;
   BOOLEAN          ScreenLogEnabled;
   BOOLEAN          KeypadAvailable;
 
@@ -1650,6 +1651,7 @@ static void SyncConfigToVirtualStorage (void) {
                 : 1U;
   cfg[15] = gCfg.UiProfile;
   cfg[16] = gCfg.ColorMode;
+  cfg[17] = gCfg.BootSplashMode;
   uint32_t crc = CalcCrc32Bytes (cfg, 28);
   memcpy (cfg + 28, &crc, 4);
 
@@ -1826,6 +1828,10 @@ static void ResetAndRedrawMenu (void) {
       DisplayBootExecutingOverlay ();
     } else if (strcmp (gCfg.SceneMode, "boot_update") == 0) {
       DisplayBootUpdateHintOverlay ();
+    } else if (strcmp (gCfg.SceneMode, "boot_green_state") == 0) {
+      RenderBootStateWarningFrame (FALSE, 5U);
+    } else if (strcmp (gCfg.SceneMode, "boot_orange_state") == 0) {
+      RenderBootStateWarningFrame (TRUE, 5U);
     }
   }
 }
@@ -1947,9 +1953,9 @@ static void EmitStateJson (BOOLEAN Ok, const char *ErrMsg) {
                          : PablI18nGetLanguage ();
   printf (",\"ui_language\":%u,\"active_ui_language\":%u,\"primary_boot_target\":%u",
           GetUiLanguage (), activeLang, GetPrimaryBootTarget ());
-  printf (",\"ui_profile\":%u,\"active_ui_profile\":%u,\"color_mode\":%u,\"keypad_available\":%s",
+  printf (",\"ui_profile\":%u,\"active_ui_profile\":%u,\"color_mode\":%u,\"boot_splash_mode\":%u,\"keypad_available\":%s",
           GetUiProfileConfig (), GetFastbootActiveUiProfile (),
-          GetColorModeConfig (),
+          GetColorModeConfig (), GetBootSplashModeConfig (),
           gCfg.KeypadAvailable ? "true" : "false");
   printf (",\"terms_accepted\":%s,\"terms_declined\":%s,\"terms_delay_elapsed\":%s",
           IsLicenseTermsAccepted () ? "true" : "false",
@@ -2019,6 +2025,7 @@ static void InitDefaultConfig (UINT32 W, UINT32 H, const char *FbPath) {
   gCfg.UiLanguage = PABL_UI_LANG_EN;
   gCfg.UiProfile = PABL_UI_PROFILE_AUTO;
   gCfg.ColorMode = PABL_COLOR_MODE_AUTO;
+  gCfg.BootSplashMode = PABL_BOOT_SPLASH_EXECUTING;
   gCfg.ScreenLogEnabled = TRUE;
   gCfg.KeypadAvailable = TRUE;
 
@@ -2097,6 +2104,7 @@ static void SetConfigKV (const char *Key, const char *Val) {
   else if (strcmp (Key, "ui_language") == 0) gCfg.UiLanguage = (UINT8)strtoul (Val, NULL, 10);
   else if (strcmp (Key, "ui_profile") == 0) gCfg.UiProfile = (UINT8)strtoul (Val, NULL, 10);
   else if (strcmp (Key, "color_mode") == 0) gCfg.ColorMode = (UINT8)strtoul (Val, NULL, 10);
+  else if (strcmp (Key, "boot_splash_mode") == 0) gCfg.BootSplashMode = (UINT8)strtoul (Val, NULL, 10);
   else if (strcmp (Key, "screen_log_enabled") == 0) gCfg.ScreenLogEnabled = ParseBoolVal (Val);
   else if (strcmp (Key, "keypad_available") == 0) gCfg.KeypadAvailable = ParseBoolVal (Val);
   else if (strcmp (Key, "update_available") == 0) gCfg.UpdateAvailable = ParseBoolVal (Val);
@@ -2124,6 +2132,8 @@ static void SetConfigKV (const char *Key, const char *Val) {
     if (strcmp (Val, "boot_clean") == 0 ||
         strcmp (Val, "boot_executing") == 0 ||
         strcmp (Val, "boot_update") == 0 ||
+        strcmp (Val, "boot_green_state") == 0 ||
+        strcmp (Val, "boot_orange_state") == 0 ||
         strcmp (Val, "license_terms") == 0 ||
         strcmp (Val, "fastboot_declined") == 0) {
       snprintf (gCfg.SceneMode, sizeof (gCfg.SceneMode), "%s", Val);

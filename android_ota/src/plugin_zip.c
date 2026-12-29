@@ -453,6 +453,7 @@ static int run_plugin_customize(const pabl_plugin_paths_t *paths,
                                 int active_slot,
                                 const char *byname_dir,
                                 const char *device_key,
+                                const char *locale,
                                 int timeout_sec,
                                 char *err,
                                 size_t err_sz)
@@ -517,6 +518,7 @@ static int run_plugin_customize(const pabl_plugin_paths_t *paths,
         setenv("PABL_TARGET_SUFFIX", (active_slot == 0) ? "_b" : "_a", 1);
         setenv("PABL_BYNAME_DIR", (byname_dir && byname_dir[0]) ? byname_dir : PABL_BYNAME_DIR_A, 1);
         setenv("PABL_DEVICE_KEY", (device_key && device_key[0]) ? device_key : "unknown", 1);
+        setenv("PABL_LOCALE", (locale && locale[0]) ? locale : "en-US", 1);
         if (paths->host_test_mode) {
             setenv("PABL_HOST_TEST", "1", 1);
         }
@@ -668,6 +670,7 @@ int pabl_plugin_install_zip(const pabl_plugin_paths_t *paths,
                             int active_slot,
                             const char *byname_dir,
                             const char *device_key,
+                            const char *locale,
                             pabl_plugin_install_result_t *out_res,
                             char *err,
                             size_t err_sz)
@@ -1056,7 +1059,7 @@ int pabl_plugin_install_zip(const pabl_plugin_paths_t *paths,
         fflush(stdout);
 
         if (run_plugin_customize(paths, prop.id, final_dir, cust_abs,
-                                 active_slot, byname_dir, device_key,
+                                 active_slot, byname_dir, device_key, locale,
                                  prop.customize_timeout_sec, err, err_sz) != 0) {
             printf("! Installation script failed; rolling back plugin '%s'...\n", prop.id);
             fflush(stdout);

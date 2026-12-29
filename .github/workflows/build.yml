@@ -212,6 +212,8 @@ jobs:
     if: needs.prepare.outputs.has_targets == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      PYTHONNOUSERSITE: "1"
     permissions:
       contents: read
     strategy:
@@ -341,7 +343,7 @@ jobs:
             exit 1
           fi
           test -s "${SEED_PATH}"
-          python3 scripts/extract_dxe.py \
+          "${WORK_DIR}/venv/bin/python3" scripts/extract_dxe.py \
             --device "${{ matrix.target.spec }}" \
             --firmware "${SEED_PATH}"
 
@@ -397,6 +399,19 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends clang llvm zlib1g-dev python3 curl unzip
+
+      - name: Set up Node.js for WebUI build
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "android_ota/webui_src/package-lock.json"
+
+      - name: Verify Node.js & npm
+        run: |
+          which node npm
+          node -v
+          npm -v
 
       - name: Check preinstalled pinned Android NDK
         id: check-ndk

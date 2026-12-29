@@ -88,7 +88,16 @@ WATCHED_HEADERS = [
     SRC_OVERLAY / "Platforms" / "QcomModulePkg" / "Library" / "OemPlatformLib" / "OemPlatformLibNull.c",
 ]
 
-VALID_SCENE_MODES = ("fastboot", "license_terms", "fastboot_declined", "boot_executing", "boot_update", "boot_clean")
+VALID_SCENE_MODES = (
+    "fastboot",
+    "license_terms",
+    "fastboot_declined",
+    "boot_executing",
+    "boot_green_state",
+    "boot_orange_state",
+    "boot_update",
+    "boot_clean",
+)
 VALID_SPLASH_SOURCES = ("auto", "custom", "none")
 
 SYNC_KEYS_BOOL = (
@@ -120,6 +129,7 @@ SYNC_KEYS_INT = (
     "ui_language",
     "ui_profile",
     "color_mode",
+    "boot_splash_mode",
     "update_ver_code",
     "trailing_boot_kb",
     "trailing_boot_hdr_ver",
@@ -160,6 +170,7 @@ CONFIG_KEY_ORDER = [
     "ui_language",
     "ui_profile",
     "color_mode",
+    "boot_splash_mode",
     "screen_log_enabled",
     "keypad_available",
     "update_available",
@@ -368,6 +379,7 @@ def default_config(presets: Dict[str, Dict[str, Any]], device_spec: Optional[str
         "ui_language": 0,
         "ui_profile": 0,
         "color_mode": 0,
+        "boot_splash_mode": 0,
         "screen_log_enabled": True,
         "keypad_available": True,
         "update_available": False,
@@ -792,6 +804,7 @@ class SimulatorSession:
         self.config["ui_language"] = int(rt.get("ui_language", self.config["ui_language"]))
         self.config["ui_profile"] = int(rt.get("ui_profile", self.config["ui_profile"]))
         self.config["color_mode"] = int(rt.get("color_mode", self.config["color_mode"]))
+        self.config["boot_splash_mode"] = int(rt.get("boot_splash_mode", self.config["boot_splash_mode"]))
         self.config["primary_boot_target"] = int(rt.get("primary_boot_target", self.config["primary_boot_target"]))
         self.config["is_unlocked"] = bool(rt.get("is_unlocked", self.config["is_unlocked"]))
         self.config["is_unlock_critical"] = bool(rt.get("is_unlock_critical", self.config["is_unlock_critical"]))

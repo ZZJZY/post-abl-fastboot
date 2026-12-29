@@ -38,7 +38,7 @@ BDS 阶段移除多余启动项，直接引导 `LinuxLoader.efi`。图形化 Fas
 - 一级主菜单采用横竖屏自适应的等尺寸 Metro 大磁贴布局（选中磁贴不作缩放变形，以纯高亮底色 + 前景反色标识焦点，并在加高后的底部详情行实时展示当前项说明；顶栏支持大号标题、矢量 Logo 与 Slogan 排版并在窄屏自动按分隔符换行；横屏设备按单行横向排布且磁贴高度占据顶栏到底部详情行之间空间的 85%，竖屏设备切换为紧凑半高全宽纵向堆叠磁贴），包含 5 个入口：`START`、`Reboot Options`、`RPMB Options`（`PcdPablNoAvbSupported == FALSE` 时隐藏）、`Device Info`、`PABL Settings`。
 - `Reboot Options` 二级磁贴菜单收纳 `PABL-FB`、`Bootloader`、`Recovery`、`FastbootD`、`Android`、`UEFI ESP`、`9008 (EDL)`、`Power Off` 与 `Back`；磁贴超出视口时随音量键即时平移（横屏左右滚动、竖屏上下滚动，无过渡动画）并在边缘绘制方向指示角标。
 - `Device Info` 二级页不再使用表格边框，改为逐行展示单个键与对应值并按最长键宽动态对齐场宽（含硬件规格、序列号、槽位、尾随启动、区域锁、Super 健康度与电池电压）；同时一级主菜单保留紧凑状态摘要并在触发低电量、OTA 更新或深夜提示时即时展示告警条。
-- `PABL Settings` 二级磁贴菜单收纳 `Primary Boot OS`、`Language`、`UI Mode`、条件显示的 `AVB2 Passthrough` / `NO_AVB ORANGE` 开关、`User Agreement`（免倒计时查阅非商业许可协议，支持右上角切换中英阅读语言并返回设置页）以及 `Color Mode`（在 `Auto (RTC)`、`Dark`、`Light` 之间持久化循环切换并即时重绘主题）。
+- `PABL Settings` 二级磁贴菜单收纳 `Primary Boot OS`、`Language`、`UI Mode`、条件显示的 `AVB2 Passthrough` / `NO_AVB ORANGE` 开关、`User Agreement`（免倒计时查阅非商业许可协议，支持右上角切换中英阅读语言并返回设置页）、条件显示的 `Boot Prompt`（仅 `NO_AVB` 设备可见，在运行横幅与 AOSP 5 秒状态提示之间切换）以及 `Color Mode`（在 `Auto (RTC)`、`Dark`、`Light` 之间持久化循环切换并即时重绘主题）。
 - 所有破坏性确认页（Bootloader 解锁/回锁、关键分区解锁/回锁、清零防回滚索引、切换区域锁、切换校验启动模式）、首次启动用户协议页（标题栏右上角含可循环聚焦的紧凑语言切换钮）及拒绝协议后的恢复原厂模式页均不使用磁贴布局，统一采用上半部 Breed 红色边框警告框 + 底部纵向堆叠矩形按钮。
 
 ### 双语抗锯齿字库与 RTC 日夜双色主题（`PablI18nLib` / `PablCanvas`）
@@ -75,7 +75,7 @@ UFS `misc` 分区按偏移物理隔离各类跨层状态（完整字节偏移表
 | 偏移 | 区域 / 结构 | 读写方 | 用途 |
 | --- | --- | --- | --- |
 | `0x0000` | AOSP BCB | 标准 / PABL-FB | `Recovery` 与 `FastbootD` 引导标志 |
-| `0x1000` | `POST_ABL_MISC_CFG`（`'PABL'`） | PABL-FB 读写 / `pabld` 读写 | 默认启动目标（`pabl` / `esp` / `android`）、屏幕日志开关、早期内核日志开关（`ramoops`）、界面语言、UI 模式、色彩模式、`AVB2 Passthrough` / `NO_AVB ORANGE` 开关、一次性跳转标志（启动后即清零） |
+| `0x1000` | `POST_ABL_MISC_CFG`（`'PABL'`） | PABL-FB 读写 / `pabld` 读写 | 默认启动目标（`pabl` / `esp` / `android`）、屏幕日志开关、早期内核日志开关（`ramoops`）、界面语言、UI 模式、色彩模式、开机提示枚举（`0x00` 运行横幅 / `0x01` AOSP 5 秒状态提示）、`AVB2 Passthrough` / `NO_AVB ORANGE` 开关、一次性跳转标志（启动后即清零） |
 | `0x2000` | `PABL_UPDATE_HINT`（`'PABU'`） | `pabld` 写 / PABL-FB 只读 | 远端最新版本与忽略版本，驱动开机更新提示横幅与菜单 `[Update: ...]` 标记 |
 | `0x2100` | `PABL_RTC_ANCHOR`（`'PABR'`） | `pabld` 写 / PABL-FB 只读 | 配合 PMIC RTC 原始计数器推算本地时间，驱动 GUI 日夜双色主题（`07:00–17:59` 浅色，其余时段或无锚点纯黑深色）并在 `00:00–05:59` 显示深夜刷机提示 |
 | `0x2200` | `PABL_BOOT_VER_STAMP`（`'PABV'`） | PABL-FB 写 / `pabld` 只读 | 跨层传递当前 PABL-FB 版本，避免向全局可读的 `ro.boot.*` 暴露引导器特征（内容未变时跳过写盘） |
@@ -86,7 +86,7 @@ UFS `misc` 分区按偏移物理隔离各类跨层状态（完整字节偏移表
 启动判定与提示要点：
 
 - 进菜单快捷键默认 `Vol Down`（小米设备覆写为 `Vol Up + Vol Down`）。当检测到 BCB 或原厂 ABL 传递的 Recovery 特征且未按住快捷键或触发 `oem reboot-post-abl` 时，无论默认启动项为何，均直接尝试通过尾随内核引导 Recovery。
-- 启动早期会先备份原厂开机 Logo 并默认保持屏显静默；交接 Linux 内核前恢复纯净 Logo 以清除运行提示与屏显日志，若检测到有效且未忽略的更新，再居中绘制黄色更新提示横幅。
+- 启动早期会先备份原厂开机 Logo 并默认保持屏显静默；`misc+0x1000` 开机提示设为 `0x01`（`state-warn`）且设备处于 `NO_AVB` 模式时，启动 Android/Recovery 交接内核前会以纯黑 AOSP 风格显示阻塞 5 秒的 `GREEN STATE`（已上锁或 Spoof GREEN）或 `ORANGE STATE`（已解锁且开启 ORANGE 兼容模式）提示，按一次电源键可立即继续启动，倒计时期间持续喂狗并结束后自动恢复原厂 Logo；AVB2 Passthrough 设备不支持该画面，始终保持 `PABL-FB Executing` 横幅。交接 Linux 内核前恢复纯净 Logo 以清除运行提示与屏显日志，若检测到有效且未忽略的更新，再居中绘制黄色更新提示横幅。
 - 版本名与线性提交计数版本号生成规则见 [编译与刷机指引](build-and-flashing.md)。
 
 ## 尾随内核容器布局（`boot_a` / `boot_b`）

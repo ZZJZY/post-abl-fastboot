@@ -75,9 +75,13 @@ output/
 - 如需绕过派发器直接调试单机固件，亦可直接调用 `scripts/build_device.sh --device <soc>/<device> [--clean | --incremental]`（保留 `BUILD_SOC`、`TARGET_DEVICE`、`BUILD_TARGET`、`BUILD_FLAVOR`、`BUILD_VARIANT`、`GENERATE_UPDATE_JSON`、`EXPORT_PATCH` 等环境变量）。
 
 ```bash
-# 1. 首次初始化 WSL2 构建环境（克隆 mu_aloha_platforms、安装 Python 3.11 依赖与 nuget）
+# 1. 首次初始化 WSL2 构建环境（克隆 mu_aloha_platforms、创建隔离的 $WORK_DIR/venv 并安装 Python 3.11 依赖、nuget 与 Linux Node.js LTS）
 bash scripts/setup_wsl_env.sh
+```
 
+所有 EDK2 / Stuart Python 依赖（`edk2-pytool-extensions`、`edk2-pytool-library`、`cryptography`、`xmlschema`、`fdt`、`backports.zstd` 等）均通过 `scripts/setup_wsl_env.sh` 严格隔离安装于 `$WORK_DIR/venv`（默认 `$HOME/edkii_tb522_work/venv`，禁用系统与 `~/.local` user-site 包），不要使用 `pip install --user` 安装 EDK2 依赖，以免新版 `cryptography` 遮蔽 Ubuntu 系统 `python3-cryptography` 并导致 `landscape-sysinfo` 等系统工具报错。`scripts/build_device.sh` 在执行提取检查与编译前会自动校验并激活该虚拟环境；手动运行 `scripts/extract_dxe.py` 或 `scripts/payload_extract.py` 处理 zstd 压缩 OTA 包时，也可直接使用 `$HOME/edkii_tb522_work/venv/bin/python3`。
+
+```bash
 # 2. 查看全部可用构建目标
 bash scripts/build.sh --list-targets
 

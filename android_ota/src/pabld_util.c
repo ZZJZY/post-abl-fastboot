@@ -1705,27 +1705,31 @@ int pabld_connect_unix_sock_with_timeout(const char *sock_path, int timeout_sec)
     return fd;
 }
 
-int pabld_send_daemon_reload(char *reply_buf, size_t reply_sz)
+static int write_all_fd(int fd, const char *buf, size_t len)
+{
+    size_t off = 0;
+    while (off < len) {
+        ssize_t n = write(fd, buf + off, len - off);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            return -1;
+        }
+        if (n == 0) return -1;
+        off += (size_t)n;
+    }
+    return 0;
+}
+
+static int send_single_reload_cmd(const char *cmd, int timeout_sec,
+                                  char *reply_buf, size_t reply_sz)
 {
     if (reply_buf && reply_sz) reply_buf[0] = '\0';
-    int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
-    if (fd < 0) return -1;
-
-    struct timeval tv;
-    tv.tv_sec = 30;
-    tv.tv_usec = 0;
-    (void)setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
-    (void)setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
-
-    struct sockaddr_un addr;
-    memset(&addr, 0, sizeof(addr));
-    addr.sun_family = AF_UNIX;
-    snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", PABL_SOCK_PATH);
-    if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
-        close(fd);
+    int fd = pabld_connect_unix_sock_with_timeout(PABL_SOCK_PATH, timeout_sec);
+    if (fd < 0) {
         return 1; /* daemon offline */
     }
-    if (write(fd, "RELOAD\n", 7) != 7) {
+    size_t clen = strlen(cmd);
+    if (write_all_fd(fd, cmd, clen) != 0) {
         close(fd);
         return -1;
     }
@@ -1737,4 +1741,100 @@ int pabld_send_daemon_reload(char *reply_buf, size_t reply_sz)
     char *t = pabld_trim_ws(resp);
     if (reply_buf && reply_sz) snprintf(reply_buf, reply_sz, "%s", t);
     return (strncmp(t, "OK", 2) == 0) ? 0 : -1;
+}
+
+int pabld_send_daemon_reload_ex(int async_mode, char *reply_buf, size_t reply_sz)
+{
+    if (async_mode) {
+        char tmp_reply[256] = {0};
+        int rc = send_single_reload_cmd("RELOAD_ASYNC\n", 5, tmp_reply, sizeof(tmp_reply));
+        if (rc == 0 || rc == 1) {
+            if (reply_buf && reply_sz) snprintf(reply_buf, reply_sz, "%s", tmp_reply);
+            return rc;
+        }
+        /* Automatic fallback for pre-reboot daemon that only knows synchronous RELOAD */
+        if (strstr(tmp_reply, "unknown command") != NULL) {
+            return send_single_reload_cmd("RELOAD\n", 30, reply_buf, reply_sz);
+        }
+        if (reply_buf && reply_sz) snprintf(reply_buf, reply_sz, "%s", tmp_reply);
+        return rc;
+    }
+    return send_single_reload_cmd("RELOAD\n", 30, reply_buf, reply_sz);
+}
+
+int pabld_send_daemon_reload(char *reply_buf, size_t reply_sz)
+{
+    return pabld_send_daemon_reload_ex(0, reply_buf, reply_sz);
+}
+
+int pabld_send_daemon_batch(const char *sock_path,
+                            const char *const *cmds,
+                            size_t cmd_cnt,
+                            char *out_buf,
+                            size_t out_sz)
+{
+    if (out_buf && out_sz) out_buf[0] = '\0';
+    if (!cmds || cmd_cnt == 0 || cmd_cnt > 64U) {
+        if (out_buf && out_sz) snprintf(out_buf, out_sz, "ERR invalid batch count\n");
+        return -1;
+    }
+    const char *spath = (sock_path && sock_path[0]) ? sock_path : PABL_SOCK_PATH;
+    int fd = pabld_connect_unix_sock_with_timeout(spath, 30);
+    if (fd < 0) {
+        return 1; /* daemon offline */
+    }
+
+    char payload[16384];
+    size_t off = 0;
+    int w = snprintf(payload, sizeof(payload), "BATCH\n");
+    if (w < 0 || (size_t)w >= sizeof(payload)) {
+        close(fd);
+        return -1;
+    }
+    off = (size_t)w;
+
+    for (size_t i = 0; i < cmd_cnt; i++) {
+        if (!cmds[i] || !cmds[i][0] || strchr(cmds[i], '\n') || strchr(cmds[i], '\r')) {
+            close(fd);
+            if (out_buf && out_sz) snprintf(out_buf, out_sz, "ERR invalid batch line %zu\n", i);
+            return -1;
+        }
+        w = snprintf(payload + off, sizeof(payload) - off, "%s\n", cmds[i]);
+        if (w < 0 || (size_t)w >= sizeof(payload) - off) {
+            close(fd);
+            if (out_buf && out_sz) snprintf(out_buf, out_sz, "ERR batch payload too large\n");
+            return -1;
+        }
+        off += (size_t)w;
+    }
+    w = snprintf(payload + off, sizeof(payload) - off, "END\n");
+    if (w < 0 || (size_t)w >= sizeof(payload) - off) {
+        close(fd);
+        if (out_buf && out_sz) snprintf(out_buf, out_sz, "ERR batch payload too large\n");
+        return -1;
+    }
+    off += (size_t)w;
+
+    if (write_all_fd(fd, payload, off) != 0) {
+        close(fd);
+        return -1;
+    }
+
+    char resp[32768];
+    size_t rlen = 0;
+    while (rlen + 1 < sizeof(resp)) {
+        ssize_t n = read(fd, resp + rlen, sizeof(resp) - 1 - rlen);
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            break;
+        }
+        if (n == 0) break;
+        rlen += (size_t)n;
+    }
+    close(fd);
+    resp[rlen] = '\0';
+    if (out_buf && out_sz) {
+        snprintf(out_buf, out_sz, "%s", resp);
+    }
+    return (strncmp(resp, "OK BATCH ", 9) == 0) ? 0 : -1;
 }
