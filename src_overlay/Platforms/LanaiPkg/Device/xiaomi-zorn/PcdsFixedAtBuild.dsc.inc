@@ -19,6 +19,9 @@
   gAndromedaPkgTokenSpaceGuid.PcdBootHwWdogGuard|TRUE
   gQcomTokenSpaceGuid.PcdPablNoAvbSupported|TRUE
 
+  # Top safe-area inset for centered punch-hole camera cutout (1440x3200)
+  gQcomTokenSpaceGuid.PcdPablTopSafeAreaPx|120
+
 [PcdsDynamicDefault.common]
   gEfiMdeModulePkgTokenSpaceGuid.PcdVideoHorizontalResolution|1440
   gEfiMdeModulePkgTokenSpaceGuid.PcdVideoVerticalResolution|3200
