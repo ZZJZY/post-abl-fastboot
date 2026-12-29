@@ -82,7 +82,7 @@
 #include <Library/UpdateDeviceTree.h>
 #include <Uefi.h>
 
-#define CONFIRM_MAX_PARAGRAPHS 4U
+#define CONFIRM_MAX_PARAGRAPHS 8U
 #define CONFIRM_OPTION_NUM     2U
 #define LICENSE_OPTION_NUM     3U
 #define LICENSE_ACCEPT_OPT_IDX 1U
@@ -97,13 +97,19 @@ STATIC UNLOCK_INFO mUnlockInfo[] = {
   [DISPLAY_MENU_UNLOCK_CRITICAL] = {UNLOCK_CRITICAL, TRUE},
 };
 
+typedef enum {
+  PABL_MODAL_PARA_NORMAL = 0,
+  PABL_MODAL_PARA_WARN,
+  PABL_MODAL_PARA_DANGER,
+  PABL_MODAL_PARA_MUTED
+} PABL_MODAL_PARA_STYLE;
+
 typedef struct {
-  CHAR8         Title[128];
-  CHAR8         Paragraphs[CONFIRM_MAX_PARAGRAPHS][MAX_MSG_SIZE];
-  BOOLEAN       ParaAlertBox[CONFIRM_MAX_PARAGRAPHS];
-  BOOLEAN       ParaDangerText[CONFIRM_MAX_PARAGRAPHS];
-  UINT32        ParaCount;
-  MENU_MSG_INFO Options[3];
+  CHAR8                 Title[128];
+  CHAR8                 Paragraphs[CONFIRM_MAX_PARAGRAPHS][MAX_MSG_SIZE];
+  PABL_MODAL_PARA_STYLE ParaStyle[CONFIRM_MAX_PARAGRAPHS];
+  UINT32                ParaCount;
+  MENU_MSG_INFO         Options[3];
 } PABL_MODAL_STATE;
 
 STATIC PABL_MODAL_STATE mModalState;
@@ -112,6 +118,7 @@ STATIC BOOLEAN          mPendingVbModeTargetEnable = FALSE;
 STATIC UINT64  mLicenseTermsStartMs = 0ULL;
 STATIC UINT32  mLicenseTermsLastRemSec = 0xFFFFFFFFU;
 STATIC BOOLEAN mLicenseTermsFromFastboot = FALSE;
+STATIC BOOLEAN mLicenseTermsReviewMode = FALSE;
 STATIC BOOLEAN mLicenseTermsPersistFailed = FALSE;
 STATIC UINT8   mLicenseTermsLang = PABL_UI_LANG_ZH;
 
@@ -230,9 +237,8 @@ SetModalOption (
 
 STATIC VOID
 AddModalParagraph (
-  IN CONST CHAR8 *Text,
-  IN BOOLEAN      IsAlertBox,
-  IN BOOLEAN      IsDangerText
+  IN CONST CHAR8          *Text,
+  IN PABL_MODAL_PARA_STYLE Style
   )
 {
   UINT32 Idx = mModalState.ParaCount;
@@ -246,8 +252,7 @@ AddModalParagraph (
                  sizeof (mModalState.Paragraphs[Idx]),
                  Text,
                  sizeof (mModalState.Paragraphs[Idx]) - 1U);
-  mModalState.ParaAlertBox[Idx] = IsAlertBox;
-  mModalState.ParaDangerText[Idx] = IsDangerText;
+  mModalState.ParaStyle[Idx] = Style;
   mModalState.ParaCount++;
 }
 
@@ -263,50 +268,68 @@ MeasureOrDrawModalBody (
   )
 {
   INT32  CurY = BodyY;
-  INT32  ParaGap = (INT32)(FontPx / 3U) + 4;
+  INT32  LineGap = (INT32)(FontPx / 5U);
+  INT32  ParaGap = (INT32)((FontPx * 45U) / 100U);
   UINT32 i;
 
+  if (LineGap < 3) {
+    LineGap = 3;
+  } else if (LineGap > 14) {
+    LineGap = 14;
+  }
+  if (ParaGap < 10) {
+    ParaGap = 10;
+  } else if (ParaGap > 36) {
+    ParaGap = 36;
+  }
+
   for (i = 0U; i < mModalState.ParaCount; i++) {
-    INT32 RemH = (BodyY + BodyMaxH) - CurY;
-    if (RemH < (INT32)PablCanvasLineHeight (FontPx)) {
+    INT32                         RemH = 0;
+    BOOLEAN                       Bold = FALSE;
+    EFI_GRAPHICS_OUTPUT_BLT_PIXEL Col = PablRgb (0, 0, 0);
+    INT32                         TextH;
+
+    if (!MeasureOnly) {
+      RemH = (BodyY + BodyMaxH) - CurY;
+      if (RemH < (INT32)PablCanvasLineHeight (FontPx)) {
+        break;
+      }
+    }
+
+    switch (mModalState.ParaStyle[i]) {
+    case PABL_MODAL_PARA_DANGER:
+      Bold = TRUE;
+      if (Ctx != NULL) {
+        Col = Ctx->Theme.SemanticErr;
+      }
+      break;
+    case PABL_MODAL_PARA_WARN:
+      Bold = TRUE;
+      if (Ctx != NULL) {
+        Col = Ctx->Theme.SemanticWarn;
+      }
+      break;
+    case PABL_MODAL_PARA_MUTED:
+      Bold = FALSE;
+      if (Ctx != NULL) {
+        Col = Ctx->Theme.TextSecondary;
+      }
+      break;
+    case PABL_MODAL_PARA_NORMAL:
+    default:
+      Bold = FALSE;
+      if (Ctx != NULL) {
+        Col = Ctx->Theme.TextPrimary;
+      }
       break;
     }
 
-    if (mModalState.ParaAlertBox[i]) {
-      INT32 InnerPad = 10;
-      INT32 LeftBarW = (Ctx != NULL) ? (Ctx->BorderStrong * 2) : 4;
-      INT32 TextW = BodyW - (InnerPad * 2) - LeftBarW;
-      INT32 TextH = PablCanvasDrawTextWrapped (
-          NULL, 0, 0, TextW, RemH - (InnerPad * 2),
-          mModalState.Paragraphs[i], FontPx, TRUE,
-          PablRgb (0, 0, 0), 3, TRUE);
-      INT32 AlertH = TextH + (InnerPad * 2);
-
-      if (!MeasureOnly && (Ctx != NULL)) {
-        PablCanvasDrawBox (Ctx, BodyX, CurY, BodyW, AlertH,
-                           Ctx->Theme.AlertWarnBg, Ctx->Theme.AlertWarnBorder,
-                           Ctx->BorderThin);
-        PablCanvasFillRect (Ctx, BodyX, CurY, LeftBarW, AlertH,
-                            Ctx->Theme.SemanticErr);
-        PablCanvasDrawTextWrapped (
-            Ctx, BodyX + LeftBarW + InnerPad, CurY + InnerPad,
-            TextW, AlertH - (InnerPad * 2),
-            mModalState.Paragraphs[i], FontPx, TRUE,
-            Ctx->Theme.TextPrimary, 3, FALSE);
-      }
-      CurY += AlertH + ParaGap;
-    } else {
-      EFI_GRAPHICS_OUTPUT_BLT_PIXEL Col =
-          (Ctx != NULL)
-              ? (mModalState.ParaDangerText[i]
-                     ? Ctx->Theme.SemanticErr
-                     : Ctx->Theme.TextPrimary)
-              : PablRgb (0, 0, 0);
-      INT32 TextH = PablCanvasDrawTextWrapped (
-          Ctx, BodyX, CurY, BodyW, RemH,
-          mModalState.Paragraphs[i], FontPx,
-          mModalState.ParaDangerText[i], Col, 3, MeasureOnly);
-      CurY += TextH + ParaGap;
+    TextH = PablCanvasDrawTextWrapped (
+        Ctx, BodyX, CurY, BodyW, MeasureOnly ? 0 : RemH,
+        mModalState.Paragraphs[i], FontPx, Bold, Col, LineGap, MeasureOnly);
+    CurY += TextH;
+    if ((i + 1U) < mModalState.ParaCount) {
+      CurY += ParaGap;
     }
   }
 
@@ -352,127 +375,238 @@ RenderModalCanvas (
     return Status;
   }
 
-  PablCanvasFillPageBackground (&Ctx);
-
-  Breadcrumb = IsTerms
-                   ? PablStrForLang (mLicenseTermsLang, STR_GUI_BC_TERMS)
-                   : PablStr (STR_GUI_BC_CONFIRM);
-  TopY = PablCanvasDrawBreedHeaderForLang (
-      &Ctx,
-      IsTerms ? mLicenseTermsLang : PablI18nGetLanguage (),
-      Breadcrumb,
-      NULL,
-      TRUE);
-
-  ContentX = Ctx.MarginX;
-  ContentW = (INT32)Ctx.ScreenW - (Ctx.MarginX * 2);
-  BottomLimitY = (INT32)Ctx.ViewportH - Ctx.MarginY -
-                 (Ctx.SplitSerialActive ? Ctx.BorderStrong : 0);
-
-  /* Two stacked rectangular main buttons at the bottom (never Metro tiles) */
   {
-    INT32 AvailH = BottomLimitY - TopY;
-    BtnGap = (AvailH / 90 > 12) ? (AvailH / 90) : 12;
-    if (BtnGap > 24) {
-      BtnGap = 24;
-    }
-    BtnH = (INT32)(PablCanvasLineHeight (Ctx.FontTileTitlePx) * 2U) + 24;
-    if (BtnH < ((AvailH * 7) / 100)) {
-      BtnH = (AvailH * 7) / 100;
-    }
-    BtnStackH = (BtnH * 2) + BtnGap;
-    if (BtnStackH > ((AvailH * 2) / 5)) {
-      BtnH = (((AvailH * 2) / 5) - BtnGap) / 2;
-      if (BtnH < 32) {
-        BtnH = 32;
+    BOOLEAN                       IsTermsReview = IsTerms && mLicenseTermsReviewMode;
+    BOOLEAN                       IsDangerChrome = !IsTermsReview;
+    UINT32                        LangOptIdx = IsTermsReview ? 1U : LICENSE_LANG_OPT_IDX;
+    EFI_GRAPHICS_OUTPUT_BLT_PIXEL CardBorderCol =
+        IsDangerChrome ? Ctx.Theme.AlertDangerBorder : Ctx.Theme.BorderStrong;
+    EFI_GRAPHICS_OUTPUT_BLT_PIXEL CardHdrBgCol =
+        IsDangerChrome ? Ctx.Theme.AlertDangerHdrBg : Ctx.Theme.CardHdrBg;
+    EFI_GRAPHICS_OUTPUT_BLT_PIXEL CardHdrBorderCol =
+        IsDangerChrome ? Ctx.Theme.AlertDangerBorder : Ctx.Theme.CardHdrBorder;
+    EFI_GRAPHICS_OUTPUT_BLT_PIXEL CardTitleCol =
+        IsDangerChrome ? Ctx.Theme.AlertDangerText : Ctx.Theme.TextPrimary;
+
+    PablCanvasFillPageBackground (&Ctx);
+
+    Breadcrumb = IsTerms
+                     ? PablStrForLang (mLicenseTermsLang, STR_GUI_BC_TERMS)
+                     : PablStr (STR_GUI_BC_CONFIRM);
+    TopY = PablCanvasDrawBreedHeaderForLang (
+        &Ctx,
+        IsTerms ? mLicenseTermsLang : PablI18nGetLanguage (),
+        Breadcrumb,
+        NULL,
+        IsDangerChrome);
+
+    ContentX = Ctx.MarginX;
+    ContentW = (INT32)Ctx.ScreenW - (Ctx.MarginX * 2);
+    BottomLimitY = (INT32)Ctx.ViewportH - Ctx.MarginY -
+                   (Ctx.SplitSerialActive ? Ctx.BorderStrong : 0);
+
+    /* Bottom rectangular main button(s): 1 in Terms Review mode, 2 stacked otherwise */
+    {
+      INT32 AvailH = BottomLimitY - TopY;
+      BtnGap = (AvailH / 90 > 12) ? (AvailH / 90) : 12;
+      if (BtnGap > 24) {
+        BtnGap = 24;
       }
-      BtnStackH = (BtnH * 2) + BtnGap;
-    }
-  }
-  BtnTopY = BottomLimitY - BtnStackH;
-
-  CardH = (BtnTopY - 14) - TopY;
-  if (CardH < 90) {
-    CardH = 90;
-  }
-
-  Pad = (ContentW / 48 > 12) ? (ContentW / 48) : 12;
-  PablCanvasDrawBox (&Ctx, ContentX, TopY, ContentW, CardH,
-                     Ctx.Theme.CardBg, Ctx.Theme.AlertDangerBorder,
-                     Ctx.BorderStrong);
-
-  /* Card header bar (.license-hdr style, with top-right Language button on Terms) */
-  HdrH = (INT32)PablCanvasLineHeight (Ctx.FontBodyPx) + 14;
-  PablCanvasDrawBox (&Ctx, ContentX + Pad, TopY + Pad, ContentW - (Pad * 2),
-                     HdrH, Ctx.Theme.AlertDangerHdrBg,
-                     Ctx.Theme.AlertDangerBorder, Ctx.BorderThin);
-
-  if (IsTerms) {
-    INT32 LangBtnW = (INT32)PablCanvasMeasureText (
-                         mModalState.Options[LICENSE_LANG_OPT_IDX].Msg,
-                         Ctx.FontBodyPx, TRUE) +
-                     (Ctx.BorderStrong * 4) + 28;
-    INT32 LangBtnH = HdrH - 6;
-    INT32 LangBtnX = ContentX + ContentW - Pad - LangBtnW - 4;
-    INT32 LangBtnY = TopY + Pad + 3;
-    INT32 TitleMaxW = LangBtnX - (ContentX + Pad + 12);
-
-    if (TitleMaxW > 40) {
-      PablCanvasDrawTextEllipsis (
-          &Ctx, ContentX + Pad + 10,
-          TopY + Pad + ((HdrH - (INT32)PablCanvasLineHeight (Ctx.FontBodyPx)) / 2),
-          TitleMaxW, mModalState.Title, Ctx.FontBodyPx, TRUE,
-          Ctx.Theme.AlertDangerText);
-    }
-    PablCanvasDrawBreedButton (
-        &Ctx, LangBtnX, LangBtnY, LangBtnW, LangBtnH,
-        mModalState.Options[LICENSE_LANG_OPT_IDX].Msg,
-        (SelectedIdx == LICENSE_LANG_OPT_IDX),
-        FALSE, FALSE);
-  } else {
-    PablCanvasDrawTextEllipsis (
-        &Ctx, ContentX + Pad + 10,
-        TopY + Pad + ((HdrH - (INT32)PablCanvasLineHeight (Ctx.FontBodyPx)) / 2),
-        ContentW - (Pad * 2) - 20, mModalState.Title, Ctx.FontBodyPx, TRUE,
-        Ctx.Theme.AlertDangerText);
-  }
-
-  BodyTopY = TopY + Pad + HdrH + 10;
-  BodyAvailH = (TopY + CardH - Pad) - BodyTopY;
-  if (BodyAvailH > 20) {
-    BodyFontPx = Ctx.FontBodyPx;
-    while (BodyFontPx > 12U) {
-      INT32 NeededH = MeasureOrDrawModalBody (
-          &Ctx, ContentX + Pad, BodyTopY, ContentW - (Pad * 2),
-          BodyAvailH + 400, BodyFontPx, TRUE);
-      if (NeededH <= BodyAvailH) {
-        break;
+      BtnH = (INT32)(PablCanvasLineHeight (Ctx.FontTileTitlePx) * 2U) + 24;
+      if (BtnH < ((AvailH * 7) / 100)) {
+        BtnH = (AvailH * 7) / 100;
       }
-      BodyFontPx -= 2U;
+      if (IsTermsReview) {
+        if (BtnH > (AvailH / 5)) {
+          BtnH = AvailH / 5;
+        }
+        if (BtnH < 36) {
+          BtnH = 36;
+        }
+        BtnStackH = BtnH;
+      } else {
+        BtnStackH = (BtnH * 2) + BtnGap;
+        if (BtnStackH > ((AvailH * 2) / 5)) {
+          BtnH = (((AvailH * 2) / 5) - BtnGap) / 2;
+          if (BtnH < 32) {
+            BtnH = 32;
+          }
+          BtnStackH = (BtnH * 2) + BtnGap;
+        }
+      }
     }
-    MeasureOrDrawModalBody (&Ctx, ContentX + Pad, BodyTopY,
-                            ContentW - (Pad * 2), BodyAvailH,
-                            BodyFontPx, FALSE);
-  }
+    BtnTopY = BottomLimitY - BtnStackH;
 
-  /* Bottom two vertically stacked rectangular buttons */
-  {
-    BOOLEAN AcceptWaiting = IsTerms && (ComputeLicenseTermsRemainingSec () > 0U);
-    BOOLEAN SecondIsDanger = !IsTerms;
+    CardH = (BtnTopY - 14) - TopY;
+    if (CardH < 90) {
+      CardH = 90;
+    }
 
-    PablCanvasDrawBreedButton (
-        &Ctx, ContentX, BtnTopY, ContentW, BtnH,
-        mModalState.Options[0].Msg,
-        (SelectedIdx == 0U),
-        FALSE,
-        FALSE);
+    Pad = (ContentW / 44 > 14) ? (ContentW / 44) : 14;
+    if (Pad > 56) {
+      Pad = 56;
+    }
+    PablCanvasDrawBox (&Ctx, ContentX, TopY, ContentW, CardH,
+                       Ctx.Theme.CardBg, CardBorderCol,
+                       Ctx.BorderStrong);
 
-    PablCanvasDrawBreedButton (
-        &Ctx, ContentX, BtnTopY + BtnH + BtnGap, ContentW, BtnH,
-        mModalState.Options[1].Msg,
-        (SelectedIdx == 1U),
-        SecondIsDanger,
-        AcceptWaiting);
+    /* Card header bar (.license-hdr style, with top-right Language button on Terms) */
+    {
+      BOOLEAN IsPortrait = (Ctx.ScreenW < Ctx.ScreenH);
+      UINT32  HdrFontPx = IsPortrait
+                              ? ((Ctx.FontTileTitlePx * 5U) / 4U)
+                              : Ctx.FontTileTitlePx;
+      INT32   HdrPadX;
+      INT32   HdrPadY;
+      INT32   BodyPadX;
+      INT32   BodyTopGap;
+
+      if (HdrFontPx > Ctx.FontTitlePx) {
+        HdrFontPx = Ctx.FontTitlePx;
+      }
+      if (HdrFontPx < Ctx.FontBodyPx) {
+        HdrFontPx = Ctx.FontBodyPx;
+      }
+
+      HdrPadX = (INT32)(HdrFontPx / 3U);
+      if (HdrPadX < 10) {
+        HdrPadX = 10;
+      } else if (HdrPadX > 24) {
+        HdrPadX = 24;
+      }
+      HdrPadY = (INT32)(HdrFontPx / 4U);
+      if (HdrPadY < 8) {
+        HdrPadY = 8;
+      } else if (HdrPadY > 18) {
+        HdrPadY = 18;
+      }
+
+      HdrH = (INT32)PablCanvasLineHeight (HdrFontPx) + (HdrPadY * 2);
+      PablCanvasDrawBox (&Ctx, ContentX + Pad, TopY + Pad, ContentW - (Pad * 2),
+                         HdrH, CardHdrBgCol,
+                         CardHdrBorderCol, Ctx.BorderThin);
+
+      if (IsTerms) {
+        INT32  LangBtnH = HdrH - 8;
+        UINT32 LangBtnFontPx;
+        INT32  LangBtnW;
+        INT32  LangBtnX;
+        INT32  LangBtnY;
+        INT32  TitleMaxW;
+        UINT32 TitleFontPx = HdrFontPx;
+
+        if (LangBtnH < 24) {
+          LangBtnH = 24;
+        }
+        LangBtnFontPx =
+            (LangBtnH >= ((INT32)PablCanvasLineHeight (Ctx.FontTileTitlePx) + 24))
+                ? Ctx.FontTileTitlePx
+                : Ctx.FontBodyPx;
+        LangBtnW = (INT32)PablCanvasMeasureText (
+                       mModalState.Options[LangOptIdx].Msg,
+                       LangBtnFontPx, TRUE) +
+                   (Ctx.BorderStrong * 6) + (INT32)LangBtnFontPx;
+        LangBtnX = ContentX + ContentW - Pad - LangBtnW - 4;
+        LangBtnY = TopY + Pad + ((HdrH - LangBtnH) / 2);
+        TitleMaxW = LangBtnX - (ContentX + Pad + HdrPadX + 10);
+
+        if (TitleMaxW > 40) {
+          while ((TitleFontPx > Ctx.FontBodyPx) &&
+                 ((INT32)PablCanvasMeasureText (
+                      mModalState.Title, TitleFontPx, TRUE) > TitleMaxW)) {
+            TitleFontPx -= 2U;
+          }
+          PablCanvasDrawTextEllipsis (
+              &Ctx, ContentX + Pad + HdrPadX,
+              TopY + Pad + ((HdrH - (INT32)PablCanvasLineHeight (TitleFontPx)) / 2),
+              TitleMaxW, mModalState.Title, TitleFontPx, TRUE,
+              CardTitleCol);
+        }
+        PablCanvasDrawBreedButton (
+            &Ctx, LangBtnX, LangBtnY, LangBtnW, LangBtnH,
+            mModalState.Options[LangOptIdx].Msg,
+            (SelectedIdx == LangOptIdx),
+            FALSE, FALSE);
+      } else {
+        INT32  TitleMaxW = ContentW - (Pad * 2) - (HdrPadX * 2);
+        UINT32 TitleFontPx = HdrFontPx;
+
+        while ((TitleFontPx > Ctx.FontBodyPx) &&
+               ((INT32)PablCanvasMeasureText (
+                    mModalState.Title, TitleFontPx, TRUE) > TitleMaxW)) {
+          TitleFontPx -= 2U;
+        }
+        PablCanvasDrawTextEllipsis (
+            &Ctx, ContentX + Pad + HdrPadX,
+            TopY + Pad + ((HdrH - (INT32)PablCanvasLineHeight (TitleFontPx)) / 2),
+            TitleMaxW, mModalState.Title, TitleFontPx, TRUE,
+            CardTitleCol);
+      }
+
+      BodyTopGap = (INT32)(HdrFontPx / 3U);
+      if (BodyTopGap < 12) {
+        BodyTopGap = 12;
+      } else if (BodyTopGap > 28) {
+        BodyTopGap = 28;
+      }
+      BodyPadX = Pad + HdrPadX;
+      BodyTopY = TopY + Pad + HdrH + BodyTopGap;
+      BodyAvailH = (TopY + CardH - Pad) - BodyTopY;
+      if (BodyAvailH > 20) {
+        INT32 BodyW = ContentW - (BodyPadX * 2);
+        if (IsTerms) {
+          BodyFontPx = IsPortrait
+                           ? ((Ctx.FontTileTitlePx * 11U) / 10U)
+                           : Ctx.FontTileTitlePx;
+        } else {
+          BodyFontPx = HdrFontPx;
+        }
+        if (BodyFontPx > HdrFontPx) {
+          BodyFontPx = HdrFontPx;
+        }
+        if (BodyFontPx < Ctx.FontBodyPx) {
+          BodyFontPx = Ctx.FontBodyPx;
+        }
+        while (BodyFontPx > 12U) {
+          INT32 NeededH = MeasureOrDrawModalBody (
+              &Ctx, ContentX + BodyPadX, BodyTopY, BodyW,
+              0, BodyFontPx, TRUE);
+          if (NeededH <= BodyAvailH) {
+            break;
+          }
+          BodyFontPx -= 2U;
+        }
+        MeasureOrDrawModalBody (&Ctx, ContentX + BodyPadX, BodyTopY,
+                                BodyW, BodyAvailH,
+                                BodyFontPx, FALSE);
+      }
+    }
+
+    if (IsTermsReview) {
+      PablCanvasDrawBreedButton (
+          &Ctx, ContentX, BtnTopY, ContentW, BtnH,
+          mModalState.Options[0].Msg,
+          (SelectedIdx == 0U),
+          FALSE,
+          FALSE);
+    } else {
+      BOOLEAN AcceptWaiting = IsTerms && (ComputeLicenseTermsRemainingSec () > 0U);
+      BOOLEAN SecondIsDanger = !IsTerms;
+
+      PablCanvasDrawBreedButton (
+          &Ctx, ContentX, BtnTopY, ContentW, BtnH,
+          mModalState.Options[0].Msg,
+          (SelectedIdx == 0U),
+          FALSE,
+          FALSE);
+
+      PablCanvasDrawBreedButton (
+          &Ctx, ContentX, BtnTopY + BtnH + BtnGap, ContentW, BtnH,
+          mModalState.Options[1].Msg,
+          (SelectedIdx == 1U),
+          SecondIsDanger,
+          AcceptWaiting);
+    }
   }
 
   return PablCanvasEndFrame (&Ctx);
@@ -565,36 +699,36 @@ UnlockMenuShowScreen (
 #ifdef WEAR_OS
   if (Value) {
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_WEAR_P1));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_WEAR_P2));
-    AddModalParagraph (Buf, TRUE, TRUE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_DANGER);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_WEAR_P3));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_MUTED);
   } else {
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_WEAR_P1));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_WEAR_P2));
-    AddModalParagraph (Buf, TRUE, TRUE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_DANGER);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_WEAR_P3));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_MUTED);
   }
 #else
   if (Value) {
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_P1));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_P2));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_P3));
-    AddModalParagraph (Buf, TRUE, TRUE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_DANGER);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_UNLOCK_P4));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_MUTED);
   } else {
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_P1));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_P2));
-    AddModalParagraph (Buf, TRUE, TRUE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_DANGER);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_LOCK_P3));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_MUTED);
   }
 #endif
 
@@ -675,11 +809,11 @@ DisplayRpmbConfirmMenu (
 
   if (MenuType == DISPLAY_MENU_RPMB_RESET_ROLLBACK) {
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_RPMB_RESET_P1));
-    AddModalParagraph (Buf, TRUE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_WARN);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_RPMB_RESET_P2));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_RPMB_RESET_P3));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_MUTED);
 
     SetModalOption (0U, PablStr (STR_RPMB_RESET_NO), RPMB_CONFIRM_CANCEL);
     SetModalOption (1U, PablStr (STR_RPMB_RESET_YES), RPMB_CONFIRM_RESET_ROLLBACK);
@@ -687,12 +821,12 @@ DisplayRpmbConfirmMenu (
     AsciiSPrint (RawFmt, sizeof (RawFmt), PablStr (STR_RPMB_REGION_P1_FMT),
                  CurrentRegion, TargetRegion);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), RawFmt);
-    AddModalParagraph (Buf, TRUE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_WARN);
 
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_RPMB_REGION_P2));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
     TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_RPMB_REGION_P3));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_MUTED);
 
     SetModalOption (0U, PablStr (STR_RPMB_REGION_NO), RPMB_CONFIRM_CANCEL);
     AsciiSPrint (RawFmt, sizeof (RawFmt), PablStr (STR_RPMB_REGION_YES_FMT),
@@ -743,19 +877,19 @@ DisplayVbModeConfirmMenu (
     TrimLeadingTrailingNewlines (
         Buf, sizeof (Buf),
         PablStr (TargetEnable ? STR_VBMODE_AVB2_EN_P1 : STR_VBMODE_AVB2_DIS_P1));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
   } else {
     TrimLeadingTrailingNewlines (
         Buf, sizeof (Buf),
         PablStr (TargetEnable ? STR_VBMODE_NOAVB_ORANGE_EN_P1
                               : STR_VBMODE_NOAVB_ORANGE_DIS_P1));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
   }
 
   TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_VBMODE_DATA_WARN_P2));
-  AddModalParagraph (Buf, TRUE, TRUE);
+  AddModalParagraph (Buf, PABL_MODAL_PARA_DANGER);
   TrimLeadingTrailingNewlines (Buf, sizeof (Buf), PablStr (STR_VBMODE_CONFIRM_P3));
-  AddModalParagraph (Buf, FALSE, FALSE);
+  AddModalParagraph (Buf, PABL_MODAL_PARA_MUTED);
 
   SetModalOption (0U, PablStr (STR_VBMODE_CONFIRM_NO), VB_MODE_CONFIRM_CANCEL);
   if (MenuType == DISPLAY_MENU_CONFIRM_AVB2_PASSTHROUGH) {
@@ -811,7 +945,7 @@ RenderLicenseTermsScreen (
   IN     UINT32            InitialOptionIndex
   )
 {
-  UINT32 RemSec = ComputeLicenseTermsRemainingSec ();
+  UINT32 RemSec = mLicenseTermsReviewMode ? 0U : ComputeLicenseTermsRemainingSec ();
   CHAR8  Buf[MAX_MSG_SIZE];
 
   ZeroMem (&mModalState, sizeof (mModalState));
@@ -822,23 +956,51 @@ RenderLicenseTermsScreen (
   TrimLeadingTrailingNewlines (
       Buf, sizeof (Buf),
       PablStrForLang (mLicenseTermsLang, STR_TERMS_P1));
-  AddModalParagraph (Buf, TRUE, FALSE);
+  AddModalParagraph (Buf, PABL_MODAL_PARA_DANGER);
 
   TrimLeadingTrailingNewlines (
       Buf, sizeof (Buf),
       PablStrForLang (mLicenseTermsLang, STR_TERMS_P2));
-  AddModalParagraph (Buf, FALSE, FALSE);
+  AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
+
+  TrimLeadingTrailingNewlines (
+      Buf, sizeof (Buf),
+      PablStrForLang (mLicenseTermsLang, STR_TERMS_P3));
+  AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
+
+  TrimLeadingTrailingNewlines (
+      Buf, sizeof (Buf),
+      PablStrForLang (mLicenseTermsLang, STR_TERMS_P4));
+  AddModalParagraph (Buf, PABL_MODAL_PARA_NORMAL);
+
+  if (mLicenseTermsReviewMode) {
+    TrimLeadingTrailingNewlines (
+        Buf, sizeof (Buf),
+        PablStrForLang (mLicenseTermsLang, STR_TERMS_REVIEW_HINT));
+    AddModalParagraph (Buf, PABL_MODAL_PARA_MUTED);
+
+    SetModalOption (0U,
+                    PablStrForLang (mLicenseTermsLang, STR_GUI_BTN_BACK_SETTINGS),
+                    LICENSE_TERMS_CLOSE);
+    SetModalOption (1U,
+                    PablStrForLang (mLicenseTermsLang, STR_GUI_TERMS_LANG_BTN),
+                    LICENSE_TERMS_TOGGLE_LANG);
+
+    mLicenseTermsLastRemSec = 0U;
+    return BindAndRenderModal (OptionMenuInfo, DISPLAY_MENU_LICENSE_TERMS,
+                               2U, InitialOptionIndex);
+  }
 
   if (mLicenseTermsPersistFailed) {
     TrimLeadingTrailingNewlines (
         Buf, sizeof (Buf),
         PablStrForLang (mLicenseTermsLang, STR_TERMS_SAVE_FAILED));
-    AddModalParagraph (Buf, FALSE, TRUE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_DANGER);
   } else {
     TrimLeadingTrailingNewlines (
         Buf, sizeof (Buf),
         PablStrForLang (mLicenseTermsLang, STR_TERMS_HINT));
-    AddModalParagraph (Buf, FALSE, FALSE);
+    AddModalParagraph (Buf, PABL_MODAL_PARA_MUTED);
   }
 
   SetModalOption (0U,
@@ -864,6 +1026,7 @@ DisplayLicenseTermsMenu (IN BOOLEAN FromFastbootMenu)
     return EFI_NOT_STARTED;
   }
 
+  mLicenseTermsReviewMode = FALSE;
   mLicenseTermsFromFastboot = FromFastbootMenu;
   SetLicenseTermsLanguage (FromFastbootMenu ? PablI18nGetLanguage ()
                                             : PABL_UI_LANG_ZH);
@@ -883,6 +1046,43 @@ DisplayLicenseTermsMenu (IN BOOLEAN FromFastbootMenu)
   if (Status != EFI_SUCCESS) {
     SetScreenLogTemporarySuppress (FALSE);
     DEBUG ((EFI_D_ERROR, "Unable to show license terms menu on screen: %r\n",
+            Status));
+    return Status;
+  }
+
+  MenuKeysDetectionInit (OptionMenuInfo);
+  return Status;
+}
+
+EFI_STATUS
+DisplayLicenseTermsReviewMenu (VOID)
+{
+  EFI_STATUS        Status;
+  OPTION_MENU_INFO *OptionMenuInfo;
+
+  if (!IsEnableDisplayMenuFlagSupported ()) {
+    return EFI_NOT_STARTED;
+  }
+
+  mLicenseTermsReviewMode = TRUE;
+  mLicenseTermsFromFastboot = TRUE;
+  SetLicenseTermsLanguage (PablI18nGetLanguage ());
+  mLicenseTermsStartMs = 0ULL;
+  mLicenseTermsLastRemSec = 0U;
+  mLicenseTermsPersistFailed = FALSE;
+
+  OptionMenuInfo = &gMenuInfo;
+  SuspendFastbootMenuDisplay ();
+  SetScreenLogTemporarySuppress (TRUE);
+  DrawMenuInit ();
+
+  OptionMenuInfo->LastMenuType = OptionMenuInfo->Info.MenuType;
+  Status = RenderLicenseTermsScreen (OptionMenuInfo, 0U);
+  if (Status != EFI_SUCCESS) {
+    mLicenseTermsReviewMode = FALSE;
+    SetScreenLogTemporarySuppress (FALSE);
+    DEBUG ((EFI_D_ERROR,
+            "Unable to show license terms review screen: %r\n",
             Status));
     return Status;
   }
@@ -928,6 +1128,7 @@ UpdateLicenseTermsCountdown (IN OPTION_MENU_INFO *OptionMenuInfo)
   UINT32 RemSec;
 
   if ((OptionMenuInfo == NULL) ||
+      mLicenseTermsReviewMode ||
       (OptionMenuInfo->Info.MenuType != DISPLAY_MENU_LICENSE_TERMS) ||
       (OptionMenuInfo->Info.MsgInfo != mModalState.Options)) {
     return;

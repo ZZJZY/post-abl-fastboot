@@ -15,6 +15,9 @@
   gAndromedaPkgTokenSpaceGuid.PcdABLProduct|"annibale"
   gAndromedaPkgTokenSpaceGuid.PcdBootHwWdogGuard|TRUE
 
+  # Top safe-area inset for centered punch-hole camera cutout (1156x2510)
+  gQcomTokenSpaceGuid.PcdPablTopSafeAreaPx|120
+
 [PcdsDynamicDefault.common]
   gEfiMdeModulePkgTokenSpaceGuid.PcdVideoHorizontalResolution|1156
   gEfiMdeModulePkgTokenSpaceGuid.PcdVideoVerticalResolution|2510

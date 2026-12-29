@@ -203,6 +203,7 @@ int main(void)
     cfg_custom.one_shot_action = PABL_ONESHOT_NONE;
     cfg_custom.disable_screen_log = 1U;
     cfg_custom.record_early_klog = 1U;
+    cfg_custom.color_mode = PABL_COLOR_MODE_LIGHT;
     for (size_t i = 0; i < sizeof(cfg_custom.reserved); i++) {
         cfg_custom.reserved[i] = (uint8_t)(0xA0U + i);
     }
@@ -215,6 +216,7 @@ int main(void)
     assert(cfg_out.one_shot_action == PABL_ONESHOT_FASTBOOT_MENU);
     assert(cfg_out.disable_screen_log == 1U);
     assert(cfg_out.record_early_klog == 1U);
+    assert(cfg_out.color_mode == PABL_COLOR_MODE_LIGHT);
     assert(memcmp(cfg_out.reserved, cfg_custom.reserved, sizeof(cfg_custom.reserved)) == 0);
     assert(strcmp(pabl_primary_boot_name(cfg_out.primary_boot_esp), "Android (Trailing Boot)") == 0);
     assert(strcmp(pabl_primary_boot_name(PABL_PRIMARY_BOOT_ESP), "UEFI ESP") == 0);

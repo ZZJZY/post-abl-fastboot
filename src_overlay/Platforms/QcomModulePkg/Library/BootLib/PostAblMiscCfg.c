@@ -51,6 +51,7 @@ STATIC BOOLEAN mAvb2PassthroughCached = FALSE;
 STATIC BOOLEAN mNoAvbOrangeModeCached = FALSE;
 STATIC BOOLEAN mLicenseTermsAcceptedCached = FALSE;
 STATIC UINT8   mUiProfileCached = PABL_UI_PROFILE_AUTO;
+STATIC UINT8   mColorModeCached = PABL_COLOR_MODE_AUTO;
 STATIC BOOLEAN mLicenseTermsDeclined = FALSE;
 STATIC BOOLEAN mScreenLogTempSuppressed = FALSE;
 
@@ -73,13 +74,15 @@ typedef struct {
   UINT8  NoAvbOrangeMode;
   UINT8  LicenseTermsAccepted;
   UINT8  UiProfile;
-  UINT8  Reserved[12];
+  UINT8  ColorMode;
+  UINT8  Reserved[11];
   UINT32 Crc32;
 } POST_ABL_MISC_CFG;
 #pragma pack()
 
 STATIC_ASSERT (sizeof (POST_ABL_MISC_CFG) == 32, "POST_ABL_MISC_CFG size mismatch");
 STATIC_ASSERT (OFFSET_OF (POST_ABL_MISC_CFG, UiProfile) == 15, "POST_ABL_MISC_CFG UiProfile offset mismatch");
+STATIC_ASSERT (OFFSET_OF (POST_ABL_MISC_CFG, ColorMode) == 16, "POST_ABL_MISC_CFG ColorMode offset mismatch");
 STATIC_ASSERT (OFFSET_OF (POST_ABL_MISC_CFG, Crc32) == 28, "POST_ABL_MISC_CFG Crc32 offset mismatch");
 STATIC_ASSERT (sizeof (PABL_UPDATE_HINT) == 128, "PABL_UPDATE_HINT size mismatch");
 STATIC_ASSERT (OFFSET_OF (PABL_UPDATE_HINT, Crc32) == 124, "PABL_UPDATE_HINT Crc32 offset mismatch");
@@ -97,7 +100,8 @@ WritePostAblMiscCfg (
   IN BOOLEAN Avb2Passthrough,
   IN BOOLEAN NoAvbOrangeMode,
   IN BOOLEAN LicenseTermsAccepted,
-  IN UINT8   UiProfile
+  IN UINT8   UiProfile,
+  IN UINT8   ColorMode
   );
 
 STATIC VOID
@@ -341,11 +345,12 @@ WriteMiscCfgAtOffset (
 
     if (CompareMem (VerifyBuf + OffsetInBlock, Cfg, sizeof (*Cfg)) == 0) {
       DEBUG ((EFI_D_WARN,
-              "WriteMiscCfgAtOffset: stored cfg at misc+0x%x (terms=%u oneshot=%u uiprofile=%u crc=0x%08x attempt=%u)\n",
+              "WriteMiscCfgAtOffset: stored cfg at misc+0x%x (terms=%u oneshot=%u uiprofile=%u color=%u crc=0x%08x attempt=%u)\n",
               Offset,
               Cfg->LicenseTermsAccepted ? 1U : 0U,
               Cfg->OneShotAction,
               Cfg->UiProfile,
+              Cfg->ColorMode,
               Cfg->Crc32,
               Attempt + 1U));
       FreePool (VerifyBuf);
@@ -374,7 +379,8 @@ ReadPostAblMiscCfg (
   OUT BOOLEAN *OutAvb2Passthrough,
   OUT BOOLEAN *OutNoAvbOrangeMode,
   OUT BOOLEAN *OutLicenseTermsAccepted,
-  OUT UINT8   *OutUiProfile
+  OUT UINT8   *OutUiProfile,
+  OUT UINT8   *OutColorMode
   )
 {
   EFI_STATUS            Status;
@@ -410,6 +416,9 @@ ReadPostAblMiscCfg (
   }
   if (OutUiProfile != NULL) {
     *OutUiProfile = PABL_UI_PROFILE_AUTO;
+  }
+  if (OutColorMode != NULL) {
+    *OutColorMode = PABL_COLOR_MODE_AUTO;
   }
 
   Status = LocateMiscPartitionBlkIo (&BlkIo);
@@ -470,6 +479,11 @@ ReadPostAblMiscCfg (
                         ? Cfg.UiProfile
                         : PABL_UI_PROFILE_AUTO;
   }
+  if (OutColorMode != NULL) {
+    *OutColorMode = (Cfg.ColorMode < PABL_COLOR_MODE_MAX)
+                        ? Cfg.ColorMode
+                        : PABL_COLOR_MODE_AUTO;
+  }
   return EFI_SUCCESS;
 }
 
@@ -484,7 +498,8 @@ WritePostAblMiscCfg (
   IN BOOLEAN Avb2Passthrough,
   IN BOOLEAN NoAvbOrangeMode,
   IN BOOLEAN LicenseTermsAccepted,
-  IN UINT8   UiProfile
+  IN UINT8   UiProfile,
+  IN UINT8   ColorMode
   )
 {
   EFI_STATUS            Status;
@@ -494,6 +509,7 @@ WritePostAblMiscCfg (
   UINT8                 ClampedLang;
   UINT8                 ClampedWdogMode;
   UINT8                 ClampedProfile;
+  UINT8                 ClampedColorMode;
 
   ClampedTarget = (PrimaryBootTarget <= POST_ABL_PRIMARY_BOOT_ANDROID)
                       ? PrimaryBootTarget
@@ -507,6 +523,9 @@ WritePostAblMiscCfg (
   ClampedProfile = (UiProfile < PABL_UI_PROFILE_MAX)
                        ? UiProfile
                        : PABL_UI_PROFILE_AUTO;
+  ClampedColorMode = (ColorMode < PABL_COLOR_MODE_MAX)
+                         ? ColorMode
+                         : PABL_COLOR_MODE_AUTO;
 
   Status = LocateMiscPartitionBlkIo (&BlkIo);
   if (EFI_ERROR (Status)) {
@@ -527,6 +546,7 @@ WritePostAblMiscCfg (
   Cfg.NoAvbOrangeMode = NoAvbOrangeMode ? 1U : 0U;
   Cfg.LicenseTermsAccepted = LicenseTermsAccepted ? 1U : 0U;
   Cfg.UiProfile = ClampedProfile;
+  Cfg.ColorMode = ClampedColorMode;
   Status = gBS->CalculateCrc32 (&Cfg, OFFSET_OF (POST_ABL_MISC_CFG, Crc32), &Cfg.Crc32);
   if (EFI_ERROR (Status)) {
     return Status;
@@ -550,6 +570,7 @@ WritePostAblMiscCfg (
   mNoAvbOrangeModeCached = NoAvbOrangeMode;
   mLicenseTermsAcceptedCached = LicenseTermsAccepted;
   mUiProfileCached = ClampedProfile;
+  mColorModeCached = ClampedColorMode;
   PablI18nSetLanguage (ClampedLang);
   mPostAblCfgLoaded = TRUE;
   return EFI_SUCCESS;
@@ -616,6 +637,7 @@ ConsumePostAblOneShotAndInitCfg (
   BOOLEAN    NoAvbOrangeMode = FALSE;
   BOOLEAN    LicenseTermsAccepted = FALSE;
   UINT8      UiProfile = PABL_UI_PROFILE_AUTO;
+  UINT8      ColorMode = PABL_COLOR_MODE_AUTO;
 
   Status = ReadPostAblMiscCfg (&PrimaryBootTarget,
                                &OneShotAction,
@@ -626,7 +648,8 @@ ConsumePostAblOneShotAndInitCfg (
                                &Avb2Passthrough,
                                &NoAvbOrangeMode,
                                &LicenseTermsAccepted,
-                               &UiProfile);
+                               &UiProfile,
+                               &ColorMode);
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_WARN,
             "Post-ABL misc cfg unavailable (%r); using defaults\n",
@@ -640,6 +663,7 @@ ConsumePostAblOneShotAndInitCfg (
     mNoAvbOrangeModeCached = FALSE;
     mLicenseTermsAcceptedCached = FALSE;
     mUiProfileCached = PABL_UI_PROFILE_AUTO;
+    mColorModeCached = PABL_COLOR_MODE_AUTO;
     PablI18nSetLanguage (PABL_UI_LANG_EN);
     mPostAblCfgLoaded = TRUE;
     ApplyScreenLogDisplaySetting (TRUE);
@@ -658,15 +682,17 @@ ConsumePostAblOneShotAndInitCfg (
   mNoAvbOrangeModeCached = NoAvbOrangeMode;
   mLicenseTermsAcceptedCached = LicenseTermsAccepted;
   mUiProfileCached = UiProfile;
+  mColorModeCached = ColorMode;
   PablI18nSetLanguage (UiLanguage);
   mPostAblCfgLoaded = TRUE;
   DEBUG ((EFI_D_WARN,
-          "Post-ABL misc cfg loaded: primary=%u oneshot=%u terms=%u lang=%u uiprofile=%u\n",
+          "Post-ABL misc cfg loaded: primary=%u oneshot=%u terms=%u lang=%u uiprofile=%u color=%u\n",
           PrimaryBootTarget,
           OneShotAction,
           LicenseTermsAccepted ? 1U : 0U,
           UiLanguage,
-          UiProfile));
+          UiProfile,
+          ColorMode));
   ApplyScreenLogDisplaySetting (ScreenLogDisplay);
 
   if (OneShotAction != POST_ABL_ONESHOT_NONE) {
@@ -679,7 +705,8 @@ ConsumePostAblOneShotAndInitCfg (
                                   Avb2Passthrough,
                                   NoAvbOrangeMode,
                                   LicenseTermsAccepted,
-                                  UiProfile);
+                                  UiProfile,
+                                  ColorMode);
     if (EFI_ERROR (Status)) {
       DEBUG ((EFI_D_ERROR,
               "Failed to clear Post-ABL one-shot flag (%u): %r\n",
@@ -706,6 +733,7 @@ EnsurePostAblMiscCfgLoaded (VOID)
     BOOLEAN NoAvbOrangeMode = FALSE;
     BOOLEAN LicenseTermsAccepted = FALSE;
     UINT8   UiProfile = PABL_UI_PROFILE_AUTO;
+    UINT8   ColorMode = PABL_COLOR_MODE_AUTO;
 
     if (!EFI_ERROR (ReadPostAblMiscCfg (&PrimaryBootTarget,
                                          NULL,
@@ -716,7 +744,8 @@ EnsurePostAblMiscCfgLoaded (VOID)
                                          &Avb2Passthrough,
                                          &NoAvbOrangeMode,
                                          &LicenseTermsAccepted,
-                                         &UiProfile))) {
+                                         &UiProfile,
+                                         &ColorMode))) {
       mPrimaryBootTargetCached = PrimaryBootTarget;
       mScreenLogDisplayCached = ScreenLogDisplay;
       mRecordEarlyKlogCached = RecordEarlyKlog;
@@ -726,6 +755,7 @@ EnsurePostAblMiscCfgLoaded (VOID)
       mNoAvbOrangeModeCached = NoAvbOrangeMode;
       mLicenseTermsAcceptedCached = LicenseTermsAccepted;
       mUiProfileCached = UiProfile;
+      mColorModeCached = ColorMode;
     } else {
       mPrimaryBootTargetCached = POST_ABL_PRIMARY_BOOT_FASTBOOT;
       mScreenLogDisplayCached = TRUE;
@@ -736,6 +766,7 @@ EnsurePostAblMiscCfgLoaded (VOID)
       mNoAvbOrangeModeCached = FALSE;
       mLicenseTermsAcceptedCached = FALSE;
       mUiProfileCached = PABL_UI_PROFILE_AUTO;
+      mColorModeCached = PABL_COLOR_MODE_AUTO;
     }
     PablI18nSetLanguage (mUiLanguageCached);
     mPostAblCfgLoaded = TRUE;
@@ -809,6 +840,25 @@ UINT8 GetUiProfileConfig (VOID)
 {
   EnsurePostAblMiscCfgLoaded ();
   return mUiProfileCached;
+}
+
+UINT8 GetColorModeConfig (VOID)
+{
+  EnsurePostAblMiscCfgLoaded ();
+  return mColorModeCached;
+}
+
+CONST CHAR8 *GetColorModeName (IN UINT8 ColorMode)
+{
+  switch (ColorMode) {
+  case PABL_COLOR_MODE_DARK:
+    return "dark";
+  case PABL_COLOR_MODE_LIGHT:
+    return "light";
+  case PABL_COLOR_MODE_AUTO:
+  default:
+    return "auto";
+  }
 }
 
 CONST CHAR8 *GetUiProfileName (IN UINT8 Profile)
@@ -912,7 +962,8 @@ SetPrimaryBootTarget (
                                 IsAvb2PassthroughEnabled (),
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
-                                GetUiProfileConfig ());
+                                GetUiProfileConfig (),
+                                GetColorModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetPrimaryBootTarget: persist to misc failed: %r\n",
@@ -937,7 +988,8 @@ SetScreenLogDisplayEnabled (
                                 IsAvb2PassthroughEnabled (),
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
-                                GetUiProfileConfig ());
+                                GetUiProfileConfig (),
+                                GetColorModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetScreenLogDisplayEnabled: persist to misc failed: %r\n",
@@ -964,7 +1016,8 @@ SetRecordEarlyKlogEnabled (
                                 IsAvb2PassthroughEnabled (),
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
-                                GetUiProfileConfig ());
+                                GetUiProfileConfig (),
+                                GetColorModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetRecordEarlyKlogEnabled: persist to misc failed: %r\n",
@@ -993,7 +1046,8 @@ SetUiLanguage (
                                 IsAvb2PassthroughEnabled (),
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
-                                GetUiProfileConfig ());
+                                GetUiProfileConfig (),
+                                GetColorModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetUiLanguage: persist to misc failed: %r\n",
@@ -1022,10 +1076,41 @@ SetUiProfileConfig (
                                 IsAvb2PassthroughEnabled (),
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
-                                Profile);
+                                Profile,
+                                GetColorModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetUiProfileConfig: persist to misc failed: %r\n",
+            Status));
+    return Status;
+  }
+  return EFI_SUCCESS;
+}
+
+EFI_STATUS
+SetColorModeConfig (
+  IN UINT8 ColorMode
+  )
+{
+  EFI_STATUS Status;
+
+  if (ColorMode >= PABL_COLOR_MODE_MAX) {
+    return EFI_INVALID_PARAMETER;
+  }
+
+  Status = WritePostAblMiscCfg (GetPrimaryBootTarget (), POST_ABL_ONESHOT_NONE,
+                                IsScreenLogDisplayEnabled (),
+                                IsRecordEarlyKlogEnabled (),
+                                GetUiLanguage (),
+                                GetBootHwWdogMode (),
+                                IsAvb2PassthroughEnabled (),
+                                IsNoAvbOrangeModeEnabled (),
+                                IsLicenseTermsAccepted (),
+                                GetUiProfileConfig (),
+                                ColorMode);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((EFI_D_ERROR,
+            "SetColorModeConfig: persist to misc failed: %r\n",
             Status));
     return Status;
   }
@@ -1051,7 +1136,8 @@ SetBootHwWdogMode (
                                 IsAvb2PassthroughEnabled (),
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
-                                GetUiProfileConfig ());
+                                GetUiProfileConfig (),
+                                GetColorModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetBootHwWdogMode: persist to misc failed: %r\n",
@@ -1080,7 +1166,8 @@ SetAvb2PassthroughEnabled (
                                 Enabled,
                                 IsNoAvbOrangeModeEnabled (),
                                 IsLicenseTermsAccepted (),
-                                GetUiProfileConfig ());
+                                GetUiProfileConfig (),
+                                GetColorModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetAvb2PassthroughEnabled: persist to misc failed: %r\n",
@@ -1109,7 +1196,8 @@ SetNoAvbOrangeModeEnabled (
                                 IsAvb2PassthroughEnabled (),
                                 Enabled,
                                 IsLicenseTermsAccepted (),
-                                GetUiProfileConfig ());
+                                GetUiProfileConfig (),
+                                GetColorModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetNoAvbOrangeModeEnabled: persist to misc failed: %r\n",
@@ -1134,7 +1222,8 @@ SetLicenseTermsAccepted (
                                 IsAvb2PassthroughEnabled (),
                                 IsNoAvbOrangeModeEnabled (),
                                 Accepted,
-                                GetUiProfileConfig ());
+                                GetUiProfileConfig (),
+                                GetColorModeConfig ());
   if (EFI_ERROR (Status)) {
     DEBUG ((EFI_D_ERROR,
             "SetLicenseTermsAccepted: persist to misc failed: %r\n",
@@ -1545,7 +1634,8 @@ RequestPostAblOneShotAction (IN UINT8 OneShotAction)
                               IsAvb2PassthroughEnabled (),
                               IsNoAvbOrangeModeEnabled (),
                               IsLicenseTermsAccepted (),
-                              GetUiProfileConfig ());
+                              GetUiProfileConfig (),
+                              GetColorModeConfig ());
 }
 
 EFI_STATUS

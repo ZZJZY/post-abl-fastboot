@@ -119,6 +119,7 @@ SYNC_KEYS_INT = (
     "primary_boot_target",
     "ui_language",
     "ui_profile",
+    "color_mode",
     "update_ver_code",
     "trailing_boot_kb",
     "trailing_boot_hdr_ver",
@@ -158,6 +159,7 @@ CONFIG_KEY_ORDER = [
     "primary_boot_target",
     "ui_language",
     "ui_profile",
+    "color_mode",
     "screen_log_enabled",
     "keypad_available",
     "update_available",
@@ -365,6 +367,7 @@ def default_config(presets: Dict[str, Dict[str, Any]], device_spec: Optional[str
         "primary_boot_target": 0,
         "ui_language": 0,
         "ui_profile": 0,
+        "color_mode": 0,
         "screen_log_enabled": True,
         "keypad_available": True,
         "update_available": False,
@@ -788,6 +791,7 @@ class SimulatorSession:
             return
         self.config["ui_language"] = int(rt.get("ui_language", self.config["ui_language"]))
         self.config["ui_profile"] = int(rt.get("ui_profile", self.config["ui_profile"]))
+        self.config["color_mode"] = int(rt.get("color_mode", self.config["color_mode"]))
         self.config["primary_boot_target"] = int(rt.get("primary_boot_target", self.config["primary_boot_target"]))
         self.config["is_unlocked"] = bool(rt.get("is_unlocked", self.config["is_unlocked"]))
         self.config["is_unlock_critical"] = bool(rt.get("is_unlock_critical", self.config["is_unlock_critical"]))

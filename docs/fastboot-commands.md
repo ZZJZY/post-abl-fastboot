@@ -173,6 +173,7 @@ fastboot oem allow-rpmb-operations     # 查询当前状态
 | --- | --- |
 | `fastboot oem set-ui-lang [en\|zh]` | 查询或持久化切换界面语言（英文 / 简体中文，不影响命令行回包语言） |
 | `fastboot oem set-ui-mode [auto\|minimal\|console]` | 查询或持久化切换 Fastboot 界面模式（`auto` 随编译期 PCD 与按键探测自动选择；`minimal` 单屏状态与实时日志；`console` 全屏 Metro 控制台） |
+| `fastboot oem set-color-mode [auto\|dark\|light]` | 查询或持久化切换控制台色彩模式（`auto` 随 RTC 日夜自动切换；`dark` 强制纯黑深色；`light` 强制浅色） |
 | `fastboot oem toggle-log-display [0\|1]` | 查询或持久化切换裸 `FbCon` 早期屏幕日志输出（不影响 `logfs` 日志归档；Fastboot 界面日志在 `console` 模式的 `System Logs` 页或 `minimal` 模式下查看） |
 | `fastboot oem record-early-klog [0\|1]` | 查询或持久化切换是否录制内核早期 `ramoops` 日志（默认 `0` 使用原厂配置；设 `1` 时归档至 `logfs` `\KERNEL\`） |
 | `fastboot oem super-partition-state [all]` | 只读校验 `super` 动态分区元数据与健康度（加 `all` 展开每个 Extent 明细） |

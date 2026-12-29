@@ -137,6 +137,26 @@ ToggleUiProfileMode (VOID)
 }
 
 STATIC VOID
+ToggleColorMode (VOID)
+{
+  EFI_STATUS Status;
+  UINT8      CurrentMode = GetColorModeConfig ();
+  UINT8      NewMode = (UINT8)((CurrentMode + 1U) % PABL_COLOR_MODE_MAX);
+
+  Status = SetColorModeConfig (NewMode);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((EFI_D_ERROR,
+            "ToggleColorMode: persist to misc failed: %r\n",
+            Status));
+    return;
+  }
+
+  DEBUG ((EFI_D_WARN,
+          "[Fastboot] Color mode set to %a\n",
+          GetColorModeName (NewMode)));
+}
+
+STATIC VOID
 SwitchToAlternateSlotAndReboot (VOID)
 {
   Slot CurrentSlot = GetCurrentSlotSuffix ();
@@ -440,6 +460,11 @@ UpdateDeviceStatus (OPTION_MENU_INFO *MsgInfo, INTN Reason)
     ToggleUiProfileMode ();
     RefreshFastbootUiProfile ();
     return;
+  case TOGGLE_COLOR_MODE:
+    mWaitForKeyRelease = TRUE;
+    ToggleColorMode ();
+    RefreshFastbootMenuLanguage ();
+    return;
   case TOGGLE_UI_LANGUAGE:
     {
       UINT8 NewLang = (GetUiLanguage () == PABL_UI_LANG_ZH)
@@ -649,6 +674,15 @@ UpdateDeviceStatus (OPTION_MENU_INFO *MsgInfo, INTN Reason)
         ExitMenuKeysDetection ();
       }
     }
+    return;
+  case LICENSE_TERMS_CLOSE:
+    mWaitForKeyRelease = TRUE;
+    SetScreenLogTemporarySuppress (FALSE);
+    ResumeFastbootMenu ();
+    return;
+  case VIEW_LICENSE_TERMS:
+    mWaitForKeyRelease = TRUE;
+    DisplayLicenseTermsReviewMenu ();
     return;
   case REREAD_LICENSE_TERMS:
     mWaitForKeyRelease = TRUE;

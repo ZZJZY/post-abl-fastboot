@@ -134,6 +134,7 @@ typedef struct {
   UINT8            PrimaryBootTarget;
   UINT8            UiLanguage;
   UINT8            UiProfile;
+  UINT8            ColorMode;
   BOOLEAN          ScreenLogEnabled;
   BOOLEAN          KeypadAvailable;
 
@@ -1648,6 +1649,7 @@ static void SyncConfigToVirtualStorage (void) {
                 ? 0U
                 : 1U;
   cfg[15] = gCfg.UiProfile;
+  cfg[16] = gCfg.ColorMode;
   uint32_t crc = CalcCrc32Bytes (cfg, 28);
   memcpy (cfg + 28, &crc, 4);
 
@@ -1945,8 +1947,9 @@ static void EmitStateJson (BOOLEAN Ok, const char *ErrMsg) {
                          : PablI18nGetLanguage ();
   printf (",\"ui_language\":%u,\"active_ui_language\":%u,\"primary_boot_target\":%u",
           GetUiLanguage (), activeLang, GetPrimaryBootTarget ());
-  printf (",\"ui_profile\":%u,\"active_ui_profile\":%u,\"keypad_available\":%s",
+  printf (",\"ui_profile\":%u,\"active_ui_profile\":%u,\"color_mode\":%u,\"keypad_available\":%s",
           GetUiProfileConfig (), GetFastbootActiveUiProfile (),
+          GetColorModeConfig (),
           gCfg.KeypadAvailable ? "true" : "false");
   printf (",\"terms_accepted\":%s,\"terms_declined\":%s,\"terms_delay_elapsed\":%s",
           IsLicenseTermsAccepted () ? "true" : "false",
@@ -2015,6 +2018,7 @@ static void InitDefaultConfig (UINT32 W, UINT32 H, const char *FbPath) {
   gCfg.PrimaryBootTarget = POST_ABL_PRIMARY_BOOT_FASTBOOT;
   gCfg.UiLanguage = PABL_UI_LANG_EN;
   gCfg.UiProfile = PABL_UI_PROFILE_AUTO;
+  gCfg.ColorMode = PABL_COLOR_MODE_AUTO;
   gCfg.ScreenLogEnabled = TRUE;
   gCfg.KeypadAvailable = TRUE;
 
@@ -2092,6 +2096,7 @@ static void SetConfigKV (const char *Key, const char *Val) {
   } else if (strcmp (Key, "primary_boot_target") == 0) gCfg.PrimaryBootTarget = (UINT8)strtoul (Val, NULL, 10);
   else if (strcmp (Key, "ui_language") == 0) gCfg.UiLanguage = (UINT8)strtoul (Val, NULL, 10);
   else if (strcmp (Key, "ui_profile") == 0) gCfg.UiProfile = (UINT8)strtoul (Val, NULL, 10);
+  else if (strcmp (Key, "color_mode") == 0) gCfg.ColorMode = (UINT8)strtoul (Val, NULL, 10);
   else if (strcmp (Key, "screen_log_enabled") == 0) gCfg.ScreenLogEnabled = ParseBoolVal (Val);
   else if (strcmp (Key, "keypad_available") == 0) gCfg.KeypadAvailable = ParseBoolVal (Val);
   else if (strcmp (Key, "update_available") == 0) gCfg.UpdateAvailable = ParseBoolVal (Val);

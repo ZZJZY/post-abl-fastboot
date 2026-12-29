@@ -54,6 +54,8 @@ GetPendingVbModeConfirmTarget (VOID);
 EFI_STATUS
 DisplayLicenseTermsMenu (IN BOOLEAN FromFastbootMenu);
 EFI_STATUS
+DisplayLicenseTermsReviewMenu (VOID);
+EFI_STATUS
 RefreshLicenseTermsLanguage (IN OPTION_MENU_INFO *OptionMenuInfo);
 UINT8
 GetLicenseTermsLanguage (VOID);

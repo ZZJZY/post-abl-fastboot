@@ -246,6 +246,12 @@
     },
     {
       "category": "cfg",
+      "registered_cmds": ["oem set-color-mode"],
+      "usage": "oem set-color-mode [auto|dark|light]",
+      "desc": "Query/set console color theme (persistent)"
+    },
+    {
+      "category": "cfg",
       "registered_cmds": ["oem boot-wdog"],
       "usage": "oem boot-wdog [0|1|default]",
       "desc": "Query/set boot HW watchdog guard (persistent)"

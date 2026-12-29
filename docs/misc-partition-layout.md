@@ -13,10 +13,10 @@ PABL-FB 遵循 AOSP 契约，将持久化数据限定在 `VENDOR_SPACE`（`0x080
 | 区域 | 偏移范围 | 总容量 | 已分配结构体 | 结构体内部保留字节 | 结构体外剩余空间 | 状态与说明 |
 | --- | --- | --- | --- | --- | --- | --- |
 | LBA 0（BCB + 低 2 KiB） | `0x0000 .. 0x0FFF` | `4,096 B`（4 KiB） | — | — | `0 B`（不可用） | AOSP BCB 与 LBA 0 共享尾区，禁止存放 PABL-FB 私有数据 |
-| LBA 1（配置块） | `0x1000 .. 0x1FFF` | `4,096 B`（4 KiB） | `32 B`（0.78%） | `12 B` | `4,064 B`（99.22%） | 立即可用；双端写入均执行 4 KiB RMW |
+| LBA 1（配置块） | `0x1000 .. 0x1FFF` | `4,096 B`（4 KiB） | `32 B`（0.78%） | `11 B` | `4,064 B`（99.22%） | 立即可用；双端写入均执行 4 KiB RMW |
 | LBA 2（跨层元信息块） | `0x2000 .. 0x2FFF` | `4,096 B`（4 KiB） | `256 B`（6.25%） | `87 B` | `3,840 B`（93.75%） | 立即可用（含 `3,520 B` 连续尾区 + `320 B` 间隙）；双端写入均执行 4 KiB RMW |
 | LBA 3（NO_AVB VBH 块） | `0x3000 .. 0x3FFF` | `4,096 B`（4 KiB） | `1,588 B`（38.77%） | `8 B` | `2,508 B`（61.23%） | 暂不可直接复用；当前写路径整块清零且读路径整块判零，需先改造为局部 RMW 后释放 |
-| PABL-FB 核心区小计（LBA 1..3） | `0x1000 .. 0x3FFF` | `12,288 B`（12 KiB） | `1,876 B`（15.27%） | `108 B` | `10,412 B`（84.73%） | 立即可用 `7,904 B`（64.32%）+ 结构体内部保留 `108 B` + 改造后可回收 `2,508 B` |
+| PABL-FB 核心区小计（LBA 1..3） | `0x1000 .. 0x3FFF` | `12,288 B`（12 KiB） | `1,876 B`（15.27%） | `107 B` | `10,412 B`（84.73%） | 立即可用 `7,904 B`（64.32%）+ 结构体内部保留 `107 B` + 改造后可回收 `2,508 B` |
 | LBA 4..7（AOSP Wipe Package） | `0x4000 .. 0x7FFF` | `16,384 B`（16 KiB） | — | — | `0 B`（禁止占用） | AOSP `WIPE_PACKAGE_OFFSET_IN_MISC`，恢复出厂 / OTA 擦除会覆写 |
 | LBA 8..15（AOSP System Space） | `0x8000 .. 0xFFFF` | `32,768 B`（32 KiB） | — | — | `0 B`（禁止占用） | AOSP `SYSTEM_SPACE_OFFSET_IN_MISC`（Virtual A/B、MTE、kcmdline 等），严禁触碰 |
 | LBA 16..255（高地址扩展尾区） | `0x10000 .. 0xFFFFF` | `983,040 B`（960 KiB） | `0 B`（0.00%） | `0 B` | `983,040 B`（100%） | 超出 AOSP 64 KiB 契约；按 1 MiB 分区计全零未用，仅建议用于大于 4 KiB 的大块数据且须运行时校验分区容量 |
@@ -29,7 +29,7 @@ PABL-FB 遵循 AOSP 契约，将持久化数据限定在 `VENDOR_SPACE`（`0x080
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | LBA 0 | `0x0000 .. 0x07FF` | `2,048` | AOSP `bootloader_message`（BCB） | 文本命令 | AOSP / 原厂 ABL / PABL-FB 读写 | 按块写 LBA 0 | 系统占用；PABL-FB 仅通过标准 BCB 接口读写 `boot-recovery`、`boot-fastboot`、`--wipe_data`、`ffbm` / `qmmi` 及清理小米 `--show_version_mismatch` |
 | LBA 0 | `0x0800 .. 0x0FFF` | `2,048` | AOSP `VENDOR_SPACE` 低 2 KiB（可选 `bootloader_message_ab`） | — | 原厂 ABL / AOSP 保留 | 与 BCB 共用 LBA 0 | 禁止占用；UFS 4 KiB 写 `WriteToPartition` 写 BCB 时会整扇区覆盖 LBA 0 |
-| LBA 1 | `0x1000 .. 0x101F` | `32` | `POST_ABL_MISC_CFG` / `pabl_misc_cfg_t` | `'PABL'`（`0x4C424150`）/ v1 | PABL-FB 读写；`pabld` 读写（`OneShotAction`） | 安全（双端 4 KiB RMW） | 已占用；结构体含 `12 B` 内部保留字节（`+16..+27`），小布尔/枚举配置优先落在此处 |
+| LBA 1 | `0x1000 .. 0x101F` | `32` | `POST_ABL_MISC_CFG` / `pabl_misc_cfg_t` | `'PABL'`（`0x4C424150`）/ v1 | PABL-FB 读写；`pabld` 读写（`OneShotAction`） | 安全（双端 4 KiB RMW） | 已占用；结构体含 `11 B` 内部保留字节（`+17..+27`），小布尔/枚举配置优先落在此处 |
 | LBA 1 | `0x1020 .. 0x10FF` | `224` | LBA 1 建议扩展缓冲带 | — | 未使用 | 安全（4 KiB RMW） | 建议预留给 `POST_ABL_MISC_CFG` v2 原地扩容；如确认无需扩容也可按 64 B 对齐分配 |
 | LBA 1 | `0x1100 .. 0x1FFF` | `3,840` | LBA 1 空闲区 | — | 未使用 | 安全（4 KiB RMW） | 立即可用；适合存放与 PABL-FB 本地启动/菜单配置相关的扩展结构体 |
 | LBA 2 | `0x2000 .. 0x207F` | `128` | `PABL_UPDATE_HINT` / `pabl_update_hint_t` | `'PABU'`（`0x55424150`）/ v1 | `pabld` 读写；PABL-FB 只读 | 安全（双端 4 KiB RMW） | 已占用；结构体含 `36 B` 内部保留字节（`+88..+123`） |
@@ -70,7 +70,8 @@ PABL-FB 遵循 AOSP 契约，将持久化数据限定在 `VENDOR_SPACE`（`0x080
 | `+13` | `1 B` | `NoAvbOrangeMode` | `no_avb_orange_mode` | NO_AVB ORANGE 模式开关：`0=关`，`1=开` |
 | `+14` | `1 B` | `LicenseTermsAccepted` | `license_terms_accepted` | 非商业许可条款已同意标志：`0=未同意`，`1=已同意` |
 | `+15` | `1 B` | `UiProfile` | `ui_profile` | Fastboot UI 模式：`0=Auto`，`1=Minimal`，`2=Console`，`3=Fancy`（预留） |
-| `+16 .. +27` | `12 B` | `Reserved[12]` | `reserved[12]` | 结构体内部空闲保留字节（新增 1 字节开关/枚举首选此处） |
+| `+16` | `1 B` | `ColorMode` | `color_mode` | 控制台色彩模式：`0=Auto (RTC)`，`1=Dark`，`2=Light` |
+| `+17 .. +27` | `11 B` | `Reserved[11]` | `reserved[11]` | 结构体内部空闲保留字节（新增 1 字节开关/枚举首选此处） |
 | `+28 .. +31` | `4 B` | `Crc32` | `crc32` | 对 `+0 .. +27` 计算的 IEEE CRC32 |
 
 维护注意事项：
@@ -170,8 +171,8 @@ PABL-FB 遵循 AOSP 契约，将持久化数据限定在 `VENDOR_SPACE`（`0x080
 
 为避免碎片化、降低 UFS 扇区擦写次数并保持全机型兼容性，新增持久化字段或结构体时请严格按以下优先级规划空间：
 
-1. 第一优先级：复用现有结构体的内部保留字段与未用标志位（共 `108 B` 保留字节及大量未用 flag 位）
-   - 若新增功能属于 PABL-FB 启动/菜单/安全模式开关（1 字节布尔、枚举或小整数），直接放入 `POST_ABL_MISC_CFG.Reserved[13]`（`0x100F .. 0x101B`），无需额外扇区读写且保持旧版 CRC 校验框架不变。
+1. 第一优先级：复用现有结构体的内部保留字段与未用标志位（共 `107 B` 保留字节及大量未用 flag 位）
+   - 若新增功能属于 PABL-FB 启动/菜单/安全模式开关（1 字节布尔、枚举或小整数），直接放入 `POST_ABL_MISC_CFG.Reserved[11]`（`0x1011 .. 0x101B`），无需额外扇区读写且保持旧版 CRC 校验框架不变。
    - 若新增功能依附于更新提示、RTC 校准、版本戳或双槽 VBH，优先占用对应结构体内的 `Reserved` 字节或保留位，并确保“全零代表默认/关闭”以维持前向兼容。
 2. 第二优先级：紧凑分配至 LBA 2（`0x2000 .. 0x2FFF`）或 LBA 1（`0x1000 .. 0x1FFF`）空闲区（立即可用共 `7,904 B`）
    - 跨层通信记录（Android `pabld` 与 UEFI 交互）优先放 LBA 2，按 64 字节边界紧凑排布：优先使用 `0x2300 .. 0x2FFF`（`3,328 B` 连续空间），小型定长结构体（<= 128 B 或 <= 192 B）也可视扩容需求填入 `0x2080 .. 0x20FF` 或 `0x2140 .. 0x21FF` 间隙。

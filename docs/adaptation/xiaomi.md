@@ -18,6 +18,8 @@
 
 ## 已建档机型
 
+除平板设备 Xiaomi Pad 8 Pro（`sm8750/xiaomi-piano`，保持默认 `0`）外，以下全部小米手机机型均已启用 `PcdPablTopSafeAreaPx = 120` 顶部安全区（`verify.top_safe_area_px: 120`）以规避居中挖孔摄像头。
+
 - `sm8750/xiaomi-haotian`（Xiaomi 15 Pro / `haotian` / 内部代号 `O2`，SM8750 / `PakalaPkg`）：
   - 锁定 HyperOS `OS3.0.3.0.WOBCNXM`（Android 16）单一原厂固件基线提取构建并在 HyperOS 4（`OS4.0.5.0.XOBCN`）真机上完成实测验证。
   - 已实现：
@@ -158,7 +160,7 @@
 | --- | --- | --- |
 | 机型 / 代号 / 型号 | `haotian` / `24101PNB7C` / `2410DPN6CC` | `dada` / `24129PN74C` / `24129PN74G` / `24129PN74I` |
 | SoC / 平台 | Qualcomm SM8750（`Pakala`） | Qualcomm SM8750（`Pakala`） |
-| 显示面板 | `1440x3200` LTPO Single-DSI CMD OLED（`Panel_O2_42_02_0a_ltpo_dsc_cmd.xml`、`sprconfig_o2_42_02_0a_dsc_cmd.xml`） | `1200x2670` LTPO Single-DSI CMD OLED（`Panel_O3_36_02_0b_ltpo_dsc_cmd.xml`、`Panel_O3_42_0d_0a_ltpo_dsc_cmd.xml`、`sprconfig_o3_*`，已启用 `PcdPablTopSafeAreaPx = 120` 顶部安全区规避居中挖孔） |
+| 显示面板 | `1440x3200` LTPO Single-DSI CMD OLED（`Panel_O2_42_02_0a_ltpo_dsc_cmd.xml`、`sprconfig_o2_42_02_0a_dsc_cmd.xml`，已启用 `PcdPablTopSafeAreaPx = 120` 顶部安全区规避居中挖孔） | `1200x2670` LTPO Single-DSI CMD OLED（`Panel_O3_36_02_0b_ltpo_dsc_cmd.xml`、`Panel_O3_42_0d_0a_ltpo_dsc_cmd.xml`、`sprconfig_o3_*`，已启用 `PcdPablTopSafeAreaPx = 120` 顶部安全区规避居中挖孔） |
 | 控制台列 / 行 | `180` 列 x `168` 行 | `150` 列 x `140` 行 |
 | 引导与系统分区 | LUN4 `boot_a/b`（96 MiB）、`init_boot_a/b`（8 MiB）、`vendor_boot_a/b`（96 MiB）、`dtbo_a/b`（24 MiB）；LUN0 `logfs`（8 MiB）、`misc`（4 MiB） | 同左（LUN4 `boot_a/b` 96 MiB、`init_boot_a/b` 8 MiB、`vendor_boot_a/b` 96 MiB、`dtbo_a/b` 24 MiB、`recovery_a/b` 100 MiB；LUN0 `logfs` 8 MiB、`misc` 4 MiB） |
 | BootImg 与厂商库 | BootImg v4（`pagesize=4096`，`uefi_haotian_nosb_v4.img`），绑定 `OemPlatformLibXiaomi.inf` | BootImg v4（`pagesize=4096`，`uefi_dada_nosb_v4.img`），绑定 `OemPlatformLibXiaomi.inf` |
@@ -400,7 +402,7 @@ python scripts\verify_rebuilt_images.py --device-spec sm8475/xiaomi-mayfly
 | 机型 / 代号 / 型号 | Redmi Turbo 4 Pro / `onyx` / `25053RT47C` |
 | SoC / 平台包 | SM8735 / `PakalaPkg`（`silicon: Sm8750`） |
 | 固件基线 | `OS4.0.4.0.XOLCNXM`（Android 17；`uefi.elf`、`vendor_boot.img`、Tuna SoC DTB） |
-| 显示 | `1280x2772` AMOLED DSC VID 模式（原厂 `Panel_O10U_42_02_0a_amoled_dsc_vid.xml` / `Panel_O10U_36_02_0b_amoled_dsc_vid.xml`），控制台 `160` 列 x `145` 行，SMBIOS `Xiaomi` / `Redmi Turbo 4 Pro` / `onyx` |
+| 显示 | `1280x2772` AMOLED DSC VID 模式（原厂 `Panel_O10U_42_02_0a_amoled_dsc_vid.xml` / `Panel_O10U_36_02_0b_amoled_dsc_vid.xml`，已启用 `PcdPablTopSafeAreaPx = 120` 顶部安全区），控制台 `160` 列 x `145` 行，SMBIOS `Xiaomi` / `Redmi Turbo 4 Pro` / `onyx` |
 | UEFI 加载窗口 / 输出镜像 | `0xFF300000`（`0x00400000`）；`uefi_onyx_nosb_v4.img`（BootImg v4，pagesize 4096，os_version 15.0.0，2026-10-01） |
 | OEM 配置 | `OemPlatformLibXiaomi.inf`，`has_xiaomi_miproduct_noavb_patch: true`，`fastboot_hotkey: vol_up_down`（`SCAN_ESC`），`supports_no_avb: true` |
 | 字体与未加载驱动 | 开源 `AndromedaPkg/Driver/FontDxe/FontDxe.inf` 与 36 字节开源 `ACPI/DSDT.aml` 桩；不加载 `GlinkDxe`（GUID `7942a7eb-b7d5-4e2e-b908-831e4de55b58`） |
@@ -634,7 +636,7 @@ python scripts\verify_rebuilt_images.py --device-spec sm8650/xiaomi-zorn
 | --- | --- |
 | 机型 / 零售型号 | `mayfly` / `2206123SC`（CN） |
 | SoC / 平台包 | Qualcomm SM8475（Cape）/ `WaipioPkg`（`Sm8450` 基座，`silicon_seed_from: "git_checkout"`） |
-| 显示面板与控制台 | `1080x2400` AMOLED DSC CMD（`Panel_L3s_42_02_0a_amoled_dsc_cmd.xml`），`135` 列 x `126` 行 |
+| 显示面板与控制台 | `1080x2400` AMOLED DSC CMD（`Panel_L3s_42_02_0a_amoled_dsc_cmd.xml`，已启用 `PcdPablTopSafeAreaPx = 120` 顶部安全区），`135` 列 x `126` 行 |
 | 引导与系统分区 | LUN4 `boot_a/b`（192 MiB）、`vendor_boot_a/b`（96 MiB）、`recovery_a/b`（100 MiB）、`dtbo_a/b`（24 MiB）、`vbmeta_a/b`；LUN0 `misc`（4 MiB）、`logfs`（8 MiB）、`devinfo`（16 MiB）、`vbmeta_system_a/b` |
 | 缺失分区 | 无 `dataext`、无 `init_boot_a/b`、无 `pvmfw_a/b`（Android 12 GKI 2.0 BootImg v4，ramdisk 位于 `boot.img` 内）；`super` 动态分区内无 `system_dlkm`（通过 `PcdPablSuperRequiredPartitions` 覆写为 `odm,product,system,system_ext,vendor,vendor_dlkm`） |
 | 固件包结构 | `uefi.elf` 双内层 FV 采用 GZIP 压缩（GUID `1d301fe9-be79-4353-91c2-d23bc959ae0c`）；编译时统一使用开源 `AndromedaPkg/Driver/FontDxe/FontDxe.inf` 与 36 字节开源 `ACPI/DSDT.aml` 桩 |

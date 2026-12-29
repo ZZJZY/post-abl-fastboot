@@ -127,6 +127,12 @@ PablQueryRtcLocalTime (
   OUT UINT32 *OutMin OPTIONAL
   );
 
+PABL_THEME_MODE
+PablResolveThemeMode (
+  IN BOOLEAN HasRtcTime,
+  IN UINT32  RtcHour
+  );
+
 VOID
 PablBuildThemePalette (
   IN  PABL_THEME_MODE     Mode,

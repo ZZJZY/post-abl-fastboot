@@ -64,6 +64,7 @@
   },
   "verify": {
     "expected_resolution": [1080, 2400],
+    "top_safe_area_px": 120,
     "smbios_tokens": ["Xiaomi", "Xiaomi 12S", "mayfly"],
     "abl_product": "mayfly",
     "banner_model": "Xiaomi 12S",

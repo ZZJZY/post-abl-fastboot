@@ -53,6 +53,7 @@
       1440,
       3200
     ],
+    "top_safe_area_px": 120,
     "smbios_tokens": [
       "Xiaomi",
       "Xiaomi 15 Ultra",

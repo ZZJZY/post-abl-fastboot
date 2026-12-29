@@ -520,6 +520,14 @@
             </select>
           </div>
           <div class="field">
+            <label>Color Mode</label>
+            <select id="color_mode">
+              <option value="0">Auto (RTC)</option>
+              <option value="1">Dark</option>
+              <option value="2">Light</option>
+            </select>
+          </div>
+          <div class="field">
             <label>Primary Boot OS</label>
             <select id="primary_boot_target">
               <option value="0">Post-ABL Fastboot</option>
@@ -691,7 +699,7 @@
     ];
     const INT_IDS = [
       'width', 'height', 'top_safe_area_px', 'export_width', 'export_height',
-      'primary_boot_target', 'ui_language', 'ui_profile',
+      'primary_boot_target', 'ui_language', 'ui_profile', 'color_mode',
       'update_ver_code', 'trailing_boot_kb', 'super_parts',
       'battery_mv', 'battery_req_mv', 'late_night_hour', 'late_night_min'
     ];
@@ -1013,7 +1021,7 @@
       const el = document.getElementById(id);
       if (el.tagName === 'SELECT') el.addEventListener('change', applyAllConfig);
     }
-    for (const id of ['top_safe_area_px', 'primary_boot_target', 'ui_language', 'ui_profile', 'export_width', 'export_height']) {
+    for (const id of ['top_safe_area_px', 'primary_boot_target', 'ui_language', 'ui_profile', 'color_mode', 'export_width', 'export_height']) {
       document.getElementById(id).addEventListener('change', applyAllConfig);
     }
 

@@ -615,10 +615,10 @@ PablUiCheckDynamicStateDirty (
     NeedRedraw = TRUE;
   }
 
-  CurTheme = (PablQueryRtcLocalTime (&RtcHour, &RtcMin) &&
-              (RtcHour >= 7U) && (RtcHour < 18U))
-                 ? PABL_THEME_LIGHT
-                 : PABL_THEME_DARK;
+  {
+    BOOLEAN HasRtc = PablQueryRtcLocalTime (&RtcHour, &RtcMin);
+    CurTheme = PablResolveThemeMode (HasRtc, RtcHour);
+  }
   if (CurTheme != State->LastRenderedThemeMode) {
     NeedRedraw = TRUE;
   }
@@ -987,30 +987,44 @@ PablUiInitSettingsPage (IN OUT FASTBOOT_MENU_PAGE *Page)
     }
   }
 
-  /* 5. User Agreement (Placeholder stub without handler) */
+  /* 5. User Agreement */
   AddPageTile (Page, &Count,
                PablStr (STR_GUI_SET_USER_AGREEMENT),
-               PablStr (STR_GUI_BADGE_STUB),
-               PablStr (STR_GUI_DESC_SET_AGREEMENT_STUB),
+               PablStr (STR_GUI_BADGE_VIEW),
+               PablStr (STR_GUI_DESC_SET_AGREEMENT),
                PABL_ICON_DOC,
-               PABL_ACCENT_MUTED,
-               NOACTION,
-               TRUE);
+               PABL_ACCENT_INFO,
+               VIEW_LICENSE_TERMS,
+               FALSE);
 
-  /* 6. Color Mode (Placeholder stub without handler) */
-  if (PablQueryRtcLocalTime (&RtcHour, &RtcMin) &&
-      (RtcHour >= 7U) && (RtcHour < 18U)) {
-    IsLightNow = TRUE;
+  /* 6. Color Mode (Auto (RTC) -> Dark -> Light) */
+  {
+    UINT8        ColorMode = GetColorModeConfig ();
+    CONST CHAR8 *ColorBadge;
+
+    if (ColorMode == PABL_COLOR_MODE_DARK) {
+      ColorBadge = PablStr (STR_GUI_BADGE_COLOR_DARK);
+    } else if (ColorMode == PABL_COLOR_MODE_LIGHT) {
+      ColorBadge = PablStr (STR_GUI_BADGE_COLOR_LIGHT);
+    } else {
+      if (PablQueryRtcLocalTime (&RtcHour, &RtcMin) &&
+          (RtcHour >= 7U) && (RtcHour < 18U)) {
+        IsLightNow = TRUE;
+      }
+      ColorBadge = IsLightNow ? PablStr (STR_GUI_BADGE_COLOR_AUTO_LIGHT)
+                              : PablStr (STR_GUI_BADGE_COLOR_AUTO_DARK);
+    }
+    AsciiSPrint (DescBuf, sizeof (DescBuf),
+                 PablStr (STR_GUI_DESC_SET_COLOR_FMT), ColorBadge);
+    AddPageTile (Page, &Count,
+                 PablStr (STR_GUI_SET_COLOR_MODE),
+                 ColorBadge,
+                 DescBuf,
+                 PABL_ICON_THEME,
+                 PABL_ACCENT_INFO,
+                 TOGGLE_COLOR_MODE,
+                 FALSE);
   }
-  AddPageTile (Page, &Count,
-               PablStr (STR_GUI_SET_COLOR_MODE),
-               IsLightNow ? PablStr (STR_GUI_BADGE_COLOR_AUTO_LIGHT)
-                          : PablStr (STR_GUI_BADGE_COLOR_AUTO_DARK),
-               PablStr (STR_GUI_DESC_SET_COLOR_STUB),
-               PABL_ICON_THEME,
-               PABL_ACCENT_MUTED,
-               NOACTION,
-               TRUE);
 
   /* 7. Back */
   AddPageTile (Page, &Count,

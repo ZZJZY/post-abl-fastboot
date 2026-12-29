@@ -38,14 +38,14 @@ BDS 阶段移除多余启动项，直接引导 `LinuxLoader.efi`。图形化 Fas
 - 一级主菜单采用横竖屏自适应的等尺寸 Metro 大磁贴布局（选中磁贴不作缩放变形，以纯高亮底色 + 前景反色标识焦点，并在加高后的底部详情行实时展示当前项说明；顶栏支持大号标题、矢量 Logo 与 Slogan 排版并在窄屏自动按分隔符换行；横屏设备按单行横向排布且磁贴高度占据顶栏到底部详情行之间空间的 85%，竖屏设备切换为紧凑半高全宽纵向堆叠磁贴），包含 5 个入口：`START`、`Reboot Options`、`RPMB Options`（`PcdPablNoAvbSupported == FALSE` 时隐藏）、`Device Info`、`PABL Settings`。
 - `Reboot Options` 二级磁贴菜单收纳 `PABL-FB`、`Bootloader`、`Recovery`、`FastbootD`、`Android`、`UEFI ESP`、`9008 (EDL)`、`Power Off` 与 `Back`；磁贴超出视口时随音量键即时平移（横屏左右滚动、竖屏上下滚动，无过渡动画）并在边缘绘制方向指示角标。
 - `Device Info` 二级页不再使用表格边框，改为逐行展示单个键与对应值并按最长键宽动态对齐场宽（含硬件规格、序列号、槽位、尾随启动、区域锁、Super 健康度与电池电压）；同时一级主菜单保留紧凑状态摘要并在触发低电量、OTA 更新或深夜提示时即时展示告警条。
-- `PABL Settings` 二级磁贴菜单收纳 `Primary Boot OS`、`Language`、条件显示的 `AVB2 Passthrough` / `NO_AVB ORANGE` 开关，以及预留的 `User Agreement` 与 `Color Mode` 无动作占位桩磁贴。
+- `PABL Settings` 二级磁贴菜单收纳 `Primary Boot OS`、`Language`、`UI Mode`、条件显示的 `AVB2 Passthrough` / `NO_AVB ORANGE` 开关、`User Agreement`（免倒计时查阅非商业许可协议，支持右上角切换中英阅读语言并返回设置页）以及 `Color Mode`（在 `Auto (RTC)`、`Dark`、`Light` 之间持久化循环切换并即时重绘主题）。
 - 所有破坏性确认页（Bootloader 解锁/回锁、关键分区解锁/回锁、清零防回滚索引、切换区域锁、切换校验启动模式）、首次启动用户协议页（标题栏右上角含可循环聚焦的紧凑语言切换钮）及拒绝协议后的恢复原厂模式页均不使用磁贴布局，统一采用上半部 Breed 红色边框警告框 + 底部纵向堆叠矩形按钮。
 
 ### 双语抗锯齿字库与 RTC 日夜双色主题（`PablI18nLib` / `PablCanvas`）
 
 所有屏幕文案集中定义于 `Resources/pabl_i18n.json`，构建时由 `scripts/gen_pabl_i18n.py` 调用 FreeType 从开源字体 `DejaVuSansMono`（ASCII 常体与粗体）与 `DroidSansFallbackFull`（非 ASCII / CJK 子集）离线烘焙 36px 基准 `4-bit`（16 级灰度 Alpha）抗锯齿紧凑包围盒字形表，运行时按目标字号双线性插值并 Alpha 混合上屏，完全不依赖 `HiiFont` 8x19 点阵字体。
 
-全屏 GUI 界面根据 `misc + 0x2100` 的 `PABL_RTC_ANCHOR` 与 PMIC RTC 原始秒计数自动切换日夜双色主题：存在有效 RTC 锚点且本地时间处于 `07:00` 至 `17:59` 时启用浅色主题（`#EFEFEF` 背景 / `#FFFFFF` 卡片），无锚点或处于 `18:00` 至次日 `06:59` 时默认采用纯黑底深色主题（`#000000` 背景匹配原厂开机第一屏）。正常启动阶段的 `Y = 76%` 第一屏开机叠加提示横幅固定采用纯黑底抗锯齿样式以无缝融入原厂开机 Logo。
+全屏 GUI 界面默认采用 `Auto (RTC)` 色彩模式，根据 `misc + 0x2100` 的 `PABL_RTC_ANCHOR` 与 PMIC RTC 原始秒计数自动切换日夜双色主题：存在有效 RTC 锚点且本地时间处于 `07:00` 至 `17:59` 时启用浅色主题（`#EFEFEF` 背景 / `#FFFFFF` 卡片），无锚点或处于 `18:00` 至次日 `06:59` 时采用纯黑底深色主题（`#000000` 背景匹配原厂开机第一屏）；亦可在 `PABL Settings > Color Mode` 或通过 `fastboot oem set-color-mode` 手动固定为 `Dark` 或 `Light` 并持久化至 `misc + 0x1000`。正常启动阶段的 `Y = 76%` 第一屏开机叠加提示横幅固定采用纯黑底抗锯齿样式以无缝融入原厂开机 Logo。
 
 全局界面语言默认英文，可在 `PABL Settings` 中运行时切换为简体中文并持久化至 `misc + 0x1000`；首次启动许可条款页默认以简体中文独立显示（点选不同意进入恢复原厂受限页时会在本次启动内存中继承条款页语言，点选同意后其余页面仍听从 `misc + 0x1000`）。语言切换仅影响屏幕 UI，所有 `fastboot getvar` / `oem` 协议应答与串口 / `logfs` 日志始终保持英文 ASCII。
 
@@ -75,7 +75,7 @@ UFS `misc` 分区按偏移物理隔离各类跨层状态（完整字节偏移表
 | 偏移 | 区域 / 结构 | 读写方 | 用途 |
 | --- | --- | --- | --- |
 | `0x0000` | AOSP BCB | 标准 / PABL-FB | `Recovery` 与 `FastbootD` 引导标志 |
-| `0x1000` | `POST_ABL_MISC_CFG`（`'PABL'`） | PABL-FB 读写 / `pabld` 读写 | 默认启动目标（`pabl` / `esp` / `android`）、屏幕日志开关、早期内核日志开关（`ramoops`）、界面语言、`AVB2 Passthrough` / `NO_AVB ORANGE` 开关、一次性跳转标志（启动后即清零） |
+| `0x1000` | `POST_ABL_MISC_CFG`（`'PABL'`） | PABL-FB 读写 / `pabld` 读写 | 默认启动目标（`pabl` / `esp` / `android`）、屏幕日志开关、早期内核日志开关（`ramoops`）、界面语言、UI 模式、色彩模式、`AVB2 Passthrough` / `NO_AVB ORANGE` 开关、一次性跳转标志（启动后即清零） |
 | `0x2000` | `PABL_UPDATE_HINT`（`'PABU'`） | `pabld` 写 / PABL-FB 只读 | 远端最新版本与忽略版本，驱动开机更新提示横幅与菜单 `[Update: ...]` 标记 |
 | `0x2100` | `PABL_RTC_ANCHOR`（`'PABR'`） | `pabld` 写 / PABL-FB 只读 | 配合 PMIC RTC 原始计数器推算本地时间，驱动 GUI 日夜双色主题（`07:00–17:59` 浅色，其余时段或无锚点纯黑深色）并在 `00:00–05:59` 显示深夜刷机提示 |
 | `0x2200` | `PABL_BOOT_VER_STAMP`（`'PABV'`） | PABL-FB 写 / `pabld` 只读 | 跨层传递当前 PABL-FB 版本，避免向全局可读的 `ro.boot.*` 暴露引导器特征（内容未变时跳过写盘） |

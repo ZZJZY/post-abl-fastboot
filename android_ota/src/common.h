@@ -117,6 +117,9 @@ extern "C" {
 #define PABL_UI_PROFILE_MINIMAL     1U
 #define PABL_UI_PROFILE_CONSOLE     2U
 #define PABL_UI_PROFILE_FANCY       3U
+#define PABL_COLOR_MODE_AUTO        0U
+#define PABL_COLOR_MODE_DARK        1U
+#define PABL_COLOR_MODE_LIGHT       2U
 #define PABL_ONESHOT_NONE           0U
 #define PABL_ONESHOT_FASTBOOT_MENU  1U
 #define PABL_CFG_STATE_CORRUPT      -1
@@ -201,13 +204,15 @@ typedef struct __attribute__((packed)) {
     uint8_t  no_avb_orange_mode;
     uint8_t  license_terms_accepted;
     uint8_t  ui_profile;
-    uint8_t  reserved[12];
+    uint8_t  color_mode;
+    uint8_t  reserved[11];
     uint32_t crc32;
 } pabl_misc_cfg_t;
 
 #ifndef __cplusplus
 _Static_assert(sizeof(pabl_misc_cfg_t) == 32, "pabl_misc_cfg_t must be 32 bytes");
 _Static_assert(offsetof(pabl_misc_cfg_t, ui_profile) == 15, "pabl_misc_cfg_t ui_profile offset must be 15");
+_Static_assert(offsetof(pabl_misc_cfg_t, color_mode) == 16, "pabl_misc_cfg_t color_mode offset must be 16");
 _Static_assert(offsetof(pabl_misc_cfg_t, crc32) == 28, "pabl_misc_cfg_t crc32 offset must be 28");
 #endif
 

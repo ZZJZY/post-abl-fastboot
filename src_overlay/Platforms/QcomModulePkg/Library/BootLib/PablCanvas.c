@@ -190,6 +190,25 @@ PablQueryRtcLocalTime (
   return TRUE;
 }
 
+PABL_THEME_MODE
+PablResolveThemeMode (
+  IN BOOLEAN HasRtcTime,
+  IN UINT32  RtcHour
+  )
+{
+  UINT8 ColorMode = GetColorModeConfig ();
+
+  if (ColorMode == PABL_COLOR_MODE_DARK) {
+    return PABL_THEME_DARK;
+  }
+  if (ColorMode == PABL_COLOR_MODE_LIGHT) {
+    return PABL_THEME_LIGHT;
+  }
+  return (HasRtcTime && (RtcHour >= 7U) && (RtcHour < 18U))
+             ? PABL_THEME_LIGHT
+             : PABL_THEME_DARK;
+}
+
 VOID
 PablBuildThemePalette (
   IN  PABL_THEME_MODE     Mode,
@@ -446,11 +465,7 @@ PablCanvasBeginFrame (
   }
 
   OutCtx->HasRtcTime = PablQueryRtcLocalTime (&OutCtx->RtcHour, &OutCtx->RtcMin);
-  Mode = (OutCtx->HasRtcTime &&
-          (OutCtx->RtcHour >= 7U) &&
-          (OutCtx->RtcHour < 18U))
-             ? PABL_THEME_LIGHT
-             : PABL_THEME_DARK;
+  Mode = PablResolveThemeMode (OutCtx->HasRtcTime, OutCtx->RtcHour);
   PablBuildThemePalette (Mode, &OutCtx->Theme);
 
   RawSafeTop = FixedPcdGet32 (PcdPablTopSafeAreaPx);

@@ -35,6 +35,9 @@
 
   gAndromedaPkgTokenSpaceGuid.PcdABLProduct|"mayfly"
 
+  # Top safe-area inset for centered punch-hole camera cutout (1080x2400)
+  gQcomTokenSpaceGuid.PcdPablTopSafeAreaPx|120
+
 [PcdsDynamicDefault.common]
   gEfiMdeModulePkgTokenSpaceGuid.PcdVideoHorizontalResolution|1080
   gEfiMdeModulePkgTokenSpaceGuid.PcdVideoVerticalResolution|2400

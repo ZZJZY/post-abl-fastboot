@@ -55,6 +55,11 @@ typedef enum {
 #define PABL_UI_PROFILE_FANCY           3U /* Reserved for Phase 3; falls back to CONSOLE */
 #define PABL_UI_PROFILE_MAX             4U
 
+#define PABL_COLOR_MODE_AUTO            0U
+#define PABL_COLOR_MODE_DARK            1U
+#define PABL_COLOR_MODE_LIGHT           2U
+#define PABL_COLOR_MODE_MAX             3U
+
 #define POST_ABL_PRIMARY_BOOT_FASTBOOT  0U
 #define POST_ABL_PRIMARY_BOOT_ESP       1U
 #define POST_ABL_PRIMARY_BOOT_ANDROID   2U
@@ -170,6 +175,9 @@ UINT8 GetUiProfileConfig (VOID);
 EFI_STATUS SetUiProfileConfig (IN UINT8 Profile);
 CONST CHAR8 *GetUiProfileName (IN UINT8 Profile);
 CONST CHAR8 *GetUiProfileDisplayName (IN UINT8 Profile);
+UINT8 GetColorModeConfig (VOID);
+EFI_STATUS SetColorModeConfig (IN UINT8 ColorMode);
+CONST CHAR8 *GetColorModeName (IN UINT8 ColorMode);
 BOOLEAN IsScreenLogDisplayEnabled (VOID);
 EFI_STATUS SetScreenLogDisplayEnabled (IN BOOLEAN Enabled);
 BOOLEAN IsRecordEarlyKlogEnabled (VOID);

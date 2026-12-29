@@ -15,6 +15,9 @@
   gAndromedaPkgTokenSpaceGuid.PcdABLProduct|"warsaw"
   gAndromedaPkgTokenSpaceGuid.PcdBootHwWdogGuard|TRUE
 
+  # Top safe-area inset for centered punch-hole camera cutout (1280x2772)
+  gQcomTokenSpaceGuid.PcdPablTopSafeAreaPx|120
+
 [PcdsDynamicDefault.common]
   gEfiMdeModulePkgTokenSpaceGuid.PcdVideoHorizontalResolution|1280
   gEfiMdeModulePkgTokenSpaceGuid.PcdVideoVerticalResolution|2772

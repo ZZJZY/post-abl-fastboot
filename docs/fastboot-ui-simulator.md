@@ -75,7 +75,7 @@ python tools/fastboot_ui_sim/imagefv_extract.py TB522_Readback_+2/GeekFlashTool_
 
 - 方向上键（ArrowUp）：模拟音量加（`SCAN_UP`），向前切换磁贴或纵向按钮焦点
 - 方向下键（ArrowDown）：模拟音量减（`SCAN_DOWN`），向后切换磁贴或纵向按钮焦点
-- Enter 键：模拟电源键（`SCAN_SUSPEND`），激活当前聚焦磁贴或按钮（支持进入 `Reboot Options` / `RPMB Options` / `Device Info` / `PABL Settings` 子页面、进入双按钮确认页、在 `PABL Settings` 内切换中英文与默认启动系统等；`User Agreement` 与 `Color Mode` 占位桩磁贴按确认键保持原地无动作；重启或关机等终态动作会被安全拦截并记录到顶部事件栏与日志窗）
+- Enter 键：模拟电源键（`SCAN_SUSPEND`），激活当前聚焦磁贴或按钮（支持进入 `Reboot Options` / `RPMB Options` / `Device Info` / `System Logs` / `PABL Settings` 子页面、进入双按钮确认页、在 `PABL Settings` 内切换中英文/默认启动系统/界面模式/色彩模式（`Auto (RTC)` / `Dark` / `Light`）及进入 `User Agreement` 协议查阅页并切换阅读语言等；重启或关机等终态动作会被安全拦截并记录到顶部事件栏与日志窗）
 
 右侧配置面板支持实时调整：
 
@@ -83,7 +83,7 @@ python tools/fastboot_ui_sim/imagefv_extract.py TB522_Readback_+2/GeekFlashTool_
 - RTC 日夜双色主题与深夜提示：勾选启用 RTC 锚点后，`07:00` 至 `17:59` 自动渲染 Breed 浅色控制台主题，其余时段或未启用 RTC 锚点时渲染纯黑底深色主题，`00:00` 至 `05:59` 同时激活深夜刷机提示；面板提供一键切换无锚点深色、日间浅色（12:00）、夜间深色（21:00）与深夜（02:30）快捷按钮
 - 厂商 OEM 能力开关：`oem_library`（`lenovo` / `xiaomi` / `null`）、`has_oemowninfo`、`has_rpmb_region`、`has_boardid_dxe`、`has_bl_unlock_sn`、`supports_no_avb` 等
 - 自定义演示串号与版本：可自由填写脱敏演示用的 `Banner Model`、`Product Name`、`Serialno / GSN`、`PSerialno`、`Build Display ID` 及模拟 OTA 更新提示
-- 设备状态与日志窗：支持切换 `UI Profile`（`auto` / `minimal` / `console`）、`Keypad Available`（模拟无按键自动回退 `minimal`）、`Secure Boot`、`Device Unlocked`、`Unlock Critical`、`FRP OEM Unlock`、`Current Slot`、`Primary Boot OS`、`UI Language`、`Trailing Boot` 状态、`Super Partition` 状态、电池电压告警以及底部 1/3 串口日志窗开关
+- 设备状态与日志窗：支持切换 `UI Profile`（`auto` / `minimal` / `console`）、`Color Mode`（`auto` / `dark` / `light`）、`Keypad Available`（模拟无按键自动回退 `minimal`）、`Secure Boot`、`Device Unlocked`、`Unlock Critical`、`FRP OEM Unlock`、`Current Slot`、`Primary Boot OS`、`UI Language`、`Trailing Boot` 状态、`Super Partition` 状态、电池电压告警以及底部 1/3 串口日志窗开关
 
 菜单内通过方向键与 Enter 触发的状态变化（例如切换语言、切换默认启动系统、切换 FRP OEM 开关、确认解锁/回锁或切换 RPMB 区域）会反向同步回右侧面板。
 

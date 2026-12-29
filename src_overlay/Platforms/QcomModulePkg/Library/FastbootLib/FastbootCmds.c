@@ -191,6 +191,7 @@ STATIC CHAR8 RecordEarlyKlogStr[8] = "no";
 STATIC CHAR8 BootWdogVarStr[24] = "off (default)";
 STATIC CHAR8 UiLangVarStr[8] = "en";
 STATIC CHAR8 UiModeVarStr[16] = "auto";
+STATIC CHAR8 ColorModeVarStr[16] = "auto";
 STATIC CHAR8 Avb2PassthroughVarStr[8] = "no";
 STATIC CHAR8 NoAvbOrangeVarStr[8] = "no";
 STATIC CHAR8 NoAvbSupportedVarStr[8] = "yes";
@@ -3563,6 +3564,13 @@ RefreshUiModeVar (VOID)
 }
 
 STATIC VOID
+RefreshColorModeVar (VOID)
+{
+  AsciiStrCpyS (ColorModeVarStr, sizeof (ColorModeVarStr),
+                GetColorModeName (GetColorModeConfig ()));
+}
+
+STATIC VOID
 RefreshVbModeVars (VOID)
 {
   AsciiStrCpyS (Avb2PassthroughVarStr, sizeof (Avb2PassthroughVarStr),
@@ -3585,6 +3593,7 @@ RefreshPostAblMiscVars (VOID)
   RefreshBootWdogVar ();
   RefreshUiLangVar ();
   RefreshUiModeVar ();
+  RefreshColorModeVar ();
   RefreshVbModeVars ();
   RefreshTrailingBootVars ();
   RefreshFastbootUiProfile ();
@@ -6269,6 +6278,59 @@ CmdOemSetUiMode (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
   FastbootOkay (RspBuf);
 }
 
+STATIC VOID
+CmdOemSetColorMode (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
+{
+  CHAR8       ArgBuf[32];
+  CHAR8       RspBuf[MAX_RSP_SIZE];
+  CONST CHAR8 *Ptr;
+  UINT8       NewMode;
+  EFI_STATUS  Status;
+
+  if ((Arg != NULL) && (Arg[0] != '\0') && (Arg[0] != ' ')) {
+    FastbootFail ("Unknown command");
+    return;
+  }
+
+  if ((Arg == NULL) || (Arg[0] == '\0')) {
+    AsciiSPrint (RspBuf, sizeof (RspBuf), "color-mode: %a",
+                 GetColorModeName (GetColorModeConfig ()));
+    FastbootOkay (RspBuf);
+    return;
+  }
+
+  Ptr = OemArgTrim (Arg, ArgBuf, sizeof (ArgBuf));
+  if (*Ptr == '\0') {
+    AsciiSPrint (RspBuf, sizeof (RspBuf), "color-mode: %a",
+                 GetColorModeName (GetColorModeConfig ()));
+    FastbootOkay (RspBuf);
+    return;
+  }
+
+  if (AsciiStriCmp (Ptr, "auto") == 0) {
+    NewMode = PABL_COLOR_MODE_AUTO;
+  } else if (AsciiStriCmp (Ptr, "dark") == 0) {
+    NewMode = PABL_COLOR_MODE_DARK;
+  } else if (AsciiStriCmp (Ptr, "light") == 0) {
+    NewMode = PABL_COLOR_MODE_LIGHT;
+  } else {
+    FastbootFail ("Usage: fastboot oem set-color-mode <auto|dark|light>");
+    return;
+  }
+
+  Status = SetColorModeConfig (NewMode);
+  if (EFI_ERROR (Status)) {
+    FastbootFail ("Failed to persist color-mode to misc");
+    return;
+  }
+
+  RefreshColorModeVar ();
+  RefreshFastbootMenuLanguage ();
+  AsciiSPrint (RspBuf, sizeof (RspBuf), "color-mode: %a (persistent)",
+               GetColorModeName (NewMode));
+  FastbootOkay (RspBuf);
+}
+
 #if (defined(ENABLE_DEVICE_CRITICAL_LOCK_UNLOCK_CMDS) ||                       \
      defined(ENABLE_UPDATE_PARTITIONS_CMDS))
 STATIC UINT8
@@ -7492,6 +7554,7 @@ FastbootCommandSetup (IN VOID *Base, IN UINT64 Size)
       {"oem set-primary-boot", CmdOemSetPrimaryBoot},
       {"oem set-ui-lang", CmdOemSetUiLang},
       {"oem set-ui-mode", CmdOemSetUiMode},
+      {"oem set-color-mode", CmdOemSetColorMode},
       {"oem allow-rpmb-operations", CmdOemAllowRpmbOperations},
       {"oem rpmb-info", CmdOemRpmbInfo},
       {"oem clearindex", CmdOemClearIndex},
@@ -7544,6 +7607,8 @@ FastbootCommandSetup (IN VOID *Base, IN UINT64 Size)
   FastbootPublishVar ("ui-lang", UiLangVarStr);
   RefreshUiModeVar ();
   FastbootPublishVar ("ui-mode", UiModeVarStr);
+  RefreshColorModeVar ();
+  FastbootPublishVar ("color-mode", ColorModeVarStr);
   RefreshTermsStatusVar ();
   FastbootPublishVar ("terms-status", TermsStatusVarStr);
   FastbootPublishVar ("stock-restore-targets",
