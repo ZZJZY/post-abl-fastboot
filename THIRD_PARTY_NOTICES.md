@@ -853,3 +853,10 @@ This repository no longer tracks device-specific closed-source binaries or stock
 1. These proprietary assets are **NOT** open-source software and are **EXPLICITLY EXCLUDED** from the project's [LICENSE](LICENSE).
 2. The PABL-FB maintainers and contributors claim no copyright over these files and grant no license to use, copy, modify, or redistribute them. All rights remain with Qualcomm Technologies, Inc. and the respective OEMs.
 3. New device adaptation Pull Requests must **NOT** commit device-specific closed-source binaries; they must provide an extraction script, declarative device configuration, and the corresponding stock firmware baseline version (see [CONTRIBUTING.md](CONTRIBUTING.md)).
+
+---
+
+## 4. Acknowledgements and Algorithmic References
+
+- **`arbscan` / `otaripper`** (`https://github.com/syedinsaf/arbscan`, `https://github.com/syedinsaf/otaripper`, Copyright 2024-2026 Syed Insaf, `Apache-2.0`): No Rust source code or binaries from `arbscan` or `otaripper` are bundled or linked in this project. The pure-C Qualcomm MBN Anti-Rollback (ARB) scanner (`android_ota/src/arb_scan.c`) and built-in `arb_guard` OTA Bridge plugin are independent implementations inspired by their heuristic Qualcomm ELF/MBN OEM metadata ARB inspection design.
+

@@ -73,6 +73,16 @@
       "en-US": "! Warning: capture-pinned could not run in installer; daemon will retry at boot.",
       "zh-CN": "! 警告：安装阶段未能抓取固定分区，守护进程将在开机时自动重试。"
     },
+    "inst.pabl_not_installed": {
+      "target": "shell",
+      "en-US": "! WARNING: PABL-FB is not installed on the active slot ({1}).",
+      "zh-CN": "! 警告：当前活动槽位未安装 PABL-FB（{1}）。"
+    },
+    "inst.pabl_not_installed_hint": {
+      "target": "shell",
+      "en-US": "! Flash PABL-FB to boot first; OTA protection and other WebUI features remain disabled until PABL-FB is installed.",
+      "zh-CN": "! 请先将 PABL-FB 刷入 boot 分区；在安装 PABL-FB 前，OTA 保护与 WebUI 其他功能将保持禁用并隐藏。"
+    },
     "inst.data_ready": {
       "target": "shell",
       "en-US": "- Data directory ready: /data/adb/pabl_ota",
@@ -212,6 +222,16 @@
       "target": "c",
       "en-US": "Active ROM disabled AVB or lacks a valid VBHash chain (empty/zero digest). Open PABL-FB OTA Bridge WebUI to rebuild VBHash.",
       "zh-CN": "当前系统已禁用 AVB 或缺少有效的 VBHash 校验链（摘要为空或全零）。请打开 PABL-FB OTA 桥接 WebUI 执行一键修复。"
+    },
+    "notify.pabl_missing_title": {
+      "target": "c",
+      "en-US": "PABL-FB Not Installed",
+      "zh-CN": "未安装 PABL-FB"
+    },
+    "notify.pabl_missing_body": {
+      "target": "c",
+      "en-US": "PABL-FB was not detected on the active boot slot. Flash PABL-FB first; OTA protection and module features are inactive.",
+      "zh-CN": "当前活动槽位未检测到 PABL-FB。请先刷入 PABL-FB，在此之前 OTA 保护与模块其他功能不可用。"
     }
   }
 }

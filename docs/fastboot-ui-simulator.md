@@ -57,7 +57,7 @@ python tools/fastboot_ui_sim/sim_server.py
 
 - 纯净开机 Logo（`boot_clean`）：在关联联想 `lenovo-tb522` 配置时自动检索工作区 `TB522_Readback_+2/**/imagefv_a.img` 并提取 `main_logo1.bmp`（3840x2560）；若切换为非联想机型且工作区无对应原厂 `imagefv`，默认回退为纯黑背景，亦可在面板中手动指定自定义 `imagefv` 或任意图片路径
 - 执行提示（`boot_executing`）：先恢复开机 Logo 帧缓冲，再调用真实固件函数 `DisplayBootExecutingOverlay()` 在屏幕底部（Y = 76%）居中绘制纯黑底抗锯齿中/英双语运行横幅（即使在日间 RTC 时段也保持黑底以融于原厂第一屏），同时屏蔽底部串口日志输出
-- AOSP 状态提示（`boot_green_state` / `boot_orange_state`）：调用真实固件函数 `RenderBootStateWarningFrame()` 在纯黑背景上渲染 5 秒阻塞 `GREEN STATE`（绿盾对勾，致敬 AOSP）与 `ORANGE STATE`（橙色警告三角）画面，支持中英文及横竖屏排版预览
+- AOSP 状态提示（`boot_green_state` / `boot_orange_state`）：调用真实固件函数 `RenderBootStateWarningFrame()` 在纯黑背景上使用 `v3.0.0` 同款 `Edk2Ascii8x19` 8×19 点阵体与缩放参数渲染纯英文 5 秒阻塞 `GREEN STATE`（全绿着色）与 `ORANGE STATE`（全黄着色）文本提示画面，支持横竖屏排版预览
 - 更新提示（`boot_update`）：根据模拟版本号、模拟新版本可用开关状态及语言设置，调用真实固件函数 `DisplayBootUpdateHintOverlay()` 绘制黄色抗锯齿 OTA 更新横幅；当未启用更新提示或模拟版本号未高于当前构建版本时与实机一致保持静默不显示
 
 可独立运行 `imagefv_extract.py` 查看或导出任意 `imagefv` 中的图像资源：

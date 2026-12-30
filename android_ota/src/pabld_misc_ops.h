@@ -54,6 +54,7 @@ int pabld_update_pinned_pabl_fb(const char *pinned_dir, const uint8_t *buf, size
 int pabld_emit_update_hint_json_body(const char *misc_override, int slot);
 
 /* CLI subcommands */
+int pabld_cmd_check_pabl(int argc, char **argv);
 int pabld_cmd_stage_b64(int argc, char **argv);
 int pabld_cmd_flash_pabl(int argc, char **argv);
 int pabld_cmd_fetch_url(int argc, char **argv);

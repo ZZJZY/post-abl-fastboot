@@ -32,6 +32,7 @@
 ### 2.1 核心约束
 
 - 所有源码与修改集中在 `src_overlay/`、`config/devices/<soc>/<device>.json`、`android_ota/`；改 `pabl_i18n.json`、`fastboot_help.json`、`scripts/no_avb_preinit.c`、`VERSION`，勿手改自动生成文件。
+- **唯一构建入口与构建前锁检查**：所有本地开发与 AI Agent 构建（包括单设备固件、`ota_module`、`all_devices`、`all`）**必须统一通过 `scripts/build.sh` 执行**，禁止直接调用底层子脚本 `scripts/build_device.sh` 或 `android_ota/build_module.sh`（底层脚本不单独上锁，全局 `flock` 互斥锁由 `scripts/build.sh` 在 `$WORK_DIR/.pabl_build.lock` 统一接管）。发起构建前**必须先执行 `scripts/build.sh --lock-status` 检查锁状态**（退出码 `0` 为空闲、`75` 为占用并输出持锁者信息）；遇冲突时默认排队等待，可按需使用 `--no-wait` 或 `--lock-timeout <秒>`（别名 `--timeout <秒>`）。
 - 所有文本文件（`.c`、`.h`、`.cpp`、`.inc`、`.dsc`、`.fdf`、`.dec`、`.inf`、`.py`、`.sh`、`.md`、`.json`、`.html`、`.js`、`.svg`、`.prop`、`.rule` 等）**必须保持纯 LF（`\n`）换行**；Windows 侧编辑后如有 CRLF 风险，在 WSL2 执行 `sed -i 's/\r$//'` 去回车。
 - **禁止修改本地只读原厂备份/转储目录**（见 1.1 节末行）。
 - 禁止在代码或校验脚本中硬编码个人设备的真实 GSN / PSN 序列号，所有设备标识必须在运行时从分区动态读取。
@@ -45,14 +46,16 @@
    wsl -d Ubuntu-22.04 -e bash <WSL_REPO_ROOT>/scripts/setup_wsl_env.sh
    ```
 
-2. **固件与模块统一构建（派发器 `scripts/build.sh`）**
+2. **固件与模块统一构建（唯一入口 `scripts/build.sh`）**
 
    ```bash
+   # 构建前必做：检查全局构建锁状态（0=空闲，75=有其他构建占用并打印持锁者信息）
+   wsl -d Ubuntu-22.04 -e bash <WSL_REPO_ROOT>/scripts/build.sh --lock-status
    # 查看全部可用目标（各设备档案、ota_module、all_devices、all）
    wsl -d Ubuntu-22.04 -e bash <WSL_REPO_ROOT>/scripts/build.sh --list-targets
-   # 预览解析后的目标顺序与构建方式（不执行构建）
+   # 预览解析后的目标顺序与构建方式（不执行构建也不占锁）
    wsl -d Ubuntu-22.04 -e bash <WSL_REPO_ROOT>/scripts/build.sh --target all --incremental --dry-run
-   # 日常增量编译单设备（同包切换不同设备时自动清理 Build/<Pkg>）
+   # 日常增量编译单设备（同包切换不同设备时自动清理 Build/<Pkg>；冲突默认排队，可加 --no-wait 或 --lock-timeout <秒>）
    wsl -d Ubuntu-22.04 -e bash <WSL_REPO_ROOT>/scripts/build.sh --target sm8750/lenovo-tb522 --incremental
    # 阶段性交付、新增设备或修改核心头文件 / .dsc / .fdf / .dec 后必须干净编译
    wsl -d Ubuntu-22.04 -e bash <WSL_REPO_ROOT>/scripts/build.sh --target sm8750/lenovo-tb522 --clean
@@ -60,14 +63,13 @@
    wsl -d Ubuntu-22.04 -e bash <WSL_REPO_ROOT>/scripts/build.sh --target all_devices --clean --quiet
    ```
 
-   默认输出位于 `output/target/product/sm8750/lenovo-tb522/nosb_debug/images/uefi_tb522_nosb_v4.img`（伴随中间件在同级 `intermediates/`，各目标日志保存在 `output/logs/`；`build.sh` 派发规则与 `build_device.sh` 各阶段明细见 [docs/build-and-flashing.md](docs/build-and-flashing.md)）。
+   默认输出位于 `output/target/product/sm8750/lenovo-tb522/nosb_debug/images/uefi_tb522_nosb_v4.img`（伴随中间件在同级 `intermediates/`，各目标日志保存在 `output/logs/`；`build.sh` 全局锁、派发规则与 `build_device.sh` 各阶段明细见 [docs/build-and-flashing.md](docs/build-and-flashing.md)）。
 
-3. **仅构建 Android OTA Bridge / WebUI**
+3. **仅构建 Android OTA Bridge / WebUI（同样经 `scripts/build.sh` 执行）**
 
    ```bash
+   wsl -d Ubuntu-22.04 -e bash <WSL_REPO_ROOT>/scripts/build.sh --lock-status
    wsl -d Ubuntu-22.04 -e bash <WSL_REPO_ROOT>/scripts/build.sh --target ota_module
-   # 或直接调用底层模块脚本：
-   wsl -d Ubuntu-22.04 -e bash <WSL_REPO_ROOT>/android_ota/build_module.sh
    ```
 
 4. **自动化校验与可选发布打包（必做）**

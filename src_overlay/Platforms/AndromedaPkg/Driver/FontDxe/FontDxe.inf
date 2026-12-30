@@ -14,7 +14,6 @@
 
 [Sources.common]
   FontDxe.c
-  Edk2Ascii8x19.h
 
 [Packages]
   MdePkg/MdePkg.dec

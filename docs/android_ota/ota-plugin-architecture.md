@@ -84,7 +84,7 @@ managed_partitions=init_boot
 - `HEARTBEAT stage=<TEXT>`：刷新当前插件看门狗超时（受事件总预算硬上限约束），避免耗时修补被误判卡死。
 - `SHADOW_ADD part=<base> ctx=<ctx|auto> path=<abs_path>`：仅在 `shadow_prepare` 阶段有效，请求为 `<base>_<active>` 挂载只读 loop；镜像必须位于 `/data/adb/pabl_ota/` 内且不可覆盖核心保留分区。
 - `META key=<k> val=<TEXT>`：记录运行态元数据至 `/dev/pabl_ota/plugin_state/<id>.state`，供 `pabld status` 与 WebUI 展示。
-- `NOTIFY [tag=<tag>] title_b64=<b64>|title=<token> msg=<TEXT>`：请求 `pabld` 异步以 `shell`（`uid=2000`，失败时自动回退 `uid=0`）身份执行 `/system/bin/cmd notification post -t <title> -S messaging --conversation <MM-DD HH:MM> --message <sender>:<text> <tag> <title>` 发送低优先度系统通知（每事件最多 4 条、单次 3 秒进程组超时保护、`shutdown` 阶段与未完成开机前自动跳过，绝不阻塞 OTA 关键路径）。
+- `NOTIFY [priority=<default|high|urgent>] [tag=<tag>] title_b64=<b64>|title=<token> msg=<TEXT>`：请求 `pabld` 异步以 `shell`（`uid=2000`，失败时自动回退 `uid=0`）身份调用 `/system/bin/cmd notification post` 发送系统通知（每事件最多 4 条、单次 3 秒进程组超时保护、`shutdown` 阶段与未完成开机前自动跳过，绝不阻塞 OTA 关键路径）。省略 `priority=` 或设为 `default` 时保持低打扰 `-S messaging --conversation <MM-DD HH:MM> --message <sender>:<text> <tag> <title>` 格式；设为 `high` 或 `urgent` 时（用于安全拦截等关键告警）改用 AOSP `NotificationShellCmd` 原生支持的 `-S bigtext --bigtext <body> <tag> <body>` 展开样式，若遇旧版或定制系统拒绝对应样式参数则自动按 `-S bigtext <tag> <body>` -> 无样式 `post -t <title> <tag> <body>` 逐级回退以确保送达。注意 AOSP Android 13–17 的 `cmd notification post` 固定写入 `shell_cmd` 通道（`IMPORTANCE_DEFAULT`），不接受 `--priority`、`--importance`、`--channel`、`--category`、`--ongoing` 或 `--alert-once` 等参数，因此严禁直接向 `cmd` 透传这些未知开关。
 
 若插件未发送 `REPORT` 就以非 `0` 退出，`pabld` 自动提取插件日志末行与退出码合成默认错误；若插件超时，`pabld` 向进程组发送 `SIGTERM`，2 秒后发送 `SIGKILL` 强制回收。
 
@@ -113,7 +113,7 @@ managed_partitions=init_boot
 - `pabld plugins remove <id> [--purge-data] [--no-reload]`：移除用户安装的插件（若覆盖了内置插件则自动还原内置版本），可选清理对应插件数据并触发热重载。
 - `pabld plugins config-get <id> [--json]`、`pabld plugins config-set <id> [--set KEY=VAL]... [--unset KEY]... [--no-reload]`：原子读写 `/data/adb/pabl_ota/plugin_data/<id>/settings.conf`（严格校验合法键名 `[A-Za-z_][A-Za-z0-9_]*` 并按 POSIX 单引号安全转义，供脚本 `. "$PDATA/settings.conf"` 直接加载而无命令注入风险）。
 - `pabld plugins web-read <id> [--raw]`：安全校验并读取 `<plugin_dir>/web/index.html`（拒绝越出插件目录的符号链接，上限 256 KiB，默认输出 Base64 供 WebUI 无损加载）。
-- `pabld notify [--title <title>] [--tag <tag>] [--uid <2000>] [--force] [--sync] <message...>`：在钩子内优先走 Control FD 异步发通知，在钩子外直接以 `shell`（`uid=2000`）身份通过 `execv("/system/bin/cmd", ...)` 发送低优先度 `MessagingStyle` 通知。
+- `pabld notify [--title <title>] [--tag <tag>] [--priority <default|high|urgent>] [--urgent] [--uid <2000>] [--force] [--sync] <message...>`：在钩子内优先走 Control FD 异步发通知（`--urgent` 为 `--priority urgent` 简写；`default` 在协议行中省略 `priority=` 以保持向后兼容），在钩子外直接以 `shell`（`uid=2000`）身份通过 `execv("/system/bin/cmd", ...)` 发送通知（`default` 用 `MessagingStyle`，`high`/`urgent` 用 `BigTextStyle` 并带自动回退）。
 
 ## 插件 ZIP 打包与一键安装规范
 
@@ -140,5 +140,6 @@ managed_partitions=init_boot
 
 ## 内置插件自举与下游示例
 
+- 官方内置插件 `arb_guard`（实验性，默认启用，位于模块 `plugins/arb_guard/`，优先级 `50`）：面向 SM8550–SM8850（并兼容使用 MBN v7 的 SM8475）高通平台，基于纯 C 子命令 `pabld scan-arb`（无 Rust 依赖；启发式高通 MBN 元数据校验思路致谢 `syedinsaf/otaripper` 与 `syedinsaf/arbscan`）。在 `boot_completed` 扫描当前活动槽基线 ARB 水位并写入运行态元数据；在 `ota_pre_migrate`（目标槽写入完成、切槽与回填 `pinned/` 之前）逐分区比对目标槽与基线（固定分区取活动槽与 `stock/slot_<active>/` 的最大值）的 QTI/OEM `anti_rollback_version`。一旦确认任意分区抬升 ARB，立即发送 `priority=urgent`（`BigTextStyle`）告警通知并通过 `fail_closed` 门禁返回 `ARB_INCREASE_DETECTED` 阻断 `setActiveBootSlot`，干净终止本次 OTA；对未知格式（如旧版 MBN v6）默认降级放行以免误杀正常更新，并可通过 `settings.schema.json` 调整扫描范围（`core`/`all`）、严格模式（`STRICT_ON_UNKNOWN`）及一次性知情放行开关（`ALLOW_ARB_INCREASE_ONCE`）。
 - 官方内置插件 `ksud_init_boot`（位于模块 `plugins/ksud_init_boot/`）：接管 `init_boot` 只读影子导出（`shadow_prepare`）、`ksud` 与 KMI 预检（`ota_pre_migrate`）及目标槽备份与 `ksud boot-patch --ota --flash`（`ota_post_migrate`），完全兼容 `config.conf` 中既有的 `ksud_restore_init_boot`、`ksud_patch_ota` 与 `ksud_kmi` 配置项。
 - 下游参考模板 `dtbo_battery_unlock`（位于仓库 `android_ota/examples/dtbo_battery_unlock/`）：完整示范两种 `dtbo` 兼容模式——只读影子无损模式（`DTBO_MODE=shadow`，推荐，不改动物理活动槽 `dtbo`）与物理复原模式（`DTBO_MODE=physical_restore`，在 `ota_pre_start` 复原物理 `dtbo_<active>`、在 `ota_post_migrate` 备份新版原厂 `dtbo_<target>` 并刷入解除电池锁容镜像，若 OTA 失败或取消则在 `ota_migrate_failed`/`ota_reset` 自动回滚）。

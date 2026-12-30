@@ -1102,6 +1102,7 @@ int pabld_cmd_notify(int argc, char **argv)
     const char *title = NULL;
     const char *tag = NULL;
     const char *cmd_bin = NULL;
+    pabl_notify_priority_t priority = PABL_NOTIFY_PRIO_DEFAULT;
     uint32_t uid = PABL_NOTIFY_DEFAULT_UID;
     int force = 0;
     int force_sync = 0;
@@ -1112,6 +1113,18 @@ int pabld_cmd_notify(int argc, char **argv)
             title = argv[++i];
         } else if (strcmp(argv[i], "--tag") == 0 && i + 1 < argc) {
             tag = argv[++i];
+        } else if (strcmp(argv[i], "--priority") == 0) {
+            if (i + 1 >= argc) {
+                fprintf(stderr, "notify: --priority requires one of default|high|urgent\n");
+                return 1;
+            }
+            const char *ps = argv[++i];
+            if (pabl_notify_priority_from_name(ps, &priority) != 0) {
+                fprintf(stderr, "notify: invalid --priority '%s' (expected default|high|urgent)\n", ps);
+                return 1;
+            }
+        } else if (strcmp(argv[i], "--urgent") == 0) {
+            priority = PABL_NOTIFY_PRIO_URGENT;
         } else if (strcmp(argv[i], "--uid") == 0 && i + 1 < argc) {
             long u = strtol(argv[++i], NULL, 10);
             if (u < 0 || u > 65535) {
@@ -1143,7 +1156,7 @@ int pabld_cmd_notify(int argc, char **argv)
 
     if (!body[0]) {
         fprintf(stderr,
-                "Usage: %s notify [--title <title>] [--tag <tag>] [--uid <2000>] [--force] [--sync] [--cmd <path>] <message...>\n",
+                "Usage: %s notify [--title <title>] [--tag <tag>] [--priority <default|high|urgent>] [--urgent] [--uid <2000>] [--force] [--sync] [--cmd <path>] <message...>\n",
                 argv[0]);
         return 1;
     }
@@ -1161,18 +1174,24 @@ int pabld_cmd_notify(int argc, char **argv)
         char *tb64 = pabl_b64_encode_alloc((const uint8_t *)clean_title, strlen(clean_title));
         if (!tb64) return 1;
         char line[PABL_PLUGIN_CTL_MAX_LINE];
+        char prio_tok[24] = {0};
+        if (priority != PABL_NOTIFY_PRIO_DEFAULT) {
+            snprintf(prio_tok, sizeof(prio_tok), "priority=%s ", pabl_notify_priority_name(priority));
+        }
         if (tag && tag[0]) {
-            snprintf(line, sizeof(line), "NOTIFY tag=%s title_b64=%s msg=%s\n",
-                     tag, tb64, clean_body);
+            snprintf(line, sizeof(line), "NOTIFY %stag=%s title_b64=%s msg=%s\n",
+                     prio_tok, tag, tb64, clean_body);
         } else {
-            snprintf(line, sizeof(line), "NOTIFY title_b64=%s msg=%s\n", tb64, clean_body);
+            snprintf(line, sizeof(line), "NOTIFY %stitle_b64=%s msg=%s\n",
+                     prio_tok, tb64, clean_body);
         }
         free(tb64);
         return (write_ctl_line(ctl_fd, line) == 0) ? 0 : 1;
     }
 
     char err[256] = {0};
-    if (pabl_send_shell_notification(eff_title, body, tag, uid, force, cmd_bin, err, sizeof(err)) != 0) {
+    if (pabl_send_shell_notification_ex(eff_title, body, tag, priority, uid, force, cmd_bin,
+                                        err, sizeof(err)) != 0) {
         fprintf(stderr, "notify: %s\n", err[0] ? err : "failed");
         return 1;
     }

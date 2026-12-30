@@ -1,0 +1,38 @@
+{
+  "title": "ARB Guard (Experimental) Settings",
+  "description": "Scans Qualcomm MBN v7/v8 firmware partitions before slot switch and blocks OTA if any partition raises Anti-Rollback (ARB). Designed for SM8475-SM8850 (primarily SM8550-SM8850). Heuristic/experimental: unparseable images degrade with warning by default.",
+  "fields": [
+    {
+      "key": "SCAN_SCOPE",
+      "label": "Partition Scan Scope",
+      "description": "core: scan key Qualcomm boot-chain ELF partitions (xbl, xbl_config, abl, tz, hyp, uefi, aop, shrm, devcfg, cpucp, keymint, etc.). all: scan all slotted ELF partitions <= 16 MiB.",
+      "type": "select",
+      "default": "core",
+      "options": [
+        { "value": "core", "label": "Core Boot Chain (Recommended)" },
+        { "value": "all", "label": "All Slotted ELF Partitions" }
+      ]
+    },
+    {
+      "key": "STRICT_ON_UNKNOWN",
+      "label": "Block OTA on unparseable ELF",
+      "description": "If enabled, abort OTA even when a target ELF cannot be parsed (e.g. unknown MBN version). Disabled by default so experimental parsing gaps do not block normal updates.",
+      "type": "bool",
+      "default": "0"
+    },
+    {
+      "key": "NOTIFY_ON_BLOCK",
+      "label": "Send high-priority warning notification when blocked",
+      "description": "Post a high-priority system alert when an ARB increase is detected and the OTA is aborted.",
+      "type": "bool",
+      "default": "1"
+    },
+    {
+      "key": "ALLOW_ARB_INCREASE_ONCE",
+      "label": "Allow next ARB-increasing OTA once (DANGEROUS)",
+      "description": "One-shot bypass for the next OTA only. Permanently blowing hardware ARB fuses prevents downgrading and may make pinned older abl/xbl unbootable. Automatically resets to 0 after one OTA.",
+      "type": "bool",
+      "default": "0"
+    }
+  ]
+}

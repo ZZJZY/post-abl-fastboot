@@ -3,6 +3,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -1328,5 +1329,630 @@ int pabl_flash_front_pabl_fd(int fd, const uint8_t *img_buf, size_t img_size, ui
     }
 
     free(backup_buf);
+    return 0;
+}
+
+/* ---------------- AnyKernel3 trailing-kernel helpers ---------------- */
+
+static int ak3_write_all_file(const char *path, const uint8_t *data, size_t len, char *err, size_t err_sz)
+{
+    int fd = open(path, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+    if (fd < 0) {
+        snprintf(err, err_sz, "create %s failed: %s", path, strerror(errno));
+        return -1;
+    }
+    int rc = 0;
+    if (len > 0 && pwrite_full(fd, data, len, 0) != 0) {
+        snprintf(err, err_sz, "write %s failed: %s", path, strerror(errno));
+        rc = -1;
+    }
+    if (rc == 0 && fsync(fd) != 0) {
+        snprintf(err, err_sz, "fsync %s failed: %s", path, strerror(errno));
+        rc = -1;
+    }
+    close(fd);
+    return rc;
+}
+
+int pabl_ak3_plan_trailing_fd(int img_fd, uint64_t img_size, pabl_ak3_plan_t *out,
+                              char *err, size_t err_sz)
+{
+    if (!out || img_fd < 0) {
+        snprintf(err, err_sz, "invalid plan parameters");
+        return -1;
+    }
+    memset(out, 0, sizeof(*out));
+    if (img_size < PABL_BOOT_PAGE_SIZE) {
+        snprintf(err, err_sz, "boot image too small (%llu B)", (unsigned long long)img_size);
+        return -1;
+    }
+
+    uint8_t hdr[PABL_BOOT_PAGE_SIZE];
+    if (pread_full(img_fd, hdr, sizeof(hdr), 0) != 0) {
+        snprintf(err, err_sz, "failed reading boot image header");
+        return -1;
+    }
+    uint64_t pure_end = 0;
+    uint32_t ver = 0;
+    if (compute_boot_payload_end_hdr(hdr, img_size, &pure_end, &ver, err, err_sz) != 0) {
+        return -1;
+    }
+
+    /* Reject UEFI/PABL-FB front images: they belong in the front slot, not the trailing region. */
+    {
+        uint32_t ksz = read_le32(hdr + 8);
+        uint64_t koff = (ver <= 2U) ? (uint64_t)read_le32(hdr + 36) : (uint64_t)PABL_BOOT_PAGE_SIZE;
+        if (ksz >= 0x48U && koff < img_size && (uint64_t)ksz <= img_size - koff) {
+            size_t probe_len = (ksz > 65536U) ? 65536U : (size_t)ksz;
+            uint8_t *kbuf = (uint8_t *)malloc(probe_len);
+            if (kbuf) {
+                if (pread_full(img_fd, kbuf, probe_len, koff) == 0) {
+                    char tmp_err[128];
+                    if (verify_pabl_uefi_kernel_magic_ex(kbuf, probe_len, 0, tmp_err, sizeof(tmp_err)) == 0) {
+                        free(kbuf);
+                        snprintf(err, err_sz, "UEFI/PABL-FB image detected; use flash-pabl instead");
+                        return -1;
+                    }
+                }
+                free(kbuf);
+            }
+        }
+    }
+
+    out->pure_payload_end = pure_end;
+    out->stored_size = pure_end;
+    out->header_version = ver;
+    out->orig_partition_size = img_size;
+
+    if (img_size == pure_end) {
+        out->flags = 0;
+        return 0;
+    }
+
+    uint64_t footer_start = img_size - AVB_FOOTER_SIZE;
+    uint8_t footer[AVB_FOOTER_SIZE];
+    if (img_size >= pure_end + AVB_FOOTER_SIZE &&
+        pread_full(img_fd, footer, sizeof(footer), footer_start) == 0 &&
+        memcmp(footer, AVB_FOOTER_MAGIC, 4) == 0) {
+        uint32_t vmaj = read_be32(footer + 4);
+        uint64_t orig_sz = read_be64(footer + 12);
+        uint64_t vb_off = read_be64(footer + 20);
+        uint64_t vb_sz = read_be64(footer + 28);
+
+        if (vmaj != 1U || orig_sz < pure_end || vb_off < orig_sz || vb_sz < 256ULL ||
+            vb_sz > PABL_TB_MAX_VBMETA_SIZE || vb_off > footer_start ||
+            vb_sz > (footer_start - vb_off)) {
+            snprintf(err, err_sz, "Invalid AVB footer metadata (orig=0x%llx vb=0x%llx+0x%llx)",
+                     (unsigned long long)orig_sz, (unsigned long long)vb_off,
+                     (unsigned long long)vb_sz);
+            return -1;
+        }
+        uint8_t vb_magic[4];
+        if (pread_full(img_fd, vb_magic, sizeof(vb_magic), vb_off) != 0 ||
+            memcmp(vb_magic, AVB_VBMETA_MAGIC, 4) != 0) {
+            snprintf(err, err_sz, "AVB footer does not point at an AVB0 vbmeta block");
+            return -1;
+        }
+        if (orig_sz > pure_end) {
+            uint64_t gap = orig_sz - pure_end;
+            int gap_zero = is_fd_region_zero(img_fd, pure_end, gap);
+            if (gap_zero < 0) {
+                snprintf(err, err_sz, "failed scanning pre-AVB gap");
+                return -1;
+            }
+            if (gap_zero == 0) {
+                /* Stock GKI v4 images place a 4K-aligned AVB0 cert block right after kernel. */
+                uint8_t g4[4] = {0};
+                if (gap > AVB_GKI_MAX_EXTRA_SIZE || (gap & 0xFFFULL) != 0 ||
+                    pread_full(img_fd, g4, sizeof(g4), pure_end) != 0 ||
+                    memcmp(g4, AVB_VBMETA_MAGIC, 4) != 0) {
+                    snprintf(err, err_sz, "Non-zero pre-AVB data after payload end 0x%llx",
+                             (unsigned long long)pure_end);
+                    return -1;
+                }
+            }
+        }
+        if (is_fd_region_zero(img_fd, orig_sz, vb_off - orig_sz) != 1) {
+            snprintf(err, err_sz, "Non-zero padding before vbmeta at 0x%llx",
+                     (unsigned long long)orig_sz);
+            return -1;
+        }
+        if (is_fd_region_zero(img_fd, vb_off + vb_sz, footer_start - (vb_off + vb_sz)) != 1) {
+            snprintf(err, err_sz, "Non-zero padding after vbmeta at 0x%llx",
+                     (unsigned long long)(vb_off + vb_sz));
+            return -1;
+        }
+        uint64_t compact = 0;
+        if (orig_sz > UINT64_MAX - vb_sz - AVB_FOOTER_SIZE) {
+            snprintf(err, err_sz, "Compacted boot+AVB size overflow");
+            return -1;
+        }
+        compact = orig_sz + vb_sz + AVB_FOOTER_SIZE;
+        if (compact > UINT32_MAX) {
+            snprintf(err, err_sz, "Compacted boot+AVB size overflow (orig=0x%llx vb=0x%llx)",
+                     (unsigned long long)orig_sz, (unsigned long long)vb_sz);
+            return -1;
+        }
+
+        uint8_t *vb = (uint8_t *)malloc((size_t)vb_sz);
+        if (!vb) {
+            snprintf(err, err_sz, "oom allocating vbmeta");
+            return -1;
+        }
+        if (pread_full(img_fd, vb, (size_t)vb_sz, vb_off) != 0) {
+            free(vb);
+            snprintf(err, err_sz, "failed reading vbmeta");
+            return -1;
+        }
+        char pk_err[128];
+        if (parse_avb0_pubkey(vb, (size_t)vb_sz, out->pubkey_sha256, pk_err, sizeof(pk_err)) == 0) {
+            out->has_pubkey = 1;
+        }
+        free(vb);
+
+        out->stored_size = compact;
+        out->flags = PABL_TB_FLAG_AVB_COMPACTED | PABL_TB_FLAG_ZERO_TRIMMED | PABL_TB_FLAG_LOSSLESS_AVB;
+        out->has_compact_avb = 1;
+        out->orig_image_size = orig_sz;
+        out->orig_vbmeta_offset = vb_off;
+        out->orig_partition_size = img_size;
+        out->vbmeta_size = vb_sz;
+        memcpy(out->rewritten_footer, footer, AVB_FOOTER_SIZE);
+        write_be64(out->rewritten_footer + 12, orig_sz);
+        write_be64(out->rewritten_footer + 20, orig_sz);
+        return 0;
+    }
+
+    {
+        int tail_zero = is_fd_region_zero(img_fd, pure_end, img_size - pure_end);
+        if (tail_zero < 0) {
+            snprintf(err, err_sz, "failed scanning trailing padding");
+            return -1;
+        }
+        if (tail_zero == 1) {
+            out->flags = PABL_TB_FLAG_ZERO_TRIMMED;
+            return 0;
+        }
+        uint64_t bad_off = pure_end;
+        uint8_t buf[65536];
+        while (bad_off < img_size) {
+            size_t chunk = (img_size - bad_off > sizeof(buf)) ? sizeof(buf) : (size_t)(img_size - bad_off);
+            if (pread_full(img_fd, buf, chunk, bad_off) != 0) break;
+            size_t i = 0;
+            while (i < chunk && buf[i] == 0) i++;
+            if (i < chunk) {
+                bad_off += i;
+                break;
+            }
+            bad_off += chunk;
+        }
+        snprintf(err, err_sz, "Trailing non-zero data at 0x%llx after payload (0x%llx)",
+                 (unsigned long long)bad_off, (unsigned long long)pure_end);
+        return -1;
+    }
+}
+
+int pabl_ak3_dump_boot_fd(int phys_fd, int out_fd, uint8_t out_sha256[32],
+                          uint64_t *out_image_size, pabl_ak3_plan_t *out_info,
+                          char *err, size_t err_sz)
+{
+    if (out_image_size) *out_image_size = 0;
+    if (out_info) memset(out_info, 0, sizeof(*out_info));
+    if (phys_fd < 0) {
+        snprintf(err, err_sz, "invalid phys fd");
+        return -1;
+    }
+
+    uint64_t part_sz = 0;
+    if (get_fd_size(phys_fd, &part_sz) != 0 || part_sz <= PABL_BOOT_PAYLOAD_OFFSET) {
+        snprintf(err, err_sz, "slot partition size invalid for trailing boot");
+        return -1;
+    }
+
+    uint64_t front_end = 0;
+    int had_trailing = 0;
+    pabl_trailing_boot_meta_t meta;
+    if (pabl_slot_hosts_pabl_fb_fd(phys_fd, &front_end, &had_trailing, &meta, err, err_sz) != 0) {
+        return -1;
+    }
+    if (!had_trailing) {
+        snprintf(err, err_sz, "slot front is not PABL-FB or PABT metadata missing");
+        return -1;
+    }
+    if (verify_meta_block(phys_fd, &meta, err, err_sz) != 0) {
+        return -1;
+    }
+    if (meta.payload_offset + meta.payload_size > part_sz) {
+        snprintf(err, err_sz, "PABT payload 0x%llx+0x%llx exceeds partition 0x%llx",
+                 (unsigned long long)meta.payload_offset, (unsigned long long)meta.payload_size,
+                 (unsigned long long)part_sz);
+        return -1;
+    }
+
+    pabl_ak3_plan_t info;
+    memset(&info, 0, sizeof(info));
+    info.header_version = meta.header_version;
+    info.flags = meta.flags;
+    info.stored_size = meta.payload_size;
+    info.orig_image_size = meta.orig_image_size;
+    info.orig_vbmeta_offset = meta.orig_vbmeta_offset;
+    info.orig_partition_size = meta.orig_partition_size;
+
+    pabl_sha256_ctx_t sctx;
+    pabl_sha256_init(&sctx);
+    uint64_t target_size = part_sz;
+    int lossless = ((meta.flags & (PABL_TB_FLAG_AVB_COMPACTED | PABL_TB_FLAG_LOSSLESS_AVB)) ==
+                    (PABL_TB_FLAG_AVB_COMPACTED | PABL_TB_FLAG_LOSSLESS_AVB));
+
+    if (lossless) {
+        if (meta.orig_image_size < PABL_BOOT_PAGE_SIZE ||
+            meta.orig_partition_size < meta.orig_vbmeta_offset + 256ULL + AVB_FOOTER_SIZE ||
+            meta.orig_vbmeta_offset < meta.orig_image_size ||
+            meta.payload_size <= meta.orig_image_size + AVB_FOOTER_SIZE) {
+            snprintf(err, err_sz, "invalid lossless metadata bounds");
+            return -1;
+        }
+        uint64_t vb_sz = meta.payload_size - meta.orig_image_size - AVB_FOOTER_SIZE;
+        if (vb_sz < 256ULL || vb_sz > PABL_TB_MAX_VBMETA_SIZE ||
+            meta.orig_vbmeta_offset + vb_sz > meta.orig_partition_size - AVB_FOOTER_SIZE) {
+            snprintf(err, err_sz, "invalid vbmeta size 0x%llx in lossless meta",
+                     (unsigned long long)vb_sz);
+            return -1;
+        }
+        if (meta.orig_partition_size > part_sz) {
+            snprintf(err, err_sz, "orig_partition_size 0x%llx exceeds physical partition 0x%llx",
+                     (unsigned long long)meta.orig_partition_size, (unsigned long long)part_sz);
+            return -1;
+        }
+        target_size = meta.orig_partition_size;
+        info.vbmeta_size = vb_sz;
+        info.has_compact_avb = 1;
+
+        if (out_fd >= 0 && (ftruncate(out_fd, 0) != 0 || ftruncate(out_fd, (off_t)target_size) != 0)) {
+            snprintf(err, err_sz, "ftruncate out_fd failed: %s", strerror(errno));
+            return -1;
+        }
+
+        uint32_t crc = 0;
+        uint8_t buf[65536];
+        uint64_t rem = meta.orig_image_size;
+        uint64_t src_pos = meta.payload_offset;
+        uint64_t dst_pos = 0;
+        while (rem > 0) {
+            size_t chunk = (rem > sizeof(buf)) ? sizeof(buf) : (size_t)rem;
+            if (pread_full(phys_fd, buf, chunk, src_pos) != 0) {
+                snprintf(err, err_sz, "read error during boot reconstruction");
+                return -1;
+            }
+            crc = pabl_crc32_update(crc, buf, chunk);
+            pabl_sha256_update(&sctx, buf, chunk);
+            if (out_fd >= 0 && pwrite_full(out_fd, buf, chunk, dst_pos) != 0) {
+                snprintf(err, err_sz, "write error during boot reconstruction: %s", strerror(errno));
+                return -1;
+            }
+            src_pos += chunk;
+            dst_pos += chunk;
+            rem -= chunk;
+        }
+
+        sha256_update_zeros(&sctx, meta.orig_vbmeta_offset - meta.orig_image_size);
+
+        uint8_t *vb = (uint8_t *)malloc((size_t)vb_sz);
+        if (!vb) {
+            snprintf(err, err_sz, "oom reading vbmeta");
+            return -1;
+        }
+        if (pread_full(phys_fd, vb, (size_t)vb_sz, meta.payload_offset + meta.orig_image_size) != 0) {
+            free(vb);
+            snprintf(err, err_sz, "read vbmeta failed");
+            return -1;
+        }
+        crc = pabl_crc32_update(crc, vb, (size_t)vb_sz);
+        pabl_sha256_update(&sctx, vb, (size_t)vb_sz);
+        if (out_fd >= 0 && pwrite_full(out_fd, vb, (size_t)vb_sz, meta.orig_vbmeta_offset) != 0) {
+            free(vb);
+            snprintf(err, err_sz, "write vbmeta failed: %s", strerror(errno));
+            return -1;
+        }
+        free(vb);
+
+        uint64_t footer_start = target_size - AVB_FOOTER_SIZE;
+        sha256_update_zeros(&sctx, footer_start - (meta.orig_vbmeta_offset + vb_sz));
+
+        uint8_t footer[AVB_FOOTER_SIZE];
+        if (pread_full(phys_fd, footer, sizeof(footer),
+                       meta.payload_offset + meta.orig_image_size + vb_sz) != 0) {
+            snprintf(err, err_sz, "read AVB footer failed");
+            return -1;
+        }
+        crc = pabl_crc32_update(crc, footer, sizeof(footer));
+        if (crc != meta.payload_crc32) {
+            snprintf(err, err_sz, "payload CRC mismatch during reconstruction (got 0x%08x exp 0x%08x)",
+                     crc, meta.payload_crc32);
+            return -1;
+        }
+        write_be64(footer + 12, meta.orig_image_size);
+        write_be64(footer + 20, meta.orig_vbmeta_offset);
+        pabl_sha256_update(&sctx, footer, sizeof(footer));
+        if (out_fd >= 0 && pwrite_full(out_fd, footer, sizeof(footer), footer_start) != 0) {
+            snprintf(err, err_sz, "write reconstructed AVB footer failed: %s", strerror(errno));
+            return -1;
+        }
+    } else {
+        target_size = part_sz;
+        if (out_fd >= 0 && (ftruncate(out_fd, 0) != 0 || ftruncate(out_fd, (off_t)target_size) != 0)) {
+            snprintf(err, err_sz, "ftruncate out_fd failed: %s", strerror(errno));
+            return -1;
+        }
+        uint32_t crc = 0;
+        uint8_t buf[65536];
+        uint64_t rem = meta.payload_size;
+        uint64_t src_pos = meta.payload_offset;
+        uint64_t dst_pos = 0;
+        while (rem > 0) {
+            size_t chunk = (rem > sizeof(buf)) ? sizeof(buf) : (size_t)rem;
+            if (pread_full(phys_fd, buf, chunk, src_pos) != 0) {
+                snprintf(err, err_sz, "read error during trailing payload dump");
+                return -1;
+            }
+            crc = pabl_crc32_update(crc, buf, chunk);
+            pabl_sha256_update(&sctx, buf, chunk);
+            if (out_fd >= 0 && pwrite_full(out_fd, buf, chunk, dst_pos) != 0) {
+                snprintf(err, err_sz, "write error during trailing payload dump: %s", strerror(errno));
+                return -1;
+            }
+            src_pos += chunk;
+            dst_pos += chunk;
+            rem -= chunk;
+        }
+        if (crc != meta.payload_crc32) {
+            snprintf(err, err_sz, "payload CRC mismatch during dump (got 0x%08x exp 0x%08x)",
+                     crc, meta.payload_crc32);
+            return -1;
+        }
+        sha256_update_zeros(&sctx, target_size - meta.payload_size);
+    }
+
+    if (out_fd >= 0 && fsync(out_fd) != 0) {
+        snprintf(err, err_sz, "fsync output boot image failed: %s", strerror(errno));
+        return -1;
+    }
+    if (out_sha256) {
+        pabl_sha256_final(&sctx, out_sha256);
+    }
+    if (out_image_size) *out_image_size = target_size;
+    if (out_info) *out_info = info;
+    return 0;
+}
+
+int pabl_ak3_flash_boot_fd(int phys_fd, int img_fd, uint64_t img_size,
+                           const char *backup_prefix,
+                           uint8_t out_sha256[32], uint64_t *out_stored_size,
+                           int *out_warn_no_avb, int *out_warn_pk_mismatch,
+                           char *err, size_t err_sz)
+{
+    if (out_stored_size) *out_stored_size = 0;
+    if (out_warn_no_avb) *out_warn_no_avb = 0;
+    if (out_warn_pk_mismatch) *out_warn_pk_mismatch = 0;
+    if (phys_fd < 0 || img_fd < 0) {
+        snprintf(err, err_sz, "invalid fds");
+        return -1;
+    }
+
+    pabl_ak3_plan_t plan;
+    if (pabl_ak3_plan_trailing_fd(img_fd, img_size, &plan, err, err_sz) != 0) {
+        return -1;
+    }
+
+    uint64_t front_end = 0;
+    int had_trailing = 0;
+    pabl_trailing_boot_meta_t old_meta;
+    if (pabl_slot_hosts_pabl_fb_fd(phys_fd, &front_end, &had_trailing, &old_meta, err, err_sz) != 0) {
+        return -1;
+    }
+
+    int old_has_pk = 0;
+    uint8_t old_pk[32] = {0};
+    {
+        char tmp_err[128] = {0};
+        (void)pabl_inspect_phys_boot_fd(phys_fd, NULL, NULL, &old_has_pk, old_pk, tmp_err, sizeof(tmp_err));
+    }
+    if (!plan.has_compact_avb || !plan.has_pubkey) {
+        if (out_warn_no_avb) *out_warn_no_avb = 1;
+    } else if (old_has_pk && memcmp(plan.pubkey_sha256, old_pk, 32) != 0) {
+        if (out_warn_pk_mismatch) *out_warn_pk_mismatch = 1;
+    }
+
+    uint64_t part_sz = 0;
+    if (get_fd_size(phys_fd, &part_sz) != 0 || part_sz <= PABL_BOOT_PAYLOAD_OFFSET) {
+        snprintf(err, err_sz, "target partition size invalid");
+        return -1;
+    }
+    uint64_t aligned_stored = align_up_u64(plan.stored_size, PABL_SECTOR_SIZE);
+    if (aligned_stored > part_sz - PABL_BOOT_PAYLOAD_OFFSET) {
+        snprintf(err, err_sz, "Payload 0x%llx B exceeds trailing capacity 0x%llx B",
+                 (unsigned long long)plan.stored_size,
+                 (unsigned long long)(part_sz - PABL_BOOT_PAYLOAD_OFFSET));
+        return -1;
+    }
+
+    if (backup_prefix && backup_prefix[0]) {
+        uint8_t mblk[PABL_SECTOR_SIZE];
+        if (pread_full(phys_fd, mblk, sizeof(mblk), PABL_BOOT_META_OFFSET) != 0) {
+            snprintf(err, err_sz, "failed reading old PABT block for backup");
+            return -1;
+        }
+        char bpath[PATH_MAX];
+        snprintf(bpath, sizeof(bpath), "%s.meta", backup_prefix);
+        if (ak3_write_all_file(bpath, mblk, sizeof(mblk), err, err_sz) != 0) {
+            return -1;
+        }
+        pabl_trailing_boot_meta_t bmeta;
+        char btmp[128];
+        if (had_trailing && verify_meta_block(phys_fd, &bmeta, btmp, sizeof(btmp)) == 0 &&
+            bmeta.payload_offset == PABL_BOOT_PAYLOAD_OFFSET &&
+            bmeta.payload_size >= PABL_BOOT_PAGE_SIZE &&
+            bmeta.payload_size <= part_sz - PABL_BOOT_PAYLOAD_OFFSET) {
+            snprintf(bpath, sizeof(bpath), "%s.img", backup_prefix);
+            int ofd = open(bpath, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
+            if (ofd < 0) {
+                snprintf(err, err_sz, "create %s failed: %s", bpath, strerror(errno));
+                return -1;
+            }
+            uint8_t buf[65536];
+            uint64_t rem = bmeta.payload_size;
+            uint64_t pos = bmeta.payload_offset;
+            int brc = 0;
+            while (rem > 0) {
+                size_t chunk = (rem > sizeof(buf)) ? sizeof(buf) : (size_t)rem;
+                if (pread_full(phys_fd, buf, chunk, pos) != 0 ||
+                    pwrite_full(ofd, buf, chunk, pos - bmeta.payload_offset) != 0) {
+                    brc = -1;
+                    break;
+                }
+                pos += chunk;
+                rem -= chunk;
+            }
+            if (brc == 0 && fsync(ofd) != 0) brc = -1;
+            close(ofd);
+            if (brc != 0) {
+                snprintf(err, err_sz, "failed backing up old trailing payload");
+                return -1;
+            }
+        }
+    }
+
+    uint64_t base_end = plan.has_compact_avb ? plan.orig_image_size : plan.pure_payload_end;
+    uint64_t full = (base_end / PABL_SECTOR_SIZE) * PABL_SECTOR_SIZE;
+    uint64_t rem = base_end - full;
+    uint64_t trailer_len = plan.stored_size - full;
+    uint64_t aligned_trailer = align_up_u64(trailer_len, PABL_SECTOR_SIZE);
+
+    uint32_t crc = 0;
+    uint8_t buf[65536];
+    uint64_t pos = 0;
+    while (pos < full) {
+        size_t chunk = ((full - pos) > sizeof(buf)) ? sizeof(buf) : (size_t)(full - pos);
+        if (pread_full(img_fd, buf, chunk, pos) != 0) {
+            snprintf(err, err_sz, "read error on new boot image body");
+            return -1;
+        }
+        crc = pabl_crc32_update(crc, buf, chunk);
+        if (pwrite_full(phys_fd, buf, chunk, PABL_BOOT_PAYLOAD_OFFSET + pos) != 0) {
+            snprintf(err, err_sz, "Write payload failed: %s", strerror(errno));
+            return -1;
+        }
+        pos += chunk;
+    }
+
+    uint8_t *trailer = (uint8_t *)calloc(1, (size_t)aligned_trailer);
+    if (!trailer) {
+        snprintf(err, err_sz, "oom allocating trailing buffer");
+        return -1;
+    }
+    if (rem > 0) {
+        if (pread_full(img_fd, trailer, (size_t)rem, full) != 0) {
+            free(trailer);
+            snprintf(err, err_sz, "read error on new boot image remainder");
+            return -1;
+        }
+        crc = pabl_crc32_update(crc, trailer, (size_t)rem);
+    }
+    if (plan.has_compact_avb) {
+        if (pread_full(img_fd, trailer + rem, (size_t)plan.vbmeta_size,
+                       plan.orig_vbmeta_offset) != 0) {
+            free(trailer);
+            snprintf(err, err_sz, "read error on new image vbmeta");
+            return -1;
+        }
+        crc = pabl_crc32_update(crc, trailer + rem, (size_t)plan.vbmeta_size);
+        memcpy(trailer + rem + plan.vbmeta_size, plan.rewritten_footer, AVB_FOOTER_SIZE);
+        crc = pabl_crc32_update(crc, plan.rewritten_footer, AVB_FOOTER_SIZE);
+    }
+    if (pwrite_full(phys_fd, trailer, (size_t)aligned_trailer,
+                    PABL_BOOT_PAYLOAD_OFFSET + full) != 0) {
+        free(trailer);
+        snprintf(err, err_sz, "Write tail block failed: %s", strerror(errno));
+        return -1;
+    }
+    free(trailer);
+
+    uint8_t zblk[PABL_SECTOR_SIZE];
+    memset(zblk, 0, sizeof(zblk));
+    if ((PABL_BOOT_PAYLOAD_OFFSET + aligned_stored + PABL_SECTOR_SIZE) <= part_sz) {
+        if (pwrite_full(phys_fd, zblk, sizeof(zblk),
+                        PABL_BOOT_PAYLOAD_OFFSET + aligned_stored) != 0) {
+            snprintf(err, err_sz, "Clear post-payload block failed: %s", strerror(errno));
+            return -1;
+        }
+    }
+    if (part_sz >= PABL_SECTOR_SIZE &&
+        (part_sz - PABL_SECTOR_SIZE) > (PABL_BOOT_PAYLOAD_OFFSET + aligned_stored)) {
+        if (pwrite_full(phys_fd, zblk, sizeof(zblk), part_sz - PABL_SECTOR_SIZE) != 0) {
+            snprintf(err, err_sz, "Clear partition tail block failed: %s", strerror(errno));
+            return -1;
+        }
+    }
+
+    pabl_trailing_boot_meta_t meta;
+    memset(&meta, 0, sizeof(meta));
+    meta.magic = PABL_TRAILING_BOOT_MAGIC;
+    meta.version = PABL_TRAILING_BOOT_VERSION;
+    meta.header_size = (uint16_t)sizeof(meta);
+    meta.payload_offset = PABL_BOOT_PAYLOAD_OFFSET;
+    meta.payload_size = plan.stored_size;
+    meta.header_version = plan.header_version;
+    meta.flags = plan.flags;
+    meta.payload_crc32 = crc;
+    if (plan.has_compact_avb) {
+        meta.orig_image_size = plan.orig_image_size;
+        meta.orig_vbmeta_offset = plan.orig_vbmeta_offset;
+        meta.orig_partition_size = plan.orig_partition_size;
+    }
+    meta.meta_crc32 = pabl_crc32_update(0U, &meta, offsetof(pabl_trailing_boot_meta_t, meta_crc32));
+
+    memset(zblk, 0, sizeof(zblk));
+    memcpy(zblk, &meta, sizeof(meta));
+    if (pwrite_full(phys_fd, zblk, sizeof(zblk), PABL_BOOT_META_OFFSET) != 0 ||
+        fsync(phys_fd) != 0) {
+        snprintf(err, err_sz, "Write metadata block failed: %s", strerror(errno));
+        return -1;
+    }
+
+#ifdef BLKFLSBUF
+    (void)ioctl(phys_fd, BLKFLSBUF, 0);
+#endif
+
+    pabl_trailing_boot_meta_t rmeta;
+    if (verify_meta_block(phys_fd, &rmeta, err, err_sz) != 0) {
+        return -1;
+    }
+    if (rmeta.payload_crc32 != crc || rmeta.payload_size != plan.stored_size ||
+        rmeta.flags != plan.flags) {
+        snprintf(err, err_sz, "PABT readback mismatch after write");
+        return -1;
+    }
+    uint64_t rrem = plan.stored_size;
+    uint64_t rpos = PABL_BOOT_PAYLOAD_OFFSET;
+    uint32_t rcrc = 0;
+    while (rrem > 0) {
+        size_t chunk = (rrem > sizeof(buf)) ? sizeof(buf) : (size_t)rrem;
+        if (pread_full(phys_fd, buf, chunk, rpos) != 0) {
+            snprintf(err, err_sz, "readback failed on trailing payload");
+            return -1;
+        }
+        rcrc = pabl_crc32_update(rcrc, buf, chunk);
+        rpos += chunk;
+        rrem -= chunk;
+    }
+    if (rcrc != crc) {
+        snprintf(err, err_sz, "payload CRC readback mismatch (got 0x%08x exp 0x%08x)", rcrc, crc);
+        return -1;
+    }
+    if (out_sha256 && pabl_sha256_fd(phys_fd, PABL_BOOT_PAYLOAD_OFFSET, plan.stored_size, out_sha256) != 0) {
+        snprintf(err, err_sz, "failed hashing trailing payload");
+        return -1;
+    }
+    if (out_stored_size) *out_stored_size = plan.stored_size;
     return 0;
 }

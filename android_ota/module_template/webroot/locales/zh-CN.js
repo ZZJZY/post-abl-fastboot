@@ -26,9 +26,13 @@ window.PablI18n.register("zh-CN", {
   "home.moreInfo": "更多信息",
   "home.showLess": "收起",
   "home.heroOk": "PABL-FB 运行正常",
-  "home.heroNoPabl": "当前槽位未安装",
+  "home.heroNoPabl": "未安装 PABL-FB",
   "home.heroNoKsu": "预览模式",
   "home.heroVbhWarn": "VBHash 待修复",
+
+  "pablMissing.title": "未安装 PABL-FB",
+  "pablMissing.descNone": "在双槽位中均未检测到已安装的 PABL-FB。请先刷入 PABL-FB，在此之前 OTA 保护与其他功能入口已停用并隐藏。",
+  "pablMissing.descInactiveOnly": "当前活动槽位（{slot}）未安装 PABL-FB（仅在非活动槽位检测到）。请切换回已安装 PABL-FB 的槽位，或在当前槽位重新刷入 PABL-FB 后再使用其他功能。",
 
   "settings.appearanceTitle": "外观与语言",
 
@@ -98,8 +102,6 @@ window.PablI18n.register("zh-CN", {
   "sec3.targetPolicy": "目标槽位：{targets}。会自动更新所有已安装 PABL-FB 的槽位，同时保留系统内核并同步更新备份。",
   "sec3.onlineTitle": "在线更新：",
   "sec3.flashOnlineBtn": "在线下载并更新 PABL-FB",
-  "sec3.onlineHintNeedCheck": "请先检查更新",
-  "sec3.onlineHintDeviceMismatch": "未找到适配当前设备的更新（已禁用在线更新）",
   "sec3.onlineHintNoSha": "更新信息缺少有效校验值（已禁用在线更新）",
   "sec3.onlineHintReady": "可更新：{version}（#{code}）",
   "sec3.localUnifiedTitle": "本地镜像：",
@@ -347,5 +349,19 @@ window.PablI18n.register("zh-CN", {
   "splash.applyBtn": "应用开机提示",
   "splash.msgSaving": "正在写入开机提示设置到 misc...",
   "splash.msgSaved": "开机提示已更新（{mode}），下次重启生效。",
-  "splash.msgFailed": "更新开机提示失败：{error}"
+  "splash.msgFailed": "更新开机提示失败：{error}",
+  "ak3.title": "刷入 AK3 内核（保留 PABL-FB）",
+  "ak3.desc": "刷入任意标准 AnyKernel3 内核包，同时保留签名的 PABL-FB 前端。请勿使用 root 管理器自带的 AK3 刷写入口，它会覆盖 PABL-FB。",
+  "ak3.localTitle": "内核包（.zip，最大 128 MiB）：",
+  "ak3.pathPlaceholder": "/sdcard/Download/kernel-AnyKernel3.zip",
+  "ak3.flashBtn": "刷入 AK3 内核",
+  "ak3.idle": "（选择内核 .zip 后刷入，PABL-FB 前端保持不变）",
+  "confirm.ak3FlashPath": "确定从 {path} 刷入 AK3 内核吗？将保留 PABL-FB 前端并替换尾随内核。",
+  "confirm.ak3FlashFile": "确定刷入 AK3 内核包 {name}（{size} 字节）吗？将保留 PABL-FB 前端。",
+  "log.ak3FlashingPath": "正在从 {path} 刷入 AK3 内核...",
+  "log.ak3FlashingStaged": "正在刷入已暂存的 AK3 内核包...",
+  "msg.ak3FlashOk": "AK3 内核刷入成功，重启后生效。",
+  "msg.ak3FlashFailed": "AK3 内核刷入失败：{error}",
+  "msg.ak3FileSizeRange": "内核包大小超出范围：{total} 字节（最大 128 MiB）"
+
 });

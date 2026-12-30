@@ -1,12 +1,23 @@
 /* Scoped layout & surface helpers for PABL-FB Miuix theme using miuix-vue tokens */
 
+/* MiuixSnackbarHost teleports to <body>, so --m-snackbar-inset-bottom must live on <body> */
+body.theme-miuix {
+  --m-snackbar-inset-bottom: var(
+    --pabl-bottom-nav-height,
+    calc(65px + env(safe-area-inset-bottom, 0px))
+  );
+}
+
+body.theme-miuix.pabl-miuix-no-nav {
+  --m-snackbar-inset-bottom: env(safe-area-inset-bottom, 0px);
+}
+
 .pabl-miuix-shell {
   min-height: 100dvh;
   background: var(--m-color-surface);
   color: var(--m-color-on-surface);
   display: flex;
   flex-direction: column;
-  --m-snackbar-inset-bottom: 76px;
 }
 
 .pabl-miuix-shell * {
@@ -28,6 +39,10 @@
   margin: 0 auto;
   padding: 4px 12px calc(88px + env(safe-area-inset-bottom));
   flex: 1 1 auto;
+}
+
+.pabl-miuix-shell--no-nav .pabl-miuix-content {
+  padding-bottom: calc(24px + env(safe-area-inset-bottom));
 }
 
 .pabl-page-enter {
@@ -80,6 +95,11 @@
   color: #5c3400;
 }
 
+.pabl-hero--err {
+  background: linear-gradient(135deg, #fde2e2, #fff0f0);
+  color: #6b1111;
+}
+
 .pabl-hero--neutral {
   background: var(--m-color-tertiary-container);
   color: var(--m-color-on-tertiary-container);
@@ -93,6 +113,11 @@
 .m-theme-dark .pabl-hero--warn {
   background: linear-gradient(135deg, #3b2608, #2b1b05);
   color: #ffdca8;
+}
+
+.m-theme-dark .pabl-hero--err {
+  background: linear-gradient(135deg, #421212, #2d0c0c);
+  color: #ffd0d0;
 }
 
 .pabl-hero__logo {
@@ -545,11 +570,15 @@ body.theme-miuix .m-bottom-sheet__title {
 }
 
 .pabl-iframe {
+  display: block;
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   height: 66vh;
   border: 0;
   border-radius: 14px;
   background: var(--m-color-surface);
+  box-sizing: border-box;
 }
 
 .pabl-license-wrap {

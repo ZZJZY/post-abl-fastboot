@@ -16,7 +16,7 @@
 ├── docs/                 # 分类技术文档
 ├── src_overlay/          # 覆盖至 mu_aloha_platforms 的平台配置、源码修改、补丁与设备 DXE
 │   ├── Platforms/
-│   │   ├── AndromedaPkg/ # FB 3x 字体、开源 HII FontDxe、SimpleFbDxe D-Cache flush、BDS 直通 LinuxLoader
+│   │   ├── AndromedaPkg/ # FB 3x 字体、开源 HII FontDxe、SimpleFbDxe D-Cache flush、BDS 直通 LinuxLoade
 │   │   ├── PakalaPkg/    # SM8750 平台包与 Device/<vendor>-<model>/ 设备目录
 │   │   └── QcomModulePkg/# Core（LinuxLoader / Fastboot UI / TrailingBoot）与 OemPlatformLib
 │   ├── Silicon/QC/Sm8750/
@@ -26,8 +26,8 @@
 │   ├── init_mu_submodules.sh     # 浅克隆锁定提交的 mu_aloha_platforms 与 15 个必需子模块（跳过冗余嵌套历史）
 │   ├── requirements.lock.txt     # 锁定的 Python 3.11 依赖版本清单
 │   ├── device_config.py          # 解析并导出 config/devices/<soc>/<device>.json 配置
-│   ├── build.sh                  # 统一构建派发器（解析目标列表、校验冲突、串行调度设备与 OTA 模块、日志留存）
-│   ├── build_device.sh           # 单设备固件构建脚本（同步 src_overlay、BootShim、镜像打包与 update.json）
+│   ├── build.sh                  # 唯一构建入口与派发器（全局 flock 锁与状态查询、目标解析、冲突校验、串行调度与日志留存）
+│   ├── build_device.sh           # 单设备固件内部构建脚本（由 build.sh 调度；同步 src_overlay、BootShim、镜像打包与 update.json）
 │   ├── generate_update_json.py   # 读取 VERSION、提交计数与镜像 SHA-256 生成 update.json
 │   ├── package_release.py        # 按设备配置整理 dist 发布目录并打包 _intermediates.zip
 │   ├── gpt_tool.py               # LUN4 GPT4 解析、CRC32 校验修复、差异比对与零空洞更名（noavb-rename / restore）工具
@@ -67,12 +67,13 @@ output/
     └── <soc>/<device>/                      # 执行 package_release.py 后生成的精简发布包
 ```
 
-统一构建入口 `scripts/build.sh` 为构建派发器，通过逗号分隔的 `--target <t1,t2,...>` 串行调度具体目标，底层分别调用 `scripts/build_device.sh --device <soc>/<device>`（设备固件）与 `android_ota/build_module.sh`（OTA 模块）：
+统一构建入口 `scripts/build.sh` 为本地开发与自动化构建的唯一调度入口，通过逗号分隔的 `--target <t1,t2,...>` 串行调度具体目标，底层分别调用 `scripts/build_device.sh --device <soc>/<device>`（设备固件）与 `android_ota/build_module.sh`（OTA 模块）：
 
 - 支持的目标：具体设备 `<soc>/<device>`、`ota_module`、`all_devices`（全部已建档设备）与 `all`（全部设备 + `ota_module`）。未传入目标或目标列表为空时仅显示帮助信息，不会自动触发全量构建。
 - 冲突校验与执行顺序：`all` 与任意其他目标同时出现或 `all_devices` 与具体设备同时出现时直接返回退出码 1 并提示冲突；实际构建始终先串行构建设备固件，最后构建 `ota_module`（`ota_module` 固定执行全量干净构建）。
-- 常用参数：`--clean`（默认）/ `--incremental`（仅作用于设备目标，`ota_module` 始终为 `CLEAN`）、`--dry-run`（展平 `all` / `all_devices` 并以极简对齐表格预览执行计划）、`--quiet`（抑制内部编译日志上屏，完整历程写入 `output/logs/<run_id>/`，仅在非零退出时输出尾部日志与日志路径）、`--fail-fast`（默认，遇错即停）/ `--ignore-errors`（编完全部目标后汇总失败项并以退出码 1 结束）、`--list-targets` 与 `-h` / `--help`。
-- 如需绕过派发器直接调试单机固件，亦可直接调用 `scripts/build_device.sh --device <soc>/<device> [--clean | --incremental]`（保留 `BUILD_SOC`、`TARGET_DEVICE`、`BUILD_TARGET`、`BUILD_FLAVOR`、`BUILD_VARIANT`、`GENERATE_UPDATE_JSON`、`EXPORT_PATCH` 等环境变量）。
+- 全局互斥锁与状态查询：`scripts/build.sh` 为全部构建目标统一接管基于内核 `flock` 的全局互斥锁（默认锁文件位于 WSL2 ext4 的 `$WORK_DIR/.pabl_build.lock`，可通过 `PABL_BUILD_LOCK_FILE` 覆盖），防止多个操作者或 AI Agent 并发改写 `$WORK_DIR`、`src_overlay/` 自动生成文件与中间产物；底层 `scripts/build_device.sh` 与 `android_ota/build_module.sh` 不单独加锁，因此本地构建应统一通过 `scripts/build.sh` 触发（透传 `BUILD_TARGET`、`BUILD_FLAVOR`、`BUILD_VARIANT`、`GENERATE_UPDATE_JSON`、`EXPORT_PATCH`、`PABL_BUILD_CALLER` 等环境变量），发起构建前建议先运行 `bash scripts/build.sh --lock-status` 检查锁状态（退出码 `0` 表示空闲、`75` 表示被占用并打印持锁者 PID、当前目标、启动时间与日志路径）。
+- 锁冲突策略：默认采用阻塞排队等待（直到前序构建完成或异常退出由内核自动释放锁）；传入 `--no-wait` 时遇锁立即以退出码 `75` 返回，传入 `--lock-timeout <秒>`（别名 `--timeout <秒>`，亦可通过 `PABL_BUILD_LOCK_TIMEOUT` 指定，`0` 等效于 `--no-wait`）时最多排队等待指定秒数，超时后以退出码 `75` 退出。`--help`、`--list-targets`、`--dry-run` 与 `--lock-status` 均为只读操作，不会阻塞或抢占锁。
+- 常用参数：`--clean`（默认）/ `--incremental`（仅作用于设备目标，`ota_module` 始终为 `CLEAN`）、`--dry-run`（展平 `all` / `all_devices` 并以极简对齐表格预览执行计划）、`--quiet`（抑制内部编译日志上屏，完整历程写入 `output/logs/<run_id>/`，仅在非零退出时输出尾部日志与日志路径）、`--fail-fast`（默认，遇错即停）/ `--ignore-errors`（编完全部目标后汇总失败项并以退出码 1 结束）、`--lock-status`、`--no-wait`、`--lock-timeout <秒>`、`--list-targets` 与 `-h` / `--help`。
 
 ```bash
 # 1. 首次初始化 WSL2 构建环境（克隆 mu_aloha_platforms、创建隔离的 $WORK_DIR/venv 并安装 Python 3.11 依赖、nuget 与 Linux Node.js LTS）
@@ -82,13 +83,14 @@ bash scripts/setup_wsl_env.sh
 所有 EDK2 / Stuart Python 依赖（`edk2-pytool-extensions`、`edk2-pytool-library`、`cryptography`、`xmlschema`、`fdt`、`backports.zstd` 等）均通过 `scripts/setup_wsl_env.sh` 严格隔离安装于 `$WORK_DIR/venv`（默认 `$HOME/edkii_tb522_work/venv`，禁用系统与 `~/.local` user-site 包），不要使用 `pip install --user` 安装 EDK2 依赖，以免新版 `cryptography` 遮蔽 Ubuntu 系统 `python3-cryptography` 并导致 `landscape-sysinfo` 等系统工具报错。`scripts/build_device.sh` 在执行提取检查与编译前会自动校验并激活该虚拟环境；手动运行 `scripts/extract_dxe.py` 或 `scripts/payload_extract.py` 处理 zstd 压缩 OTA 包时，也可直接使用 `$HOME/edkii_tb522_work/venv/bin/python3`。
 
 ```bash
-# 2. 查看全部可用构建目标
+# 2. 检查当前全局构建锁状态（0=空闲，75=有构建进行中）与全部可用目标
+bash scripts/build.sh --lock-status
 bash scripts/build.sh --list-targets
 
-# 3. 预览解析后的构建计划（不实际编译）
+# 3. 预览解析后的构建计划（不实际编译也不占锁）
 bash scripts/build.sh --target all --incremental --dry-run
 
-# 4. 提取锁定基线原厂 DXE 缓存中间件并干净构建指定设备（可选逗号追加 ota_module）
+# 4. 提取锁定基线原厂 DXE 缓存中间件并干净构建指定设备（可选逗号追加 ota_module；遇锁默认排队，可加 --no-wait 或 --lock-timeout 60）
 python3 scripts/extract_dxe.py --device sm8750/lenovo-tb522 --firmware <path_to_TB522_Readback_or_ROM> --skip-if-cached
 bash scripts/build.sh --target sm8750/lenovo-tb522 --clean
 # 一次串行构建全部设备固件与 OTA 模块（静默模式，完整日志写入 output/logs/）：
@@ -118,7 +120,7 @@ python scripts/package_release.py --device-spec sm8750/lenovo-tb522 --generate-u
 
 ### 编译期自动生成的中间源码与 `build_device.sh` 流水线阶段
 
-每次设备固件构建均由 `scripts/build_device.sh`（通过 `scripts/build.sh --target ...` 派发或直接调用）从仓库 `src_overlay/` 覆盖同步到 WSL2 ext4 工作区 `$WORK_DIR/mu_aloha_platforms/`：
+每次设备固件构建均由 `scripts/build.sh --target ...` 派发至内部脚本 `scripts/build_device.sh`，从仓库 `src_overlay/` 覆盖同步到 WSL2 ext4 工作区 `$WORK_DIR/mu_aloha_platforms/`：
 
 - `src_overlay/Platforms/QcomModulePkg/`：先以 `$WORK_DIR/clo_abl_edk2/QcomModulePkg/` 为 CLO 基线并恢复 `$WORK_DIR/mu_libufdt`，再用 `src_overlay/Platforms/QcomModulePkg/` 覆盖。
 - `src_overlay/Silicon/QC/Sm8750/`：`--clean` 时按设备 JSON 的 `silicon_seed_from`（如 `Silicon/QC/Sm8850/QcomPkg`）播种后再覆盖。

@@ -1,10 +1,167 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="pabl-booting">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>PABL-FB OTA Bridge</title>
 <link rel="icon" type="image/svg+xml" href="logo.svg">
+<style>
+  html.pabl-booting,
+  html.pabl-booting body {
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: hidden !important;
+    background: #090c09 !important;
+  }
+  html.pabl-booting #console_root,
+  html.pabl-booting #miuix_root {
+    visibility: hidden !important;
+    pointer-events: none !important;
+  }
+  #pabl_boot_splash {
+    position: fixed;
+    inset: 0;
+    z-index: 20000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: calc(16px + env(safe-area-inset-top)) 20px calc(16px + env(safe-area-inset-bottom));
+    box-sizing: border-box;
+    background: radial-gradient(circle at 50% 42%, #111c12 0%, #070a07 74%);
+    color: #d8f5dc;
+    font-family: ui-monospace, "Roboto Mono", SFMono-Regular, Menlo, Consolas, monospace;
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.18s ease, visibility 0.18s ease;
+  }
+  #pabl_boot_splash.is-hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+  #pabl_boot_splash.is-gone {
+    display: none !important;
+  }
+  #pabl_boot_splash .pabl-boot-card {
+    width: 100%;
+    max-width: 340px;
+    background: #0d120e;
+    border: 1px solid #23592d;
+    box-shadow: 0 0 0 1px rgba(0, 255, 0, 0.08), 0 12px 36px rgba(0, 0, 0, 0.65);
+    box-sizing: border-box;
+  }
+  #pabl_boot_splash .pabl-boot-hdr {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 10px;
+    border-bottom: 1px solid #1d4724;
+    background: #101a12;
+    font-size: 11px;
+    letter-spacing: 0.08em;
+    color: #00ff00;
+  }
+  #pabl_boot_splash .pabl-boot-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: #8df09a;
+  }
+  #pabl_boot_splash .pabl-boot-dot {
+    width: 6px;
+    height: 6px;
+    background: #00ff00;
+    box-shadow: 0 0 6px rgba(0, 255, 0, 0.8);
+    animation: pablBootPulse 1s ease-in-out infinite;
+  }
+  #pabl_boot_splash .pabl-boot-body {
+    padding: 16px 14px 14px;
+  }
+  #pabl_boot_splash .pabl-boot-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  #pabl_boot_splash .pabl-boot-logo {
+    width: 56px;
+    height: 56px;
+    flex: 0 0 auto;
+    display: block;
+    background: #000;
+    border: 1px solid #266331;
+    image-rendering: pixelated;
+  }
+  #pabl_boot_splash .pabl-boot-copy {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  #pabl_boot_splash .pabl-boot-title {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #edf9ee;
+    line-height: 1.3;
+  }
+  #pabl_boot_splash .pabl-boot-sub {
+    margin-top: 6px;
+    font-size: 11.5px;
+    color: #7ee88c;
+    line-height: 1.35;
+  }
+  #pabl_boot_splash .pabl-boot-cursor {
+    display: inline-block;
+    width: 7px;
+    height: 11px;
+    margin-left: 4px;
+    vertical-align: -1px;
+    background: #00ff00;
+    animation: pablBootBlink 0.8s steps(2, start) infinite;
+  }
+  #pabl_boot_splash .pabl-boot-track {
+    margin-top: 14px;
+    height: 8px;
+    padding: 1px;
+    box-sizing: border-box;
+    background: #070b08;
+    border: 1px solid #23592d;
+    overflow: hidden;
+  }
+  #pabl_boot_splash .pabl-boot-runner {
+    height: 100%;
+    width: 42%;
+    background: repeating-linear-gradient(90deg, #00ff00 0 8px, transparent 8px 11px);
+    animation: pablBootSlide 1.05s linear infinite;
+    will-change: transform;
+  }
+  @keyframes pablBootSlide {
+    0% { transform: translateX(-110%); }
+    100% { transform: translateX(255%); }
+  }
+  @keyframes pablBootBlink {
+    0%, 49% { opacity: 1; }
+    50%, 100% { opacity: 0; }
+  }
+  @keyframes pablBootPulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.35; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #pabl_boot_splash {
+      transition: none;
+    }
+    #pabl_boot_splash .pabl-boot-dot,
+    #pabl_boot_splash .pabl-boot-cursor {
+      animation: none;
+    }
+    #pabl_boot_splash .pabl-boot-runner {
+      animation: none;
+      width: 50%;
+      transform: translateX(50%);
+    }
+  }
+</style>
+<noscript><style>html.pabl-booting,html.pabl-booting body{overflow:auto!important;background:#efefef!important;}html.pabl-booting #console_root{visibility:visible!important;pointer-events:auto!important;}#pabl_boot_splash{display:none!important;}</style></noscript>
 <link rel="stylesheet" href="miuix/miuix-ui.css">
 <style>
   body.theme-miuix #console_root { display: none !important; }
@@ -22,50 +179,74 @@
     -webkit-tap-highlight-color: transparent;
   }
 
-  body.theme-console { font-family: monospace; font-size: 13px; background: #efefef; color: #111; margin: 10px; }
-  body.theme-console .hdr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 2px solid #333; padding-bottom: 6px; margin: 0 0 8px 0; }
+  html { max-width: 100%; overflow-x: clip; }
+  body.theme-console { font-family: monospace; font-size: 13px; background: #efefef; color: #111; margin: 0; padding: 10px; width: 100%; max-width: 100%; box-sizing: border-box; overflow-x: hidden; overflow-x: clip; }
+  body.theme-console #console_root { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow-x: hidden; overflow-x: clip; }
+  body.theme-console .hdr { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; border-bottom: 2px solid #333; padding-bottom: 6px; margin: 0 0 8px 0; max-width: 100%; min-width: 0; box-sizing: border-box; }
   body.theme-console .hdr img.logo { width: 56px; height: 56px; flex: 0 0 auto; border: 1px solid #333; display: block; image-rendering: pixelated; }
-  body.theme-console .hdr-text { min-width: 0; flex: 1 1 200px; }
+  body.theme-console .hdr-text { min-width: 0; flex: 1 1 200px; overflow-wrap: anywhere; word-break: break-word; }
   body.theme-console .hdr-text h1 { font-size: 16px; margin: 0; border: 0; padding: 0; }
   body.theme-console .hdr-text .tagline { font-size: 11px; color: #555; margin-top: 2px; }
-  body.theme-console .hdr-lang { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 0 auto; font-size: 12px; }
-  body.theme-console .box { background: #fff; border: 1px solid #888; padding: 8px 10px; margin-bottom: 10px; }
-  body.theme-console .box h2 { font-size: 14px; margin: 0 0 6px 0; background: #ddd; padding: 3px 6px; border: 1px solid #aaa; }
-  body.theme-console table { width: 100%; border-collapse: collapse; margin-bottom: 6px; }
-  body.theme-console th, body.theme-console td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; word-break: break-all; }
+  body.theme-console .hdr-lang { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; flex: 0 1 auto; min-width: 0; max-width: 100%; font-size: 12px; }
+  body.theme-console .console-tabs { display: flex; flex-wrap: nowrap; overflow-x: auto; gap: 3px; border-bottom: 2px solid #333; margin: 0 0 10px 0; padding: 0; max-width: 100%; box-sizing: border-box; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  body.theme-console .console-tabs::-webkit-scrollbar { display: none; }
+  body.theme-console .console-tabpanel { display: none; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+  body.theme-console .console-tabpanel.is-active { display: block; }
+  body.theme-console .box { background: #fff; border: 1px solid #888; padding: 8px 10px; margin-bottom: 10px; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow-wrap: anywhere; word-break: break-word; }
+  body.theme-console .box h2 { font-size: 14px; margin: 0 0 6px 0; background: #ddd; padding: 3px 6px; border: 1px solid #aaa; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; word-break: break-word; }
+  body.theme-console .table-wrap { width: 100%; max-width: 100%; overflow-x: auto; box-sizing: border-box; }
+  body.theme-console table { width: 100%; max-width: 100%; border-collapse: collapse; margin-bottom: 6px; table-layout: fixed; box-sizing: border-box; }
+  body.theme-console th, body.theme-console td { border: 1px solid #ccc; padding: 4px 6px; text-align: left; word-break: break-all; overflow-wrap: anywhere; box-sizing: border-box; }
   body.theme-console th { width: 34%; background: #f7f7f7; }
-  body.theme-console input[type=text], body.theme-console input[type=number], body.theme-console input[type=file] { font-family: monospace; font-size: 12px; padding: 3px 5px; border: 1px solid #777; box-sizing: border-box; max-width: 100%; }
-  body.theme-console select { font-family: monospace; font-size: 12px; padding: 3px 5px; border: 1px solid #555; background: #e4e4e4; color: #111; }
-  body.theme-console button { font-family: monospace; font-size: 12px; padding: 4px 8px; margin: 2px 4px 2px 0; cursor: pointer; background: #e4e4e4; border: 1px solid #555; }
+  body.theme-console #cfg_pinned_tbl th { width: auto; }
+  body.theme-console input[type=text], body.theme-console input[type=number], body.theme-console input[type=file] { font-family: monospace; font-size: 12px; padding: 3px 5px; border: 1px solid #777; box-sizing: border-box; max-width: 100%; min-width: 0; }
+  body.theme-console select { font-family: monospace; font-size: 12px; padding: 3px 5px; border: 1px solid #555; background: #e4e4e4; color: #111; box-sizing: border-box; max-width: 100%; min-width: 0; }
+  body.theme-console button { font-family: monospace; font-size: 12px; padding: 4px 8px; margin: 2px 4px 2px 0; cursor: pointer; background: #e4e4e4; border: 1px solid #555; max-width: 100%; box-sizing: border-box; }
   body.theme-console button:active { background: #ccc; }
   body.theme-console button:disabled { opacity: 0.5; cursor: not-allowed; }
-  body.theme-console pre { background: #111; color: #0f0; padding: 8px; overflow-x: auto; font-size: 12px; margin: 6px 0 0 0; white-space: pre-wrap; word-break: break-all; }
+  body.theme-console button.console-tab { flex: 1 0 auto; margin: 0; padding: 6px 8px; background: #dcdcdc; color: #222; border: 1px solid #888; border-bottom: 0; white-space: nowrap; text-align: center; }
+  body.theme-console button.console-tab:hover { background: #e8e8e8; color: #000; }
+  body.theme-console button.console-tab.is-active { background: #333; color: #fff; border-color: #333; font-weight: bold; }
+  body.theme-console button.console-tab.is-active:active { background: #222; color: #fff; }
+  body.theme-console pre { background: #111; color: #0f0; padding: 8px; overflow-x: auto; font-size: 12px; margin: 6px 0 0 0; white-space: pre-wrap; word-break: break-all; max-width: 100%; box-sizing: border-box; }
   body.theme-console #plugin_install_pre { max-height: 280px; overflow-y: auto; }
+  body.theme-console #plugins_list { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+  body.theme-console .plugin-card { border: 1px solid #ddd; border-radius: 6px; padding: 8px; margin: 6px 0; width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; overflow: hidden; overflow-wrap: anywhere; word-break: break-word; }
+  body.theme-console .plugin-card-hdr { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  body.theme-console .plugin-card-title { flex: 1 1 160px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+  body.theme-console .plugin-card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
+  body.theme-console .plugin-card-actions button { margin: 0; }
+  body.theme-console .plugin-card-meta { font-size: 12px; margin-top: 4px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
   body.theme-console .ok { color: #070; font-weight: bold; }
   body.theme-console .warn { color: #b50; font-weight: bold; }
   body.theme-console .err { color: #b00; font-weight: bold; }
-  body.theme-console .row { margin: 5px 0; }
+  body.theme-console .row { margin: 5px 0; max-width: 100%; min-width: 0; box-sizing: border-box; }
   body.theme-console .sub { border-top: 1px dashed #ccc; padding-top: 6px; margin-top: 6px; }
-  body.theme-console .file-picker-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; }
-  body.theme-console .file-picker-row input[type=text] { flex: 1 1 220px; min-width: 0; }
-  body.theme-console .file-status { font-size: 11px; margin-top: 4px; color: #555; word-break: break-all; }
-  body.theme-console .modal-backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; z-index: 9999; padding: 10px; box-sizing: border-box; }
+  body.theme-console .file-picker-row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; max-width: 100%; min-width: 0; }
+  body.theme-console .file-picker-row input[type=text] { flex: 1 1 180px; min-width: 0; max-width: 100%; }
+  body.theme-console .file-status { font-size: 11px; margin-top: 4px; color: #555; word-break: break-all; overflow-wrap: anywhere; }
+  body.theme-console .modal-backdrop { position: fixed; inset: 0; width: 100%; max-width: 100%; background: rgba(0,0,0,0.45); display: none; align-items: center; justify-content: center; z-index: 9999; padding: 10px; box-sizing: border-box; overflow: hidden; }
+  body.theme-console .modal-box { background: #fff; border: 2px solid #333; width: 100%; max-width: 680px; max-width: min(680px, 100%); min-width: 0; max-height: 86vh; display: flex; flex-direction: column; padding: 8px 10px; box-sizing: border-box; overflow: hidden; }
   body.theme-console .plugin-backdrop { z-index: 9950; }
-  body.theme-console .plugin-modal-box { max-width: 760px; max-height: 90vh; }
-  body.theme-console .plugin-iframe { width: 100%; height: 70vh; border: 1px solid #bbb; background: #fff; }
-  body.theme-console .plugin-field { border-bottom: 1px dashed #ddd; padding: 6px 0; }
+  body.theme-console .plugin-modal-box { max-width: 760px; max-width: min(760px, 100%); max-height: 90vh; }
+  body.theme-console #plugin_modal_form_wrap { overflow-y: auto; overflow-x: hidden; flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
+  body.theme-console #plugin_modal_fields { min-width: 0; width: 100%; max-width: 100%; box-sizing: border-box; }
+  body.theme-console #plugin_modal_web_wrap { flex: 1 1 auto; min-height: 0; min-width: 0; width: 100%; max-width: 100%; overflow: hidden; box-sizing: border-box; }
+  body.theme-console .plugin-iframe { display: block; width: 100%; max-width: 100%; min-width: 0; height: 70vh; border: 1px solid #bbb; background: #fff; box-sizing: border-box; }
+  body.theme-console .plugin-field { border-bottom: 1px dashed #ddd; padding: 6px 0; min-width: 0; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; word-break: break-word; }
   body.theme-console .plugin-field:last-child { border-bottom: 0; }
-  body.theme-console .plugin-field label { display: block; font-weight: bold; margin-bottom: 3px; }
-  body.theme-console .plugin-field-desc { font-size: 11px; color: #555; margin-bottom: 4px; }
-  body.theme-console .modal-box { background: #fff; border: 2px solid #333; width: 100%; max-width: 680px; max-height: 86vh; display: flex; flex-direction: column; padding: 8px 10px; box-sizing: border-box; }
-  body.theme-console .modal-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; background: #ddd; border: 1px solid #aaa; padding: 4px 6px; margin-bottom: 6px; }
-  body.theme-console .modal-hdr b { font-size: 13px; }
+  body.theme-console .plugin-field label { display: block; font-weight: bold; margin-bottom: 3px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+  body.theme-console .plugin-field-desc { font-size: 11px; color: #555; margin-bottom: 4px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+  body.theme-console .plugin-field select { width: 100%; max-width: 100%; min-width: 0; box-sizing: border-box; }
+  body.theme-console .modal-hdr { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 8px; background: #ddd; border: 1px solid #aaa; padding: 4px 6px; margin-bottom: 6px; min-width: 0; max-width: 100%; box-sizing: border-box; }
+  body.theme-console .modal-hdr b { font-size: 13px; flex: 1 1 120px; min-width: 0; overflow-wrap: anywhere; word-break: break-word; }
+  body.theme-console .modal-hdr > div { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; flex: 0 1 auto; min-width: 0; max-width: 100%; }
   body.theme-console .modal-hdr button { margin: 0; }
-  body.theme-console .modal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; }
+  body.theme-console .modal-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-bottom: 6px; max-width: 100%; min-width: 0; }
   body.theme-console .modal-bar button { margin: 0; }
-  body.theme-console .modal-path { background: #f5f5f5; border: 1px solid #ccc; padding: 3px 6px; font-size: 12px; word-break: break-all; margin-bottom: 4px; }
-  body.theme-console .modal-meta { font-size: 11px; color: #555; margin-bottom: 6px; }
-  body.theme-console .modal-list { border: 1px solid #bbb; overflow-y: auto; flex: 1 1 auto; min-height: 180px; background: #fafafa; }
+  body.theme-console .modal-path { background: #f5f5f5; border: 1px solid #ccc; padding: 3px 6px; font-size: 12px; word-break: break-all; overflow-wrap: anywhere; margin-bottom: 4px; max-width: 100%; box-sizing: border-box; }
+  body.theme-console .modal-meta { font-size: 11px; color: #555; margin-bottom: 6px; min-width: 0; max-width: 100%; overflow-wrap: anywhere; word-break: break-word; }
+  body.theme-console .modal-list { border: 1px solid #bbb; overflow-y: auto; overflow-x: hidden; flex: 1 1 auto; min-height: 180px; min-width: 0; max-width: 100%; background: #fafafa; box-sizing: border-box; }
   body.theme-console .modal-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 8px; border-bottom: 1px solid #e5e5e5; cursor: pointer; font-size: 12px; word-break: break-all; }
   body.theme-console .modal-item:last-child { border-bottom: 0; }
   body.theme-console .modal-item:hover, body.theme-console .modal-item:active { background: #e8f1ff; }
@@ -73,29 +254,133 @@
   body.theme-console .modal-item-dir { font-weight: bold; color: #0b4a8b; }
   body.theme-console .modal-item-info { flex: 0 0 auto; color: #666; font-size: 11px; white-space: nowrap; }
   body.theme-console .modal-empty { padding: 14px 8px; text-align: center; color: #666; font-size: 12px; }
-  body.theme-console .banner-info { background: #eef6ff; border: 1px solid #4a86c8; padding: 8px 10px; margin-bottom: 10px; display: flex; align-items: flex-start; gap: 10px; }
-  body.theme-console .banner-info .banner-body { flex: 1 1 auto; line-height: 1.45; }
+  body.theme-console .banner-info { background: #eef6ff; border: 1px solid #4a86c8; padding: 8px 10px; margin-bottom: 10px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; width: 100%; max-width: 100%; box-sizing: border-box; }
+  body.theme-console .banner-info .banner-body { flex: 1 1 180px; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
   body.theme-console .banner-info .banner-close { flex: 0 0 auto; margin: 0; }
-  body.theme-console .banner-warn { background: #fff8e6; border: 1px solid #d48806; border-left: 4px solid #b50; padding: 8px 10px; margin-bottom: 10px; display: flex; align-items: flex-start; gap: 10px; }
-  body.theme-console .banner-warn .banner-body { flex: 1 1 auto; line-height: 1.45; }
+  body.theme-console .banner-warn { background: #fff8e6; border: 1px solid #d48806; border-left: 4px solid #b50; padding: 8px 10px; margin-bottom: 10px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; width: 100%; max-width: 100%; box-sizing: border-box; }
+  body.theme-console .banner-warn .banner-body { flex: 1 1 180px; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
   body.theme-console .banner-warn .banner-close { flex: 0 0 auto; margin: 0; }
+  body.theme-console .banner-err { background: #fdecec; border: 1px solid #d93025; border-left: 4px solid #b00; color: #5f0c0c; padding: 8px 10px; margin-bottom: 10px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; width: 100%; max-width: 100%; box-sizing: border-box; }
+  body.theme-console .banner-err .banner-body { flex: 1 1 180px; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
+  body.theme-console #console_root.pabl-not-installed #console_tabs,
+  body.theme-console #console_root.pabl-not-installed .console-tabpanel:not([data-tab-panel="home"]),
+  body.theme-console #console_root.pabl-not-installed .pabl-feature-box,
+  body.theme-console #console_root.pabl-not-installed .pabl-only-row,
+  body.theme-console #console_root.pabl-not-installed #btn_reboot_pabl,
+  body.theme-console #console_root.pabl-not-installed #reboot_pabl_hint { display: none !important; }
   body.theme-console .license-backdrop { z-index: 10050; background: rgba(0,0,0,0.65); }
-  body.theme-console .license-box { max-width: 620px; border: 2px solid #8b1a1a; }
+  body.theme-console .license-box { max-width: 620px; max-width: min(620px, 100%); border: 2px solid #8b1a1a; }
   body.theme-console .license-hdr { background: #fbeaea; border: 1px solid #c97a7a; color: #7a0e0e; }
-  body.theme-console .license-body { overflow-y: auto; flex: 1 1 auto; padding: 4px 2px; line-height: 1.55; font-size: 12px; }
+  body.theme-console .license-body { overflow-y: auto; overflow-x: hidden; flex: 1 1 auto; min-height: 0; min-width: 0; padding: 4px 2px; line-height: 1.55; font-size: 12px; overflow-wrap: anywhere; word-break: break-word; }
   body.theme-console .license-alert { background: #fff6e6; border: 1px solid #d48806; border-left: 4px solid #b00; padding: 8px 10px; margin: 0 0 8px 0; color: #222; font-weight: bold; }
   body.theme-console .license-list { margin: 0 0 8px 0; padding-left: 18px; }
   body.theme-console .license-list li { margin-bottom: 6px; }
   body.theme-console .license-link-row { background: #f5f5f5; border: 1px solid #ccc; padding: 5px 8px; font-size: 12px; word-break: break-all; }
   body.theme-console .license-footer { border-top: 1px solid #ccc; padding-top: 8px; margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-  body.theme-console .license-hint { font-size: 11px; color: #555; flex: 1 1 200px; }
+  body.theme-console .license-hint { font-size: 11px; color: #555; flex: 1 1 200px; min-width: 0; }
   body.theme-console .license-close-btn { margin: 0; font-weight: bold; padding: 5px 12px; }
-  body.theme-console .footer-bar { background: #fff; border: 1px solid #888; padding: 6px 10px; margin-bottom: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #444; }
+  body.theme-console .footer-bar { background: #fff; border: 1px solid #888; padding: 6px 10px; margin-bottom: 10px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 11px; color: #444; width: 100%; max-width: 100%; box-sizing: border-box; overflow-wrap: anywhere; word-break: break-word; }
   body.theme-console .footer-bar button { margin: 0; }
   body.theme-console a { color: #00e; }
 </style>
 </head>
 <body class="theme-console">
+<div id="pabl_boot_splash" role="status" aria-live="polite" aria-label="Loading PABL-FB OTA Bridge">
+  <div class="pabl-boot-card">
+    <div class="pabl-boot-hdr">
+      <span>[ PABL-FB // CONSOLE ]</span>
+      <span class="pabl-boot-tag"><span class="pabl-boot-dot" aria-hidden="true"></span>INIT</span>
+    </div>
+    <div class="pabl-boot-body">
+      <div class="pabl-boot-row">
+        <img class="pabl-boot-logo" src="logo.svg" width="56" height="56" alt="PABL-FB Logo">
+        <div class="pabl-boot-copy">
+          <div class="pabl-boot-title">PABL-FB OTA BRIDGE</div>
+          <div class="pabl-boot-sub">&gt; Loading preferences...<span class="pabl-boot-cursor" aria-hidden="true"></span></div>
+        </div>
+      </div>
+      <div class="pabl-boot-track" aria-hidden="true">
+        <div class="pabl-boot-runner"></div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function() {
+  var MIN_DISPLAY_MS = 750;
+  function bootNow() {
+    return (window.performance && typeof window.performance.now === "function")
+      ? window.performance.now()
+      : Date.now();
+  }
+  var bootStartAt = bootNow();
+  window.__pablBootSplashMinMs = MIN_DISPLAY_MS;
+  window.__pablBootSplashDismissed = false;
+  window.__pablBootFailsafeTimer = null;
+  var dismissTimer = null;
+
+  function finishDismiss(immediate) {
+    if (window.__pablBootSplashDismissed) return;
+    window.__pablBootSplashDismissed = true;
+    if (dismissTimer !== null) {
+      clearTimeout(dismissTimer);
+      dismissTimer = null;
+    }
+    if (window.__pablBootFailsafeTimer !== null) {
+      clearTimeout(window.__pablBootFailsafeTimer);
+      window.__pablBootFailsafeTimer = null;
+    }
+    var docEl = document.documentElement;
+    if (docEl) docEl.classList.remove("pabl-booting");
+    var el = document.getElementById("pabl_boot_splash");
+    if (!el) return;
+    if (immediate) {
+      el.classList.add("is-hidden", "is-gone");
+      return;
+    }
+    var startFade = function() {
+      el.classList.add("is-hidden");
+      setTimeout(function() {
+        el.classList.add("is-gone");
+      }, 240);
+    };
+    if (typeof window.requestAnimationFrame === "function") {
+      window.requestAnimationFrame(function() {
+        window.requestAnimationFrame(startFade);
+      });
+    } else {
+      setTimeout(startFade, 16);
+    }
+  }
+
+  window.__pablDismissBootSplash = function(immediate) {
+    if (window.__pablBootSplashDismissed) return;
+    if (immediate) {
+      finishDismiss(true);
+      return;
+    }
+    if (dismissTimer !== null) return;
+    var elapsed = bootNow() - bootStartAt;
+    var remaining = (elapsed >= 0 && elapsed < MIN_DISPLAY_MS)
+      ? Math.ceil(MIN_DISPLAY_MS - elapsed)
+      : 0;
+    if (remaining > 0) {
+      dismissTimer = setTimeout(function() {
+        dismissTimer = null;
+        finishDismiss(false);
+      }, remaining);
+    } else {
+      finishDismiss(false);
+    }
+  };
+
+  window.__pablBootFailsafeTimer = setTimeout(function() {
+    if (!window.__pablBootSplashDismissed) {
+      finishDismiss(false);
+    }
+  }, 4000);
+})();
+</script>
 <div id="miuix_root"></div>
 <div id="console_root">
 <div class="hdr">
@@ -114,6 +399,23 @@
     <select id="lang_select" data-i18n-aria-label="header.langAria" aria-label="Select display language"></select>
   </div>
 </div>
+<div id="console_tabs" class="console-tabs" role="tablist" onkeydown="onConsoleTabKeydown(event)">
+  <button id="console_tab_home" class="console-tab is-active" type="button" role="tab" aria-selected="true" tabindex="0" aria-controls="console_panel_home" data-tab="home" onclick="setConsoleTab('home')" data-i18n="nav.home">Home</button>
+  <button id="console_tab_update" class="console-tab" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="console_panel_update" data-tab="update" onclick="setConsoleTab('update')" data-i18n="nav.update">Update</button>
+  <button id="console_tab_settings" class="console-tab" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="console_panel_settings" data-tab="settings" onclick="setConsoleTab('settings')" data-i18n="nav.settings">OTA</button>
+  <button id="console_tab_plugins" class="console-tab" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="console_panel_plugins" data-tab="plugins" onclick="setConsoleTab('plugins')" data-i18n="nav.plugins">Plugins</button>
+  <button id="console_tab_diag" class="console-tab" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="console_panel_diag" data-tab="diag" onclick="setConsoleTab('diag')" data-i18n="nav.diag">Status</button>
+</div>
+<div id="env_warn" class="box warn" style="display:none;"></div>
+<div id="msg_bar" class="box" style="display:none;"></div>
+
+<div id="console_panel_home" class="console-tabpanel is-active" role="tabpanel" aria-labelledby="console_tab_home" data-tab-panel="home">
+<div id="pabl_missing_banner" class="banner-err" style="display:none;">
+  <div class="banner-body">
+    <b id="pabl_missing_title" data-i18n="pablMissing.title">PABL-FB Not Installed</b>
+    <div id="pabl_missing_desc" style="margin-top:4px;"></div>
+  </div>
+</div>
 <div id="ksu_restore_banner" class="banner-info" style="display:none;">
   <div class="banner-body" data-i18n="banner.ksuNoRestoreNeeded">
     Tip: Before installing a system update (OTA), you do not need to click "Restore Images / Uninstall" in KernelSU Manager (doing so will not break anything). This module automatically prepares a clean stock backup for updates and keeps Root after updating.
@@ -126,8 +428,6 @@
   </div>
   <button class="banner-close" type="button" onclick="scrollToVbhCard()" data-i18n="vbh.bannerJumpBtn">Go to Repair</button>
 </div>
-<div id="env_warn" class="box warn" style="display:none;"></div>
-<div id="msg_bar" class="box" style="display:none;"></div>
 
 <div class="box">
   <h2 data-i18n="sec1.title">1. Device &amp; Version Status</h2>
@@ -137,14 +437,14 @@
     <tr><th data-i18n="sec1.runningPabl">Current PABL-FB</th><td id="v_pabl">-</td></tr>
     <tr><th data-i18n="sec1.activeSlot">Active Slot</th><td id="v_slot">-</td></tr>
     <tr><th data-i18n="sec1.pablSlots">Installed Slots</th><td id="v_slots_pabl">-</td></tr>
-    <tr><th data-i18n="sec1.pinnedPabl">PABL-FB Backup</th><td id="v_pinned">-</td></tr>
-    <tr><th data-i18n="sec1.primaryBootOs">Default Boot OS</th><td id="v_primary_os">-</td></tr>
-    <tr><th data-i18n="sec1.vbhStatus">VBHash Status</th><td id="v_vbh_state">-</td></tr>
-    <tr><th data-i18n="sec1.miscState">Boot Update Notice</th><td id="h_state">-</td></tr>
-    <tr><th data-i18n="sec1.hintLatestPabl">Latest PABL-FB</th><td id="h_pabl">-</td></tr>
-    <tr><th data-i18n="sec1.hintDismissedCode">Ignored Version</th><td id="h_dismiss">-</td></tr>
-    <tr><th data-i18n="sec1.hintLatestModule">Latest Module</th><td id="h_mod">-</td></tr>
-    <tr><th data-i18n="sec1.checkedTimestamp">Last Checked</th><td id="h_time">-</td></tr>
+    <tr class="pabl-only-row"><th data-i18n="sec1.pinnedPabl">PABL-FB Backup</th><td id="v_pinned">-</td></tr>
+    <tr class="pabl-only-row"><th data-i18n="sec1.primaryBootOs">Default Boot OS</th><td id="v_primary_os">-</td></tr>
+    <tr class="pabl-only-row"><th data-i18n="sec1.vbhStatus">VBHash Status</th><td id="v_vbh_state">-</td></tr>
+    <tr class="pabl-only-row"><th data-i18n="sec1.miscState">Boot Update Notice</th><td id="h_state">-</td></tr>
+    <tr class="pabl-only-row"><th data-i18n="sec1.hintLatestPabl">Latest PABL-FB</th><td id="h_pabl">-</td></tr>
+    <tr class="pabl-only-row"><th data-i18n="sec1.hintDismissedCode">Ignored Version</th><td id="h_dismiss">-</td></tr>
+    <tr class="pabl-only-row"><th data-i18n="sec1.hintLatestModule">Latest Module</th><td id="h_mod">-</td></tr>
+    <tr class="pabl-only-row"><th data-i18n="sec1.checkedTimestamp">Last Checked</th><td id="h_time">-</td></tr>
   </table>
   <div class="row">
     <button id="btn_reload_info" onclick="reloadInfo()" data-i18n="sec1.reloadBtn">Refresh Info</button>
@@ -152,8 +452,10 @@
     <span id="reboot_pabl_hint"></span>
   </div>
 </div>
+</div>
 
-<div class="box">
+<div id="console_panel_update" class="console-tabpanel" role="tabpanel" aria-labelledby="console_tab_update" data-tab-panel="update">
+<div class="box pabl-feature-box">
   <h2 data-i18n="sec2.title">2. Check Updates</h2>
   <div class="row">
     <span data-i18n="sec2.manifestUrlLabel">Update Source URL:</span><br>
@@ -172,17 +474,17 @@
   </table>
 </div>
 
-<div class="box">
+<div class="box pabl-feature-box">
   <h2 data-i18n="sec3.title">3. Update PABL-FB</h2>
-  <div class="row" id="target_policy_row">
+  <div class="row" id="target_policy_row" style="display:none;">
     Target slots: <span id="f_targets">-</span>. Updates all slots with PABL-FB while keeping your system kernel and backup intact.
   </div>
-  <div class="row sub">
+  <div class="row sub" id="online_flash_section" style="display:none;">
     <b data-i18n="sec3.onlineTitle">Online Update:</b><br>
     <button id="btn_flash_online" onclick="flashOnlinePabl()" disabled data-i18n="sec3.flashOnlineBtn">Download &amp; Update PABL-FB</button>
-    <span id="online_flash_hint" class="warn" data-i18n="sec3.onlineHintNeedCheck">Check updates first</span>
+    <span id="online_flash_hint"></span>
   </div>
-  <div class="row sub">
+  <div class="row" id="local_flash_section">
     <b data-i18n="sec3.localUnifiedTitle">Local Image:</b>
     <div class="file-picker-row">
       <input id="pabl_local_file" type="file" accept=".img,application/octet-stream" style="display:none;" onchange="onUnifiedFileInputChange('pabl', this)">
@@ -191,14 +493,56 @@
       <input id="pabl_local_path" type="text" placeholder="/sdcard/Download/pabl_fb_v4.img" data-i18n-placeholder="sec3.localPathPlaceholder" oninput="onUnifiedPathInput('pabl', this.value)">
     </div>
     <div id="pabl_file_status" class="file-status"></div>
-    <div class="row">
-      <button id="btn_flash_local" onclick="flashLocalUnified()" data-i18n="sec3.flashLocalBtn">Flash Local Image</button>
+    <div class="row" id="local_flash_action_row" style="display:none;">
+      <button id="btn_flash_local" onclick="flashLocalUnified()" disabled data-i18n="sec3.flashLocalBtn">Flash Local Image</button>
     </div>
   </div>
-  <pre id="flash_pre">(idle)</pre>
+  <pre id="flash_pre" style="display:none;">(idle)</pre>
 </div>
 
-<div class="box">
+<div class="box pabl-feature-box" id="ak3_card">
+  <h2 data-i18n="ak3.title">Flash AK3 Kernel (Keep PABL-FB)</h2>
+  <div class="row" style="font-size:12px;color:#555;" data-i18n="ak3.desc">
+    Flash any standard AnyKernel3 kernel zip while preserving the signed PABL-FB front. Do not use the AK3 flashing entry built into the root manager: it overwrites PABL-FB.
+  </div>
+  <div class="row sub">
+    <b data-i18n="ak3.localTitle">Kernel Package (.zip, up to 128 MiB):</b>
+    <div class="file-picker-row">
+      <input id="ak3_zip_file" type="file" accept=".zip,application/zip,application/octet-stream" style="display:none;" onchange="onUnifiedFileInputChange('ak3', this)">
+      <button id="btn_browse_ak3" type="button" onclick="openFileBrowser('ak3')" data-i18n="ui.browseDeviceBtn">Browse Storage</button>
+      <button id="btn_pick_ak3" type="button" onclick="triggerUnifiedFilePicker('ak3')" data-i18n="ui.safFileBtn">System Picker</button>
+      <input id="ak3_zip_path" type="text" placeholder="/sdcard/Download/kernel-AnyKernel3.zip" data-i18n-placeholder="ak3.pathPlaceholder" oninput="onUnifiedPathInput('ak3', this.value)">
+    </div>
+    <div id="ak3_zip_status" class="file-status"></div>
+    <div class="row">
+      <button id="btn_flash_ak3" onclick="flashAk3Unified()" data-i18n="ak3.flashBtn">Flash AK3 Kernel</button>
+    </div>
+  </div>
+  <pre id="ak3_pre">(idle)</pre>
+</div>
+
+</div>
+
+<div id="console_panel_settings" class="console-tabpanel" role="tabpanel" aria-labelledby="console_tab_settings" data-tab-panel="settings">
+<div class="box pabl-feature-box">
+  <h2 data-i18n="splash.title">Boot Prompt (PABL-FB)</h2>
+  <div class="row">
+    <label for="cfg_boot_splash" data-i18n="splash.modeLabel">Boot Prompt Style</label>:
+    <select id="cfg_boot_splash">
+      <option value="0" data-i18n="splash.optExecuting">PABL-FB Executing (Banner)</option>
+      <option value="1" data-i18n="splash.optStateWarn">GREEN / ORANGE STATE (5s Blocking)</option>
+    </select>
+    <button id="btn_save_boot_splash" type="button" onclick="saveBootSplashMode()" data-i18n="splash.applyBtn">Apply Boot Prompt</button>
+  </div>
+  <div class="row warn" style="font-size:12px;margin-top:4px;" data-i18n="splash.warn5s">
+    Warning: ORANGE STATE series prompts (including the GREEN STATE tribute) will block the boot process for 5 seconds (press Power once to continue immediately). Locked or Spoof GREEN devices show GREEN STATE; unlocked ORANGE compat devices show ORANGE STATE.
+  </div>
+  <div id="cfg_boot_splash_unsupported" class="row err" style="display:none;font-size:12px;margin-top:4px;" data-i18n="splash.unsupportedPassthrough">
+    Unavailable on AVB2 Passthrough devices (only PABL-FB Executing banner is supported).
+  </div>
+</div>
+
+<div class="box pabl-feature-box">
   <h2 data-i18n="sec4.title">4. OTA &amp; Root / Recovery Settings</h2>
   <div class="row">
     <b data-i18n="sec4.pinTitle">Partitions to Keep After OTA:</b>
@@ -214,17 +558,19 @@
     <div style="margin-top:4px;font-size:11px;color:#555;" data-i18n="sec4.pinHint">
       Default: abl, xbl. Selected partitions are kept after system updates while clean stock copies are provided during OTA verification.
     </div>
-    <table id="cfg_pinned_tbl" style="margin-top:6px;">
-      <thead>
-        <tr>
-          <th data-i18n="sec4.colPart">Partition</th>
-          <th data-i18n="sec4.colPinned">Keep Backup</th>
-          <th data-i18n="sec4.colStock">Stock Backup</th>
-          <th data-i18n="sec4.colDevice">Device</th>
-        </tr>
-      </thead>
-      <tbody id="cfg_pinned_tbody"></tbody>
-    </table>
+    <div class="table-wrap" style="margin-top:6px;">
+      <table id="cfg_pinned_tbl" style="margin-bottom:0;">
+        <thead>
+          <tr>
+            <th data-i18n="sec4.colPart">Partition</th>
+            <th data-i18n="sec4.colPinned">Keep Backup</th>
+            <th data-i18n="sec4.colStock">Stock Backup</th>
+            <th data-i18n="sec4.colDevice">Device</th>
+          </tr>
+        </thead>
+        <tbody id="cfg_pinned_tbody"></tbody>
+      </table>
+    </div>
     <div class="row">
       <button id="btn_capture_pinned" onclick="capturePinnedNow()" data-i18n="sec4.capturePinnedBtn">Backup Selected Partitions</button>
     </div>
@@ -264,24 +610,6 @@
   </div>
 
   <div class="row sub">
-    <b data-i18n="splash.title">Boot Prompt (PABL-FB)</b>
-    <div class="row" style="margin-top:4px;">
-      <label for="cfg_boot_splash" data-i18n="splash.modeLabel">Boot Prompt Style</label>:
-      <select id="cfg_boot_splash">
-        <option value="0" data-i18n="splash.optExecuting">PABL-FB Executing (Banner)</option>
-        <option value="1" data-i18n="splash.optStateWarn">GREEN / ORANGE STATE (5s Blocking)</option>
-      </select>
-      <button id="btn_save_boot_splash" type="button" onclick="saveBootSplashMode()" data-i18n="splash.applyBtn">Apply Boot Prompt</button>
-    </div>
-    <div class="row warn" style="font-size:12px;margin-top:4px;" data-i18n="splash.warn5s">
-      Warning: ORANGE STATE series prompts (including the GREEN STATE tribute) will block the boot process for 5 seconds (press Power once to continue immediately). Locked or Spoof GREEN devices show GREEN STATE; unlocked ORANGE compat devices show ORANGE STATE.
-    </div>
-    <div id="cfg_boot_splash_unsupported" class="row err" style="display:none;font-size:12px;margin-top:4px;" data-i18n="splash.unsupportedPassthrough">
-      Unavailable on AVB2 Passthrough devices (only PABL-FB Executing banner is supported).
-    </div>
-  </div>
-
-  <div class="row sub">
     <b data-i18n="sec4.importTitle">Import Backup / Recovery Images:</b>
     <div id="cfg_import_status" style="font-size:12px;margin:4px 0;">-</div>
     <div class="row">
@@ -311,7 +639,7 @@
   </div>
 </div>
 
-<div class="box" id="vbh_card">
+<div class="box pabl-feature-box" id="vbh_card">
   <h2 data-i18n="vbh.title">VBHash Repair (Ported / Modified ROMs)</h2>
   <div class="row" style="font-size:12px;color:#555;" data-i18n="vbh.desc">
     For ported or modified ROMs that disable AVB verification (causing an empty or all-zero VBHash), rebuild a valid NO_AVB metadata chain in one click while preserving your OEM Root of Trust key (/data decryption stays intact) and security patch level.
@@ -331,8 +659,10 @@
     <button id="btn_vbh_refresh" type="button" onclick="loadVbhStatus(true)" data-i18n="vbh.refreshBtn">Re-check</button>
   </div>
 </div>
+</div>
 
-<div class="box">
+<div id="console_panel_plugins" class="console-tabpanel" role="tabpanel" aria-labelledby="console_tab_plugins" data-tab-panel="plugins">
+<div class="box pabl-feature-box">
   <h2 data-i18n="plugins.title">Plugins &amp; Event Hooks</h2>
   <div class="row" style="font-size:12px;color:#555;" data-i18n="plugins.desc">Manage built-in and custom event plugins installed in this module or user data directory.</div>
   <div class="row">
@@ -354,11 +684,14 @@
     <pre id="plugin_install_pre" data-i18n="plugins.installIdle">(select a plugin .zip to install)</pre>
   </div>
 </div>
+</div>
 
-<div class="box">
+<div id="console_panel_diag" class="console-tabpanel" role="tabpanel" aria-labelledby="console_tab_diag" data-tab-panel="diag">
+<div class="box pabl-feature-box">
   <h2 data-i18n="sec5.title">5. Status &amp; Diagnostics</h2>
   <button id="btn_refresh_status" onclick="refreshStatus()" data-i18n="sec5.refreshStatusBtn">Refresh Status</button>
   <pre id="status_pre">(click Refresh Status)</pre>
+</div>
 </div>
 
 <div class="footer-bar">
@@ -404,13 +737,13 @@
       </div>
     </div>
     <div id="plugin_modal_desc" class="modal-meta" style="display:none;"></div>
-    <div id="plugin_modal_form_wrap" style="overflow-y:auto;flex:1 1 auto;display:none;">
+    <div id="plugin_modal_form_wrap" style="display:none;">
       <div id="plugin_modal_fields"></div>
       <div class="row" style="margin-top:8px;">
         <button id="btn_plugin_save" type="button" onclick="savePluginSchemaForm()" data-i18n="plugins.modalSaveBtn">Save Plugin Settings</button>
       </div>
     </div>
-    <div id="plugin_modal_web_wrap" style="flex:1 1 auto;display:none;">
+    <div id="plugin_modal_web_wrap" style="display:none;">
       <iframe id="plugin_modal_iframe" class="plugin-iframe" sandbox="allow-scripts allow-forms allow-modals"></iframe>
     </div>
   </div>
@@ -445,11 +778,14 @@ var PABLD_BIN = "/data/adb/modules/pabl_ota_bridge/bin/pabld";
 var STAGE_IMG = "/data/adb/pabl_ota/work/pabl_stage.img";
 var IMPORT_STAGE_IMG = "/data/adb/pabl_ota/work/import_stage.img";
 var PLUGIN_STAGE_ZIP = "/data/adb/pabl_ota/work/plugin_stage.zip";
+var AK3_STAGE_ZIP = "/data/adb/pabl_ota/work/ak3_stage.zip";
 var KSU_BANNER_LS_KEY = "pabl_ota_dismiss_ksu_restore_banner_v1";
 var LICENSE_NOTICE_LS_KEY = "pabl_ota_license_notice_ack_v1";
 var LICENSE_NOTICE_DELAY_SEC = 10;
 var UI_THEME_LS_KEY = "pabl_webui_theme";
 var UI_COLOR_MODE_LS_KEY = "pabl_webui_color_mode";
+var CONSOLE_TABS = ["home", "update", "settings", "plugins", "diag"];
+var gConsoleTab = "home";
 var gUiTheme = "console";
 var gUiColorMode = "system";
 var gMiuixMounted = false;
@@ -492,6 +828,7 @@ var gPluginToggleFlushing = false;
 var PLUGIN_TOGGLE_DEBOUNCE_MS = 350;
 var gFlashLogDirty = false;
 var gImportLogDirty = false;
+var gAk3LogDirty = false;
 var gStatusState = "idle";
 var gStatusErrorMsg = "";
 var gEnvWarnVisible = false;
@@ -499,7 +836,8 @@ var gLastMsg = null;
 var gPickers = {
   pabl:   { mode: "empty", file: null, localPath: "", fileElId: "pabl_local_file", pathElId: "pabl_local_path", statusElId: "pabl_file_status" },
   imp:    { mode: "empty", file: null, localPath: "", fileElId: "imp_local_file",  pathElId: "imp_local_path",  statusElId: "imp_file_status" },
-  plugin: { mode: "empty", file: null, localPath: "", fileElId: "plugin_zip_file", pathElId: "plugin_zip_path", statusElId: "plugin_zip_status" }
+  plugin: { mode: "empty", file: null, localPath: "", fileElId: "plugin_zip_file", pathElId: "plugin_zip_path", statusElId: "plugin_zip_status" },
+  ak3:    { mode: "empty", file: null, localPath: "", fileElId: "ak3_zip_file",    pathElId: "ak3_zip_path",    statusElId: "ak3_zip_status" }
 };
 var gBrowser = {
   open: false,
@@ -559,6 +897,7 @@ function isKsuBannerDismissed() {
 }
 
 function shouldShowKsuBanner() {
+  if (isPablNotInstalled(gState)) return false;
   if (isKsuBannerDismissed()) return false;
   return !!(gConfig && gConfig.ksud_restore_init_boot);
 }
@@ -593,13 +932,32 @@ function stopLicenseNoticeTimer() {
   }
 }
 
+function syncConsoleModalBodyLock() {
+  if (!document.body) return;
+  if (gUiTheme !== "console") {
+    document.body.style.overflow = "";
+    return;
+  }
+  var anyOpen = !!(gLicenseNotice.open || gPluginModal.open || gBrowser.open);
+  document.body.style.overflow = anyOpen ? "hidden" : "";
+}
+
+function resetConsoleHorizontalScroll() {
+  try {
+    if (document.documentElement) document.documentElement.scrollLeft = 0;
+    if (document.body) document.body.scrollLeft = 0;
+    var sx = window.scrollX || window.pageXOffset || 0;
+    if (sx !== 0) {
+      window.scrollTo(0, window.scrollY || window.pageYOffset || 0);
+    }
+  } catch (_) {}
+}
+
 function renderLicenseNoticeModal() {
   var modal = document.getElementById("license_modal");
   if (!modal) { emitPablSnapshot(); return; }
   modal.style.display = (gLicenseNotice.open && gUiTheme === "console") ? "flex" : "none";
-  if (document.body && gUiTheme === "console") {
-    document.body.style.overflow = gLicenseNotice.open ? "hidden" : "";
-  }
+  syncConsoleModalBodyLock();
   if (!gLicenseNotice.open) { emitPablSnapshot(); return; }
 
   var langBtn = document.getElementById("btn_license_lang");
@@ -770,6 +1128,7 @@ function appendFlashLog(line) {
     pre.textContent = "";
     gFlashLogDirty = true;
   }
+  pre.style.display = "";
   pre.textContent += line + "\n";
   emitPablSnapshot();
 }
@@ -798,8 +1157,13 @@ function setFlashBusy(busy) {
   var lock = busy || gRebooting;
   document.getElementById("btn_browse_pabl").disabled = lock;
   document.getElementById("btn_pick_pabl").disabled = lock;
-  document.getElementById("btn_flash_local").disabled = lock;
-  updateOnlineFlashButton();
+  updateFlashOptionsUi();
+  var ak3Browse = document.getElementById("btn_browse_ak3");
+  if (ak3Browse) ak3Browse.disabled = lock;
+  var ak3Pick = document.getElementById("btn_pick_ak3");
+  if (ak3Pick) ak3Pick.disabled = lock;
+  var ak3Btn = document.getElementById("btn_flash_ak3");
+  if (ak3Btn) ak3Btn.disabled = lock;
   updateRebootButton();
 }
 
@@ -818,6 +1182,84 @@ function activeSlotHasPabl(st) {
   if (st.active_slot === "_a") return !!st.boot_a_has_pabl;
   if (st.active_slot === "_b") return !!st.boot_b_has_pabl;
   return !!(st.boot_a_has_pabl || st.boot_b_has_pabl);
+}
+
+function anySlotHasPabl(st) {
+  if (!st) return false;
+  return !!(st.boot_a_has_pabl || st.boot_b_has_pabl);
+}
+
+function isPablNotInstalled(st) {
+  return !!(st && !activeSlotHasPabl(st));
+}
+
+function renderPablAvailabilityUi() {
+  var missing = isPablNotInstalled(gState);
+  var root = document.getElementById("console_root");
+  if (root) {
+    root.classList.toggle("pabl-not-installed", missing);
+  }
+  var banner = document.getElementById("pabl_missing_banner");
+  var desc = document.getElementById("pabl_missing_desc");
+  if (banner) {
+    banner.style.display = missing ? "flex" : "none";
+  }
+  if (desc && missing) {
+    if (anySlotHasPabl(gState)) {
+      desc.textContent = t("pablMissing.descInactiveOnly", {
+        slot: (gState && gState.active_slot) ? gState.active_slot : t("val.unknown")
+      });
+    } else {
+      desc.textContent = t("pablMissing.descNone");
+    }
+  }
+  if (missing) {
+    setConsoleTab("home", { scrollTop: false });
+    if (gBrowser.open) closeFileBrowser(false);
+    if (gPluginModal.open) closePluginModal();
+  }
+}
+
+function setConsoleTab(tabKey, opts) {
+  var target = (CONSOLE_TABS.indexOf(tabKey) !== -1) ? tabKey : "home";
+  if (isPablNotInstalled(gState) && target !== "home") {
+    target = "home";
+  }
+  gConsoleTab = target;
+  var tabs = document.querySelectorAll("#console_tabs .console-tab");
+  for (var i = 0; i < tabs.length; i++) {
+    var active = tabs[i].getAttribute("data-tab") === target;
+    tabs[i].classList.toggle("is-active", active);
+    tabs[i].setAttribute("aria-selected", active ? "true" : "false");
+    tabs[i].setAttribute("tabindex", active ? "0" : "-1");
+  }
+  var panels = document.querySelectorAll("#console_root .console-tabpanel");
+  for (var j = 0; j < panels.length; j++) {
+    var panelActive = panels[j].getAttribute("data-tab-panel") === target;
+    panels[j].classList.toggle("is-active", panelActive);
+  }
+  if (!opts || opts.scrollTop !== false) {
+    try { window.scrollTo(0, 0); } catch (_) {}
+  } else {
+    resetConsoleHorizontalScroll();
+  }
+}
+
+function onConsoleTabKeydown(ev) {
+  if (!ev || isPablNotInstalled(gState)) return;
+  var idx = CONSOLE_TABS.indexOf(gConsoleTab);
+  if (idx === -1) idx = 0;
+  var nextIdx = -1;
+  if (ev.key === "ArrowRight") nextIdx = (idx + 1) % CONSOLE_TABS.length;
+  else if (ev.key === "ArrowLeft") nextIdx = (idx - 1 + CONSOLE_TABS.length) % CONSOLE_TABS.length;
+  else if (ev.key === "Home") nextIdx = 0;
+  else if (ev.key === "End") nextIdx = CONSOLE_TABS.length - 1;
+  if (nextIdx === -1) return;
+  ev.preventDefault();
+  var nextKey = CONSOLE_TABS[nextIdx];
+  setConsoleTab(nextKey);
+  var btn = document.getElementById("console_tab_" + nextKey);
+  if (btn && typeof btn.focus === "function") btn.focus();
 }
 
 function updateRebootButton() {
@@ -909,19 +1351,54 @@ function resolveRemotePabl(data, st) {
   return { entry: null, matchedKey: "", mismatch: true };
 }
 
-function updateOnlineFlashButton() {
+function hasOnlinePablUpdate() {
+  if (!gRemoteData || gRemoteData.deviceMismatch) return false;
+  if (!gRemotePabl || !gRemotePabl.imgUrl) return false;
+  var localPabl = gState ? Number(gState.running_pabl_code || 0) : 0;
+  var remoteCode = Number(gRemoteData.rPablCode || gRemotePabl.versionCode || 0);
+  return remoteCode > localPabl;
+}
+
+function hasLocalPablSelected() {
+  var p = gPickers.pabl;
+  if (!p) return false;
+  if (p.mode === "local") return !!(p.localPath && p.localPath.trim());
+  if (p.mode === "stream") return !!p.file;
+  return false;
+}
+
+function updateFlashOptionsUi() {
+  var showOnline = hasOnlinePablUpdate();
+  var showLocal = hasLocalPablSelected();
+  var showAny = showOnline || showLocal;
+  var showLog = showAny || gFlashing || gFlashLogDirty;
+  var lock = gFlashing || gRebooting;
+
+  var targetRow = document.getElementById("target_policy_row");
+  if (targetRow) targetRow.style.display = showAny ? "" : "none";
+
+  var onlineSec = document.getElementById("online_flash_section");
+  if (onlineSec) onlineSec.style.display = showOnline ? "" : "none";
+
+  var localSec = document.getElementById("local_flash_section");
+  if (localSec) localSec.classList.toggle("sub", showAny);
+
+  var localActionRow = document.getElementById("local_flash_action_row");
+  if (localActionRow) localActionRow.style.display = showLocal ? "" : "none";
+
+  var localBtn = document.getElementById("btn_flash_local");
+  if (localBtn) localBtn.disabled = !showLocal || lock;
+
+  var flashPre = document.getElementById("flash_pre");
+  if (flashPre) flashPre.style.display = showLog ? "" : "none";
+
   var btn = document.getElementById("btn_flash_online");
   var hint = document.getElementById("online_flash_hint");
-  if (gRemoteData && gRemoteData.deviceMismatch) {
+  if (!btn || !hint) return;
+  if (!showOnline) {
     btn.disabled = true;
-    hint.className = "err";
-    hint.textContent = t("sec3.onlineHintDeviceMismatch");
-    return;
-  }
-  if (!gRemotePabl || !gRemotePabl.imgUrl) {
-    btn.disabled = true;
-    hint.className = "warn";
-    hint.textContent = t("sec3.onlineHintNeedCheck");
+    hint.className = "";
+    hint.textContent = "";
     return;
   }
   if (!/^[0-9a-fA-F]{64}$/.test(gRemotePabl.sha256 || "")) {
@@ -930,7 +1407,7 @@ function updateOnlineFlashButton() {
     hint.textContent = t("sec3.onlineHintNoSha");
     return;
   }
-  btn.disabled = gFlashing || gRebooting;
+  btn.disabled = lock;
   hint.className = "ok";
   hint.textContent = t("sec3.onlineHintReady", {
     version: gRemotePabl.version,
@@ -1144,6 +1621,7 @@ function targetSlotDesc(st) {
 
 function renderState() {
   var st = gState;
+  renderPablAvailabilityUi();
   if (!st) {
     var ft = document.getElementById("f_targets");
     if (ft) ft.textContent = "-";
@@ -1182,6 +1660,8 @@ function renderState() {
   document.getElementById("h_dismiss").textContent = st.valid ? ("#" + st.dismissed_code) : "-";
   document.getElementById("h_mod").textContent = st.valid && st.latest_mod_name ? (st.latest_mod_name + " (#" + st.latest_mod_code + ")") : "-";
   document.getElementById("h_time").textContent = st.valid ? fmtTime(st.checked_unix_time) : "-";
+  renderKsuBanner();
+  renderVbhStatus();
   renderBootSplashUi();
   emitPablSnapshot();
 }
@@ -1286,6 +1766,9 @@ function renderPickerStatus(key) {
       el.textContent = t("ui.fileNone");
     }
   }
+  if (key === "pabl") {
+    updateFlashOptionsUi();
+  }
   emitPablSnapshot();
 }
 
@@ -1299,7 +1782,8 @@ function renderFileBrowser() {
   var modal = document.getElementById("fb_modal");
   if (!modal) { emitPablSnapshot(); return; }
   modal.style.display = (gBrowser.open && gUiTheme === "console") ? "flex" : "none";
-  if (!gBrowser.open) { emitPablSnapshot(); return; }
+  syncConsoleModalBodyLock();
+  if (!gBrowser.open) { resetConsoleHorizontalScroll(); emitPablSnapshot(); return; }
 
   var pathEl = document.getElementById("fb_cur_path");
   var metaEl = document.getElementById("fb_meta");
@@ -1408,7 +1892,7 @@ async function loadFileBrowserDir(dirPath) {
 function openFileBrowser(targetKey) {
   gBrowser.open = true;
   gBrowser.targetKey = targetKey;
-  gBrowser.extFilter = (targetKey === "plugin") ? ".zip" : ".img";
+  gBrowser.extFilter = (targetKey === "plugin" || targetKey === "ak3") ? ".zip" : ".img";
   gBrowser.onSelect = null;
   gBrowser.onCancel = null;
   var cb = document.getElementById("fb_show_all");
@@ -1495,6 +1979,7 @@ function selectFileFromBrowser(fullPath) {
 
 function renderDynamicUi() {
   gI18nSeq++;
+  renderPablAvailabilityUi();
   renderKsuBanner();
   renderVbhStatus();
   renderLicenseNoticeModal();
@@ -1504,16 +1989,20 @@ function renderDynamicUi() {
   renderState();
   renderConfigStatus();
   renderRemoteUpdates();
-  updateOnlineFlashButton();
+  updateFlashOptionsUi();
   setInitLoadingUi(gInitLoading);
   setStatusLoadingUi(gStatusLoading);
   renderPickerStatus("pabl");
   renderPickerStatus("imp");
   renderPickerStatus("plugin");
+  renderPickerStatus("ak3");
   renderFileBrowser();
 
   if (!gFlashLogDirty) {
     document.getElementById("flash_pre").textContent = t("sec3.flashIdle");
+  }
+  if (!gAk3LogDirty) {
+    document.getElementById("ak3_pre").textContent = t("ak3.idle");
   }
   if (!gImportLogDirty) {
     document.getElementById("import_pre").textContent = t("sec4.importIdle");
@@ -1548,6 +2037,83 @@ function appendImportLog(line) {
   }
   pre.textContent += line + "\n";
   emitPablSnapshot();
+}
+
+function appendAk3Log(line) {
+  var pre = document.getElementById("ak3_pre");
+  if (!pre) return;
+  if (!gAk3LogDirty) {
+    pre.textContent = "";
+    gAk3LogDirty = true;
+  }
+  pre.textContent += line + "\n";
+  emitPablSnapshot();
+}
+
+async function flashAk3Unified() {
+  if (gFlashing || gRebooting || gPolicyBusy) return;
+  var p = gPickers.ak3;
+  if (!p) return;
+  var directPath = (p.mode === "local") ? p.localPath
+    : (p.mode === "empty" ? getElVal(p.pathElId, "").trim() : "");
+
+  if (p.mode === "local" || (p.mode === "empty" && directPath)) {
+    if (!directPath) {
+      setMsgKey("msg.selectFileOrPathFirst", null, "err");
+      return;
+    }
+    if (!confirm(t("confirm.ak3FlashPath", { path: directPath }))) {
+      return;
+    }
+    gAk3LogDirty = true;
+    document.getElementById("ak3_pre").textContent = "";
+    setFlashBusy(true);
+    try {
+      appendAk3Log(t("log.ak3FlashingPath", { path: directPath }));
+      var out = await runPabldStream("flash-ak3 " + shQuote(directPath), appendAk3Log);
+      appendAk3Log((out || "").trim());
+      await loadState();
+      setMsgKey("msg.ak3FlashOk", null, "ok");
+    } catch (e) {
+      appendAk3Log(t("log.error", { error: e.message }));
+      setMsgKey("msg.ak3FlashFailed", { error: e.message }, "err");
+    } finally {
+      setFlashBusy(false);
+    }
+    return;
+  }
+
+  if (p.mode !== "stream" || !p.file) {
+    setMsgKey("msg.selectFileOrPathFirst", null, "err");
+    return;
+  }
+  var file = p.file;
+  var maxBytes = 128 * 1024 * 1024;
+  if (file.size < 1024 || file.size > maxBytes) {
+    setMsgKey("msg.ak3FileSizeRange", { total: file.size }, "err");
+    return;
+  }
+  if (!confirm(t("confirm.ak3FlashFile", { name: file.name, size: file.size }))) {
+    return;
+  }
+  gAk3LogDirty = true;
+  document.getElementById("ak3_pre").textContent = "";
+  setFlashBusy(true);
+  try {
+    appendAk3Log(t("log.readingLocalFile", { name: file.name, size: file.size }));
+    await stageBlobToPabld(file, "ak3", maxBytes, null, appendAk3Log);
+    appendAk3Log(t("log.ak3FlashingStaged"));
+    var out2 = await runPabldStream("flash-ak3 " + shQuote(AK3_STAGE_ZIP), appendAk3Log);
+    appendAk3Log((out2 || "").trim());
+    await loadState();
+    setMsgKey("msg.ak3FlashOk", null, "ok");
+  } catch (e) {
+    appendAk3Log(t("log.error", { error: e.message }));
+    setMsgKey("msg.ak3FlashFailed", { error: e.message }, "err");
+  } finally {
+    try { await runPabld("stage-b64 --target ak3 --abort"); } catch (_) {}
+    setFlashBusy(false);
+  }
 }
 
 function populateConfigInputs(cfg) {
@@ -1753,14 +2319,14 @@ function renderPluginsList() {
     var pending = isPluginTogglePending(p.id);
     var btnLbl = effEnabled ? t("plugins.disableBtn") : t("plugins.enableBtn");
     var nextEnable = effEnabled ? "false" : "true";
-    html += '<div style="border:1px solid #ddd;border-radius:6px;padding:8px;margin:6px 0;">';
-    html += '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">';
-    html += '<div><b>' + escapeHtml(p.name || p.id) + '</b> <span style="font-size:12px;color:#666;">(' + escapeHtml(p.id) + ' · ' + escapeHtml(pluginSourceLabel(p.source)) + ')</span>';
+    html += '<div class="plugin-card">';
+    html += '<div class="plugin-card-hdr">';
+    html += '<div class="plugin-card-title"><b>' + escapeHtml(p.name || p.id) + '</b> <span style="font-size:12px;color:#666;">(' + escapeHtml(p.id) + ' · ' + escapeHtml(pluginSourceLabel(p.source)) + ')</span>';
     if (pending) {
       html += ' <span class="warn" style="font-size:11px;">' + escapeHtml(t("plugins.syncingTag")) + "</span>";
     }
     html += "</div>";
-    html += '<div>';
+    html += '<div class="plugin-card-actions">';
     if (p.has_schema || p.has_web_ui) {
       html += '<button type="button" onclick="openPluginConfigModal(\'' + escapeAttr(p.id) + '\')">' + escapeHtml(t("plugins.configureBtn")) + "</button>";
     }
@@ -1772,10 +2338,10 @@ function renderPluginsList() {
     html += "</div>";
     html += "</div>";
     if (p.description) {
-      html += '<div style="font-size:12px;color:#555;margin-top:4px;">' + escapeHtml(p.description) + "</div>";
+      html += '<div class="plugin-card-meta" style="color:#555;">' + escapeHtml(p.description) + "</div>";
     }
-    html += '<div style="font-size:12px;margin-top:4px;color:#444;">' + escapeHtml(t("plugins.eventsLabel", { events: evs || "-" })) + "</div>";
-    html += '<div style="font-size:12px;margin-top:2px;color:' + stColor + ';">' + escapeHtml(t("plugins.stateLabel", { state: stName + (st.message ? " - " + st.message : "") })) + "</div>";
+    html += '<div class="plugin-card-meta" style="color:#444;">' + escapeHtml(t("plugins.eventsLabel", { events: evs || "-" })) + "</div>";
+    html += '<div class="plugin-card-meta" style="margin-top:2px;color:' + stColor + ';">' + escapeHtml(t("plugins.stateLabel", { state: stName + (st.message ? " - " + st.message : "") })) + "</div>";
     html += "</div>";
   }
   el.innerHTML = html;
@@ -2039,10 +2605,14 @@ function makePluginBridgeShim(nonce) {
 
 function injectPluginBridgeIntoHtml(rawHtml, nonce) {
   var shim = makePluginBridgeShim(nonce);
-  if (/<head[^>]*>/i.test(rawHtml)) {
-    return rawHtml.replace(/<head[^>]*>/i, function(m) { return m + shim; });
+  var headInject = shim;
+  if (!/<meta\b[^>]*name\s*=\s*["']?viewport["']?/i.test(rawHtml)) {
+    headInject = '<meta name="viewport" content="width=device-width,initial-scale=1">' + shim;
   }
-  return shim + rawHtml;
+  if (/<head[^>]*>/i.test(rawHtml)) {
+    return rawHtml.replace(/<head[^>]*>/i, function(m) { return m + headInject; });
+  }
+  return headInject + rawHtml;
 }
 
 function renderPluginSchemaFields() {
@@ -2119,7 +2689,8 @@ function updatePluginModalChrome() {
   if (modal) {
     modal.style.display = (gPluginModal.open && gUiTheme === "console") ? "flex" : "none";
   }
-  if (!gPluginModal.open) { emitPablSnapshot(); return; }
+  syncConsoleModalBodyLock();
+  if (!gPluginModal.open) { resetConsoleHorizontalScroll(); emitPablSnapshot(); return; }
 
   var p = gPluginModal.pluginObj;
   var title = (gPluginModal.schema && gPluginModal.schema.title) ? gPluginModal.schema.title : ((p && p.name) || gPluginModal.pluginId);
@@ -2209,6 +2780,13 @@ function closePluginModal() {
   gPluginModal.customHtml = "";
   var iframe = document.getElementById("plugin_modal_iframe");
   if (iframe) iframe.srcdoc = "";
+  var fields = document.getElementById("plugin_modal_fields");
+  if (fields) fields.textContent = "";
+  var formWrap = document.getElementById("plugin_modal_form_wrap");
+  if (formWrap) {
+    formWrap.scrollTop = 0;
+    formWrap.scrollLeft = 0;
+  }
   updatePluginModalChrome();
 }
 
@@ -2536,6 +3114,7 @@ function applyLoadedState(st) {
   gState = st;
   renderState();
   renderRemoteUpdates();
+  updateFlashOptionsUi();
   var urlEl = document.getElementById("manifest_url");
   if (urlEl && !urlEl.value) {
     urlEl.value = st.manifest_url || st.module_update_json || "";
@@ -2560,6 +3139,8 @@ function loadState() {
 }
 
 function scrollToVbhCard() {
+  if (isPablNotInstalled(gState)) return;
+  setConsoleTab("settings", { scrollTop: false });
   var el = document.getElementById("vbh_card");
   if (el && typeof el.scrollIntoView === "function") {
     el.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -2604,7 +3185,7 @@ function renderVbhStatus() {
   var btnSys = document.getElementById("btn_vbh_reboot_sys");
   var btnRef = document.getElementById("btn_vbh_refresh");
 
-  var showWarnBanner = !!(gVbh && !gVbh.unsupported && gVbh.eligible && gVbh.needs_rebuild);
+  var showWarnBanner = !!(!isPablNotInstalled(gState) && gVbh && !gVbh.unsupported && gVbh.eligible && gVbh.needs_rebuild);
   if (banner) {
     banner.style.display = showWarnBanner ? "flex" : "none";
   }
@@ -3005,7 +3586,7 @@ async function checkUpdates() {
       imgUrl: resolved.mismatch ? "" : String(pf.imgUrl || "").trim(),
       changelog: resolved.mismatch ? "" : String(pf.changelog || "").trim()
     };
-    updateOnlineFlashButton();
+    updateFlashOptionsUi();
     renderRemoteUpdates();
 
     var localMod = gState ? Number(gState.module_version_code || 0) : 0;
@@ -3199,6 +3780,7 @@ async function stageAndFlashBytes(bytes, expectedSha256) {
 }
 
 async function flashOnlinePabl() {
+  if (gFlashing || gRebooting) return;
   if (!gRemotePabl || !gRemotePabl.imgUrl) {
     setMsgKey("msg.noRemotePabl", null, "err");
     return;
@@ -3503,10 +4085,9 @@ function applyUiThemeDom() {
   if (document.body) {
     document.body.classList.remove("theme-miuix", "theme-console");
     document.body.classList.add(effective === "miuix" ? "theme-miuix" : "theme-console");
-    if (effective === "miuix") {
-      document.body.style.overflow = "";
-    }
+    syncConsoleModalBodyLock();
   }
+  resetConsoleHorizontalScroll();
   if (effective === "console" && document.documentElement) {
     document.documentElement.classList.remove("m-theme-dark", "m-theme-light");
   } else if (effective === "miuix" && window.PablMiuixUi && typeof window.PablMiuixUi.applyColorMode === "function") {
@@ -3580,6 +4161,7 @@ function getPablSnapshot() {
   var pablP = gPickers.pabl;
   var impP = gPickers.imp;
   var plugP = gPickers.plugin;
+  var ak3P = gPickers.ak3;
   return {
     theme: gUiTheme,
     colorMode: gUiColorMode,
@@ -3590,7 +4172,9 @@ function getPablSnapshot() {
     locales: window.PablI18n ? window.PablI18n.getSupportedLocales() : [],
     envWarnVisible: gEnvWarnVisible,
     ksuBannerVisible: shouldShowKsuBanner(),
-    vbhBannerVisible: !!(gVbh && !gVbh.unsupported && gVbh.eligible && gVbh.needs_rebuild),
+    vbhBannerVisible: !!(!isPablNotInstalled(gState) && gVbh && !gVbh.unsupported && gVbh.eligible && gVbh.needs_rebuild),
+    pablNotInstalled: isPablNotInstalled(gState),
+    anySlotHasPabl: anySlotHasPabl(gState),
     msg: gLastMsg ? {
       type: gLastMsg.type,
       key: gLastMsg.key,
@@ -3621,6 +4205,8 @@ function getPablSnapshot() {
     vbhDiag: formatVbhDiagnosis(gVbh),
     remotePabl: gRemotePabl,
     remoteData: gRemoteData,
+    onlinePablAvailable: hasOnlinePablUpdate(),
+    localPablSelected: hasLocalPablSelected(),
     manifestUrl: getElVal("manifest_url", ""),
     policyForm: {
       pinAbl: getElChecked("cfg_pin_abl"),
@@ -3635,11 +4221,14 @@ function getPablSnapshot() {
     pickers: {
       pabl: { mode: pablP.mode, localPath: pablP.localPath, fileName: pablP.file ? pablP.file.name : "", fileSize: pablP.file ? pablP.file.size : 0, inputValue: getElVal(pablP.pathElId, "") },
       imp: { mode: impP.mode, localPath: impP.localPath, fileName: impP.file ? impP.file.name : "", fileSize: impP.file ? impP.file.size : 0, inputValue: getElVal(impP.pathElId, "") },
-      plugin: { mode: plugP.mode, localPath: plugP.localPath, fileName: plugP.file ? plugP.file.name : "", fileSize: plugP.file ? plugP.file.size : 0, inputValue: getElVal(plugP.pathElId, "") }
+      plugin: { mode: plugP.mode, localPath: plugP.localPath, fileName: plugP.file ? plugP.file.name : "", fileSize: plugP.file ? plugP.file.size : 0, inputValue: getElVal(plugP.pathElId, "") },
+      ak3: { mode: ak3P.mode, localPath: ak3P.localPath, fileName: ak3P.file ? ak3P.file.name : "", fileSize: ak3P.file ? ak3P.file.size : 0, inputValue: getElVal(ak3P.pathElId, "") }
     },
     logs: {
       flash: getElText("flash_pre", ""),
       flashDirty: gFlashLogDirty,
+      ak3: getElText("ak3_pre", ""),
+      ak3Dirty: gAk3LogDirty,
       imp: getElText("import_pre", ""),
       impDirty: gImportLogDirty,
       pluginInstall: getElText("plugin_install_pre", ""),
@@ -3758,6 +4347,7 @@ window.PablApp = {
   checkUpdates: checkUpdates,
   flashOnlinePabl: flashOnlinePabl,
   flashLocalUnified: flashLocalUnified,
+  flashAk3Unified: flashAk3Unified,
   savePolicyConfig: savePolicyConfig,
   setBootSplashMode: saveBootSplashMode,
   capturePinnedNow: capturePinnedNow,
@@ -3789,28 +4379,40 @@ window.PablApp = {
 };
 
 window.addEventListener("DOMContentLoaded", async function() {
-  window.PablI18n.onChange(function(_loc, pref, opts) {
-    if (opts && opts.syncBackend) {
-      persistLocaleToBackend(pref);
+  try {
+    window.PablI18n.onChange(function(_loc, pref, opts) {
+      if (opts && opts.syncBackend) {
+        persistLocaleToBackend(pref);
+      }
+      renderDynamicUi();
+    });
+    var i18nPromise = window.PablI18n.init(document.getElementById("lang_select"));
+
+    var hasKsu = !(typeof ksu === "undefined" || (typeof ksu.exec !== "function" && typeof ksu.spawn !== "function"));
+    if (hasKsu) {
+      loadInitialData();
     }
-    renderDynamicUi();
-  });
-  var i18nPromise = window.PablI18n.init(document.getElementById("lang_select"));
 
-  gUiColorMode = detectInitialColorMode();
-  var preferredTheme = detectInitialUiTheme();
-  setUiTheme(preferredTheme, { persist: false });
+    try {
+      await i18nPromise;
+    } catch (_) {}
 
-  if (typeof ksu === "undefined" || (typeof ksu.exec !== "function" && typeof ksu.spawn !== "function")) {
-    await i18nPromise;
-    gEnvWarnVisible = true;
-    renderDynamicUi();
-  } else {
-    loadInitialData();
-    await i18nPromise;
+    if (!hasKsu) {
+      gEnvWarnVisible = true;
+      renderDynamicUi();
+    }
+
+    gUiColorMode = detectInitialColorMode();
+    var preferredTheme = detectInitialUiTheme();
+    setUiTheme(preferredTheme, { persist: false });
+
+    maybeShowFirstOpenLicenseNotice();
+    emitPablSnapshot();
+  } finally {
+    if (typeof window.__pablDismissBootSplash === "function") {
+      window.__pablDismissBootSplash(false);
+    }
   }
-  maybeShowFirstOpenLicenseNotice();
-  emitPablSnapshot();
 });
 </script>
 <script src="miuix/miuix-ui.js"></script>

@@ -31,6 +31,8 @@
 | `pabld init-baseline [--slot a\|b] [--stock-abl <p>] [--stock-xbl <p>] [--stock-boot <p>] [--stock-init-boot <p>] [--stock-recovery <p>] [--pinned-recovery <p>] [--stock-part <name> <p>] [--pinned-part <name> <p>] [--stock-is-native-noavb] [--no-capture] [--no-reload]` | 导入纯净原厂基线或第三方 `recovery` 等镜像（按分区尺寸补零对齐、执行脏基线拦截并默认热重载影子）。 |
 | `pabld restore-init-boot [--force] [--no-reload]` | 将活动槽物理 `init_boot` 拷贝至临时文件并调用 `ksud boot-restore` 无损导出原厂镜像至 `stock/slot_<active>/init_boot.img`。 |
 | `pabld verify-boot <path>` | 校验指定 `boot` 分区或镜像文件的 `TrailingBoot` 容器与哈希完整性。 |
+| `pabld scan-arb <img_path> [--json\|--kv]` / `pabld scan-arb --scan-slot <active\|a\|b> [--scope core\|all] [--part-dir <dir>] [--stock-dir <dir>] [--json\|--kv]` / `pabld scan-arb --compare-slots [--active a\|b] [--target a\|b] [--scope core\|all] [--part-dir <dir>] [--stock-dir <dir>] [--json\|--kv]` | 纯 C 高通 MBN v7/v8 防回滚（ARB）扫描器（兼容 ELF32/ELF64 及多 ELF `xbl` 容器，优先按 `MI_PBT_HASH_SEGMENT` 精准定位并附带紧约束启发式兜底，同时解析 QTI/OEM `anti_rollback_version`）。双槽比对模式在未抬升时返回 `0`，检测到 ARB 抬升返回 `10`，存在无法解析的 ELF 时返回 `11`。 |
+| `pabld check-pabl [--slot active\|a\|b\|any] [--boot-a <path>] [--boot-b <path>]` | 检测活动槽或指定槽位是否已安装 PABL-FB；已安装返回 `0`，仅非活动槽位检测到返回 `2`，双槽位均未安装返回 `3`。 |
 
 ## 分区迁移与 VBH 计算
 
@@ -49,8 +51,12 @@
 | `pabld webui-init [--json] [--include-status] [--no-vbh] [--config-file <path>] [--misc-file <path>]` | 单次合并输出 WebUI 启动与刷新所需的 `capabilities`、`state`、`config`、`vbh`（及可选 `status_text`）JSON 对象。 |
 | `pabld list-dir [--json] [--all] [path]` | 单层高速列目录（在 `/data/media/0` 存在时绕过 Android FUSE 并映射回 `/storage/emulated/0/...`），默认仅返回非隐藏目录与 `.img` 文件。 |
 | `pabld fetch-url <url> <--out <path>\|--stdout> [--sha256 <64hex>] [--min-size <bytes>] [--max-size <bytes>] [--timeout <sec>] [--ca-file <path>] [--ca-dir <dir>] [--no-curl] [--json]` | 通过系统 `curl`（优先）或内置 HTTP/1.1 + `dlopen` TLS 引擎无 CORS 下载，支持重定向、代理、大小上限、SHA-256 校验与原子落盘。 |
-| `pabld stage-b64 [--target pabl\|import\|plugin] <--begin b64\|--append b64\|--begin-stdin\|--append-stdin\|--commit\|--abort>` | 将 WebUI 上传的 PABL-FB 镜像（`pabl`，上限 `0x7FF000`）、通用导入镜像（`import`，上限 128 MiB）或插件包（`plugin`，上限 32 MiB）分片暂存至 `/data/adb/pabl_ota/work/`（stdin 通道单次上限 4 MiB）。 |
+| `pabld stage-b64 [--target pabl\|import\|plugin\|ak3] <--begin b64\|--append b64\|--begin-stdin\|--append-stdin\|--commit\|--abort>` | 将 WebUI 上传的 PABL-FB 镜像（`pabl`，上限 `0x7FF000`）、通用导入镜像（`import`，上限 128 MiB）、插件包（`plugin`，上限 32 MiB）或 AK3 内核包（`ak3`，提交为 `work/ak3_stage.zip`，上限 128 MiB）分片暂存至 `/data/adb/pabl_ota/work/`（stdin 通道单次上限 4 MiB）。 |
 | `pabld flash-pabl <img_path> [--sha256 <64hex>] [--slot auto\|a\|b\|ab]` | 校验 BootImg v3/v4 头 `pabl_fb.device=` / `pabl_fb.aliases=` 与当前机型及目标槽位已装固件标识一致（不可跳过），并就地更新包含 PABL-FB 的槽位前段（刷前备份、写后全量回读 SHA-256 与 `PABT` 校验，异常自动回滚），完成后更新 `pinned/pabl_fb.img` 并清理过期 `src_boot.meta`。 |
+| `pabld ak3-probe (--block <dev>\|--slot active\|a\|b)` | 静默探测目标 boot 槽：前端为有效 PABL-FB 且 `0x7FF000` PABT 元数据与尾随内核存在时返回 0，否则非 0。 |
+| `pabld ak3-dump-boot (--block <dev>\|--slot active\|a\|b) --out <file>` | 校验 PABT 并按尾随容器无损还原标准 boot.img（`[0..orig_image_size)` + vbmeta + 恢复原字段的 `AVBf` footer，补齐到原分区尺寸），输出 magiskboot 可直接解包的镜像；纯负载容器（无 AVB）直接输出负载并按分区尺寸补零。 |
+| `pabld ak3-flash-boot (--block <dev>\|--slot active\|a\|b) <boot.img> [--no-backup] [--backup-dir <dir>] [--dry-run]` | 按固件 `ValidateAndPlanTrailingBootImage` 规则规划镜像（裸镜像 / 零填充 / 紧凑 AVB `flags=0x0E`），确认前端为 PABL-FB 后只写 `0x800000` 起尾随负载与 `0x7FF000` PABT（清零负载后一扇区与分区尾扇区、最后提交元数据），写前备份旧尾随内核到 `backups/ak3/boot_<slot>.{meta,img}`，写后全量回读 CRC32/SHA-256；前端 `0..0x7FF000` 全程不写；新镜像无原厂 AVB0 时告警后放行。`--dry-run` 只输出规划结果不写盘。 |
+| `pabld flash-ak3 <ak3_kernel.zip> [--slot active\|a\|b] [--keep-work] [--no-vbh-sync]` | 系统内 AK3 兼容刷写入口（WebUI「刷入 AK3 内核」卡片同源）。ota-check 空闲门禁后，校验目标槽为 PABL-FB 尾随布局；解包 zip 到 `work/ak3/` 并执行包内自带的 `update-binary` / `anykernel.sh`（含其捆绑的模块安装逻辑，如 LunarKernel 的 `lunarkernelmodule`）；私有挂载命名空间内将 `boot_<slot>` 绑定为承载还原版 boot.img 的 loop 设备，AK3 原样 dump/repack/写回；完成后对比镜像是否变化，再经 `pabl_ak3_flash_boot_fd` 压缩封装写回真实尾随区并可选执行 `sync-vbh`。支持注入 `ksud mkbootfs` 包装（与 SukiSU-Nova 一致）与跨槽 `resetprop ro.boot.slot_suffix`。root 管理器（KernelSU / Magisk / SukiSU-Nova 等）自带的 AK3 刷写入口不支持 PABL-FB，会覆盖前端。 |
 
 ## `misc` 联动与重启控制
 
@@ -70,6 +76,6 @@
 插件管理与短生命周期插件调用的辅助原语完整规范见 [OTA Bridge 事件总线与插件架构规范](ota-plugin-architecture.md)，主要包括：
 
 - `pabld plugins <list [--json]|install <zip_path>|remove <id>|enable <id>|disable <id>|batch [--enable <id>]... [--disable <id>]... [--no-reload] [--sync-reload] [--json]|config-get <id> [--json]|config-set <id> ...|web-read <id>|trigger <event>>`
-- `pabld notify`、`pabld notify-boot-completed`、`pabld report`、`pabld heartbeat`
+- `pabld notify [--title <title>] [--tag <tag>] [--priority <default|high|urgent>] [--urgent] [--uid <2000>] [--force] [--sync] [--cmd <path>] <message...>`（默认 `default` 保持 `MessagingStyle`；`high`/`urgent` 或 `--urgent` 使用 AOSP 兼容的 `BigTextStyle` 并在参数被拒时自动回退至 `-S bigtext` / 无样式 `post`）、`pabld notify-boot-completed`、`pabld report`、`pabld heartbeat`
 - `pabld shadow-add`、`pabld plugin-meta`
 - `pabld block-backup`、`pabld block-write`、`pabld block-exec-rw`

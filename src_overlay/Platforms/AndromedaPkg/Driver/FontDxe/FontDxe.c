@@ -17,7 +17,7 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Protocol/HiiDatabase.h>
 
-#include "Edk2Ascii8x19.h"
+#include <Resources/Edk2Ascii8x19.h>
 
 #define PABL_FONT_MIN_SCALE  2U
 #define PABL_FONT_MAX_SCALE  8U

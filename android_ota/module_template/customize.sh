@@ -105,20 +105,30 @@ elif grep -q '^update_manifest_url=.*raw\.githubusercontent\.com/WASDDestroy/tb5
 fi
 
 rm -f /data/adb/pabl_ota/last_error.txt
-"$MODPATH/bin/pabld" sync-vbh >/dev/null 2>&1 || true
 
-ui_print "$(pabl_t inst.capturing_pinned)"
-if PABL_MODULE_PROP="$MODPATH/module.prop" "$MODPATH/bin/pabld" capture-pinned; then
-    ui_print "$(pabl_t inst.full_ota_ready)"
+PABL_CHECK_OUT="$("$MODPATH/bin/pabld" check-pabl 2>&1)"
+PABL_CHECK_RC=$?
+if [ "$PABL_CHECK_RC" -eq 0 ]; then
+    "$MODPATH/bin/pabld" sync-vbh >/dev/null 2>&1 || true
+
+    ui_print "$(pabl_t inst.capturing_pinned)"
+    if PABL_MODULE_PROP="$MODPATH/module.prop" "$MODPATH/bin/pabld" capture-pinned; then
+        ui_print "$(pabl_t inst.full_ota_ready)"
+    else
+        ui_print "$(pabl_t inst.capture_warn)"
+        PABL_MODULE_PROP="$MODPATH/module.prop" "$MODPATH/bin/pabld" update-prop 2>/dev/null || true
+    fi
+
+    ui_print "$(pabl_t inst.data_ready)"
+    ui_print "$(pabl_t inst.inc_ota_hint1)"
+    ui_print "$(pabl_t inst.inc_ota_hint2)"
+    ui_print "$(pabl_t inst.no_dirty_stock)"
 else
-    ui_print "$(pabl_t inst.capture_warn)"
+    ui_print "$(pabl_t inst.pabl_not_installed "$PABL_CHECK_OUT")"
+    ui_print "$(pabl_t inst.pabl_not_installed_hint)"
     PABL_MODULE_PROP="$MODPATH/module.prop" "$MODPATH/bin/pabld" update-prop 2>/dev/null || true
+    ui_print "$(pabl_t inst.data_ready)"
 fi
-
-ui_print "$(pabl_t inst.data_ready)"
-ui_print "$(pabl_t inst.inc_ota_hint1)"
-ui_print "$(pabl_t inst.inc_ota_hint2)"
-ui_print "$(pabl_t inst.no_dirty_stock)"
 
 read_arch_ver() {
     sed -n 's/^archVer=//p' "$1" 2>/dev/null | head -n 1 | tr -d '\r\n '

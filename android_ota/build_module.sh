@@ -207,11 +207,14 @@ PABLD_SRCS=(
     "$SCRIPT_DIR/src/pabld_daemon.c"
     "$SCRIPT_DIR/src/pabld_status_cli.c"
     "$SCRIPT_DIR/src/pabld_plugin_cli.c"
+    "$SCRIPT_DIR/src/arb_scan.c"
     "$SCRIPT_DIR/src/plugin_mgr.c"
     "$SCRIPT_DIR/src/plugin_zip.c"
     "$SCRIPT_DIR/src/event_bus.c"
     "$SCRIPT_DIR/src/http_fetch.c"
     "$SCRIPT_DIR/src/trailing_boot_host.c"
+    "$SCRIPT_DIR/src/ak3_zip.c"
+    "$SCRIPT_DIR/src/pabld_ak3.c"
     "$SCRIPT_DIR/src/misc_hint.c"
     "$SCRIPT_DIR/src/crypto_util.c"
     "$SCRIPT_DIR/src/gpt_migrate.c"
@@ -234,6 +237,13 @@ clang -O2 -Wall -Wextra -Werror -I"$SCRIPT_DIR/src" \
     -lz \
     -o "$BUILD_DIR/test_lossless_roundtrip"
 clang -O2 -Wall -Wextra -Werror -I"$SCRIPT_DIR/src" \
+    "$SCRIPT_DIR/src/test_ak3_trailing.c" \
+    "$SCRIPT_DIR/src/trailing_boot_host.c" \
+    "$SCRIPT_DIR/src/ak3_zip.c" \
+    "$SCRIPT_DIR/src/crypto_util.c" \
+    -lz \
+    -o "$BUILD_DIR/test_ak3_trailing"
+clang -O2 -Wall -Wextra -Werror -I"$SCRIPT_DIR/src" \
     "$SCRIPT_DIR/src/test_misc_hint.c" \
     "$SCRIPT_DIR/src/misc_hint.c" \
     "$SCRIPT_DIR/src/crypto_util.c" \
@@ -250,6 +260,12 @@ clang -O2 -Wall -Wextra -Werror -I"$SCRIPT_DIR/src" \
     "$SCRIPT_DIR/src/pabld_util.c" \
     "$SCRIPT_DIR/src/crypto_util.c" \
     -o "$BUILD_DIR/test_gpt_migrate"
+clang -O2 -Wall -Wextra -Werror -I"$SCRIPT_DIR/src" \
+    "$SCRIPT_DIR/src/test_arb_scan.c" \
+    "$SCRIPT_DIR/src/arb_scan.c" \
+    "$SCRIPT_DIR/src/pabld_util.c" \
+    "$SCRIPT_DIR/src/crypto_util.c" \
+    -o "$BUILD_DIR/test_arb_scan"
 clang -O2 -Wall -Wextra -Werror -DPABL_HOST_BUILD=1 -I"$SCRIPT_DIR/src" \
     -I"$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Include" \
     "$SCRIPT_DIR/src/test_noavb_vbh_capture.c" \
@@ -336,9 +352,11 @@ clang -O2 -Wall -Wextra -Werror -DPABL_HOST_BUILD=1 -I"$SCRIPT_DIR/src" -I"$GEN_
     -I"$REPO_ROOT/src_overlay/Platforms/QcomModulePkg/Include" \
     -pthread -ldl -lz \
     -o "$BUILD_DIR/pabld_host"
+"$BUILD_DIR/test_ak3_trailing"
 "$BUILD_DIR/test_misc_hint"
 "$BUILD_DIR/test_flash_pabl"
 "$BUILD_DIR/test_gpt_migrate"
+"$BUILD_DIR/test_arb_scan"
 "$BUILD_DIR/test_noavb_vbh_capture"
 "$BUILD_DIR/test_pabld_util"
 "$BUILD_DIR/test_pabld_config"
@@ -1774,6 +1792,99 @@ with tempfile.TemporaryDirectory() as ptd:
     n_lines2 = open(notify_log, encoding="utf-8").read().splitlines()
     assert len(n_lines2) == 2 and "pabl_plugin_dtbo_battery_unlock" in n_lines2[1], n_lines2
 
+    # High/urgent CLI priority: verified AOSP BigTextStyle invocation & fallback chain
+    n_hi_log = os.path.join(ptd, "notify_high.log")
+    mock_hi_cmd = os.path.join(ptd, "mock_hi_cmd.sh")
+    with open(mock_hi_cmd, "w", encoding="utf-8") as f:
+        f.write(f"#!/bin/sh\nfor a in \"$@\"; do printf '%s|' \"$a\"; done >> \"{n_hi_log}\"\nprintf '\\n' >> \"{n_hi_log}\"\nexit 0\n")
+    os.chmod(mock_hi_cmd, 0o755)
+    subprocess.run([
+        pabld_host, "notify", "--priority", "high", "--title", "ARB Guard", "--tag", "arb_alert",
+        "--cmd", mock_hi_cmd, "--force", "OTA", "blocked"
+    ], env=base_env, check=True, capture_output=True, text=True)
+    subprocess.run([
+        pabld_host, "notify", "--urgent", "--title", "ARB Guard", "--tag", "arb_urgent",
+        "--cmd", mock_hi_cmd, "--force", "ARB", "bump"
+    ], env=base_env, check=True, capture_output=True, text=True)
+    hi_lines = open(n_hi_log, encoding="utf-8").read().splitlines()
+    assert len(hi_lines) == 2, hi_lines
+    assert hi_lines[0].split("|")[:-1] == [
+        "notification", "post", "-t", "ARB Guard", "-S", "bigtext", "--bigtext", "OTA blocked", "arb_alert", "OTA blocked"
+    ], hi_lines[0]
+    assert hi_lines[1].split("|")[:-1] == [
+        "notification", "post", "-t", "ARB Guard", "-S", "bigtext", "--bigtext", "ARB bump", "arb_urgent", "ARB bump"
+    ], hi_lines[1]
+
+    # Fallback 1: reject --bigtext -> retries `-S bigtext <tag> <body>`
+    fb1_log = os.path.join(ptd, "notify_fb1.log")
+    mock_fb1 = os.path.join(ptd, "mock_fb1.sh")
+    with open(mock_fb1, "w", encoding="utf-8") as f:
+        f.write(
+            f"#!/bin/sh\n"
+            f"for a in \"$@\"; do printf '%s|' \"$a\"; done >> \"{fb1_log}\"\nprintf '\\n' >> \"{fb1_log}\"\n"
+            f"for a in \"$@\"; do [ \"$a\" = \"--bigtext\" ] && exit 2; done\nexit 0\n"
+        )
+    os.chmod(mock_fb1, 0o755)
+    subprocess.run([
+        pabld_host, "notify", "--priority", "urgent", "--title", "Alert", "--tag", "fb1_tag",
+        "--cmd", mock_fb1, "--force", "Fallback", "1"
+    ], env=base_env, check=True, capture_output=True, text=True)
+    fb1_lines = open(fb1_log, encoding="utf-8").read().splitlines()
+    assert len(fb1_lines) == 2, fb1_lines
+    assert "--bigtext" in fb1_lines[0], fb1_lines[0]
+    assert fb1_lines[1].split("|")[:-1] == [
+        "notification", "post", "-t", "Alert", "-S", "bigtext", "fb1_tag", "Fallback 1"
+    ], fb1_lines[1]
+
+    # Fallback 2: reject -S style -> retries plain `notification post -t <title> <tag> <body>`
+    fb2_log = os.path.join(ptd, "notify_fb2.log")
+    mock_fb2 = os.path.join(ptd, "mock_fb2.sh")
+    with open(mock_fb2, "w", encoding="utf-8") as f:
+        f.write(
+            f"#!/bin/sh\n"
+            f"for a in \"$@\"; do printf '%s|' \"$a\"; done >> \"{fb2_log}\"\nprintf '\\n' >> \"{fb2_log}\"\n"
+            f"for a in \"$@\"; do [ \"$a\" = \"-S\" ] && exit 2; done\nexit 0\n"
+        )
+    os.chmod(mock_fb2, 0o755)
+    subprocess.run([
+        pabld_host, "notify", "--priority", "high", "--title", "Alert", "--tag", "fb2_tag",
+        "--cmd", mock_fb2, "--force", "Fallback", "2"
+    ], env=base_env, check=True, capture_output=True, text=True)
+    fb2_lines = open(fb2_log, encoding="utf-8").read().splitlines()
+    assert len(fb2_lines) == 3, fb2_lines
+    assert fb2_lines[2].split("|")[:-1] == [
+        "notification", "post", "-t", "Alert", "fb2_tag", "Fallback 2"
+    ], fb2_lines[2]
+
+    # Control FD NOTIFY priority=urgent (plus invalid priority fallback to default)
+    prio_pdir = os.path.join(data_d, "plugins", "notify_prio_demo")
+    os.makedirs(prio_pdir, exist_ok=True)
+    with open(os.path.join(prio_pdir, "plugin.conf"), "w", encoding="utf-8") as f:
+        f.write("api_version=1\nname=Notify Prio Demo\nversion=1.0.0\nevents=boot_completed\nentry=hook.sh\n")
+    with open(os.path.join(prio_pdir, "hook.sh"), "w", encoding="utf-8") as f:
+        f.write(
+            "#!/system/bin/sh\n"
+            "printf 'NOTIFY priority=urgent tag=ctl_urg title=ARB msg=Blocked OTA\\n' >&\"$PABL_CTL_FD\"\n"
+            "printf 'NOTIFY priority=bogus tag=ctl_def title=Info msg=Normal note\\n' >&\"$PABL_CTL_FD\"\n"
+        )
+    os.chmod(os.path.join(prio_pdir, "hook.sh"), 0o755)
+    ctl_nlog = os.path.join(ptd, "notify_ctl_prio.log")
+    mock_ctl_cmd = os.path.join(ptd, "mock_ctl_cmd.sh")
+    with open(mock_ctl_cmd, "w", encoding="utf-8") as f:
+        f.write(f"#!/bin/sh\nfor a in \"$@\"; do printf '%s|' \"$a\"; done >> \"{ctl_nlog}\"\nprintf '\\n' >> \"{ctl_nlog}\"\nexit 0\n")
+    os.chmod(mock_ctl_cmd, 0o755)
+    subprocess.run([
+        pabld_host, "plugins", "trigger", "boot_completed", "--plugin", "notify_prio_demo"
+    ], env={**base_env, "PABL_NOTIFY_CMD": mock_ctl_cmd}, check=True, capture_output=True, text=True)
+    ctl_lines = open(ctl_nlog, encoding="utf-8").read().splitlines()
+    assert len(ctl_lines) == 2, ctl_lines
+    assert ctl_lines[0].split("|")[:-1] == [
+        "notification", "post", "-t", "ARB", "-S", "bigtext", "--bigtext", "Blocked OTA", "ctl_urg", "Blocked OTA"
+    ], ctl_lines[0]
+    assert ctl_lines[1].split("|")[0:6] == [
+        "notification", "post", "-t", "Info", "-S", "messaging"
+    ], ctl_lines[1]
+
     # 7. Plugin ZIP installer (flat + wrapped folder, prop validation, ELF/customize auto-0755, rollback, remove, list-dir --ext, stage-b64 --target plugin)
     import zipfile as _zf
     def make_zip(path, entries):
@@ -1896,7 +2007,7 @@ with tempfile.TemporaryDirectory() as ptd:
                    env=base_env, check=True, capture_output=True)
     assert not os.path.exists(zd_dir) and not os.path.exists(os.path.join(data_d, "plugin_data", "zip_demo"))
 cust_txt = open(os.path.join(stage_dir, "customize.sh"), encoding="utf-8").read()
-for req_tok in ("ota-check", "MODULE_HOT_INSTALL_REQUEST=true", "MODULE_HOT_RUN_SCRIPT=hotinstall.sh", "KSU_HAS_HOT_INSTALL", "update_manifest_url=https://raw.githubusercontent.com/WASDDestroy/post-abl-fastboot/main/update.json"):
+for req_tok in ("ota-check", "check-pabl", "inst.pabl_not_installed", "MODULE_HOT_INSTALL_REQUEST=true", "MODULE_HOT_RUN_SCRIPT=hotinstall.sh", "KSU_HAS_HOT_INSTALL", "update_manifest_url=https://raw.githubusercontent.com/WASDDestroy/post-abl-fastboot/main/update.json"):
     assert req_tok in cust_txt, f"Missing '{req_tok}' in customize.sh"
 
 pfd_txt = open(os.path.join(stage_dir, "post-fs-data.sh"), encoding="utf-8").read()
@@ -1954,18 +2065,122 @@ assert not unused_en and not unused_zh, (
 )
 
 assert "setUiTheme" in html and "window.PablApp" in html, "Missing Console/Miuix theme switcher bridge in index.html"
+for boot_splash_tok in ('class="pabl-booting"', 'id="pabl_boot_splash"', "MIN_DISPLAY_MS = 750", "__pablDismissBootSplash", "__pablBootFailsafeTimer"):
+    assert boot_splash_tok in html, f"Missing startup boot splash guard '{boot_splash_tok}' in index.html"
+assert html.index('id="pabl_boot_splash"') < html.index('id="console_root"'), "Boot splash must precede #console_root in index.html"
 for miuix_asset in ("miuix/miuix-ui.js", "miuix/miuix-ui.css"):
     ma_path = os.path.join(webroot, miuix_asset)
     assert os.path.isfile(ma_path) and os.path.getsize(ma_path) > 0, f"Missing built Miuix asset: {ma_path}"
 
 assert "gConfig.ksud_restore_init_boot" in html, "Banner must be gated on gConfig.ksud_restore_init_boot"
+for pabl_gate_tok in ("pabl_missing_banner", "pabl-not-installed", "pabl-feature-box", "isPablNotInstalled", "renderPablAvailabilityUi"):
+    assert pabl_gate_tok in html, f"Missing PABL-FB missing gate token '{pabl_gate_tok}' in index.html"
+for console_tab_tok in (
+    'id="console_tabs"',
+    'id="console_panel_home"',
+    'id="console_panel_update"',
+    'id="console_panel_settings"',
+    'id="console_panel_plugins"',
+    'id="console_panel_diag"',
+    'data-i18n="nav.home"',
+    'data-i18n="nav.update"',
+    'data-i18n="nav.settings"',
+    'data-i18n="nav.plugins"',
+    'data-i18n="nav.diag"',
+    "function setConsoleTab(",
+    "#console_root.pabl-not-installed #console_tabs",
+):
+    assert console_tab_tok in html, f"Missing Console tab token '{console_tab_tok}' in index.html"
+assert html.index('id="console_panel_home"') < html.index('id="btn_reload_info"') < html.index('id="console_panel_update"'), \
+    "Console Home tab must contain device/version status controls"
+assert html.index('id="console_panel_update"') < html.index('id="manifest_url"') < html.index('id="flash_pre"') < html.index('id="console_panel_settings"'), \
+    "Console Update tab must contain check-updates and update PABL-FB sections"
+assert html.index('id="console_panel_settings"') < html.index('id="cfg_boot_splash"') < html.index('id="btn_save_policy"') < html.index('id="vbh_card"') < html.index('id="console_panel_plugins"'), \
+    "Console Settings tab must contain boot prompt, OTA policy/import, and VBHash repair sections"
+assert html.index('id="console_panel_plugins"') < html.index('id="plugins_list"') < html.index('id="plugin_install_pre"') < html.index('id="console_panel_diag"'), \
+    "Console Plugins tab must contain plugin management and installer sections"
+assert html.index('id="console_panel_diag"') < html.index('id="status_pre"'), \
+    "Console Status tab must contain status diagnostics"
+m_vbh_jump = re.search(r"function\s+scrollToVbhCard\s*\([^)]*\)\s*\{([^}]*)", html)
+assert m_vbh_jump and 'setConsoleTab("settings"' in m_vbh_jump.group(1), \
+    "scrollToVbhCard() must switch Console to the settings tab before scrolling"
 m_rcs = re.search(r"function\s+renderConfigStatus\s*\([^)]*\)\s*\{([^}]*)", html)
 assert m_rcs and "renderKsuBanner()" in m_rcs.group(1), "renderKsuBanner() must be called inside renderConfigStatus()"
 assert 'LICENSE_NOTICE_LS_KEY = "pabl_ota_license_notice_ack_v1"' in html, "Missing LICENSE_NOTICE_LS_KEY in index.html"
 assert "LICENSE_NOTICE_DELAY_SEC = 10" in html, "First-open license notice must enforce 10s delay"
 assert 'id="license_modal"' in html and "maybeShowFirstOpenLicenseNotice();" in html, "Missing first-open license notice modal hook"
 m_rdu = re.search(r"function\s+renderDynamicUi\s*\([^)]*\)\s*\{([^}]*)", html)
-assert m_rdu and "renderLicenseNoticeModal()" in m_rdu.group(1), "renderLicenseNoticeModal() must be called inside renderDynamicUi()"
+assert m_rdu and "renderLicenseNoticeModal()" in m_rdu.group(1) and "renderPablAvailabilityUi()" in m_rdu.group(1), "renderLicenseNoticeModal() & renderPablAvailabilityUi() must be called inside renderDynamicUi()"
+app_vue_txt = open(os.path.join(webui_src_dir, "App.vue"), encoding="utf-8").read()
+home_vue_txt = open(os.path.join(webui_src_dir, "components", "HomePage.vue"), encoding="utf-8").read()
+update_vue_txt = open(os.path.join(webui_src_dir, "components", "UpdatePage.vue"), encoding="utf-8").read()
+miuix_css_txt = open(os.path.join(webui_src_dir, "styles.css"), encoding="utf-8").read()
+assert "pablNotInstalled" in app_vue_txt and "pablNotInstalled" in home_vue_txt and "pablMissing.title" in home_vue_txt, "Miuix WebUI must alert and hide tabs when PABL-FB is not installed"
+for flash_gate_tok in (
+    "function hasOnlinePablUpdate(",
+    "function hasLocalPablSelected(",
+    "function updateFlashOptionsUi(",
+    'id="online_flash_section"',
+    'id="local_flash_action_row"',
+    "onlinePablAvailable: hasOnlinePablUpdate()",
+    "localPablSelected: hasLocalPablSelected()",
+):
+    assert flash_gate_tok in html, f"Missing flash-options visibility gate token '{flash_gate_tok}' in index.html"
+for vue_flash_tok in (
+    "onlinePablAvailable",
+    "localPablSelected",
+    "v-if=\"showFlashOptions\"",
+    "v-if=\"showOnlineFlash\"",
+    "v-if=\"showLocalFlash\"",
+    "v-if=\"showFlashLog\"",
+):
+    assert vue_flash_tok in update_vue_txt, f"Missing flash-options visibility gate token '{vue_flash_tok}' in UpdatePage.vue"
+m_body_miuix_css = re.search(r"body\.theme-miuix\s*\{([^}]*)\}", miuix_css_txt)
+assert m_body_miuix_css and "--m-snackbar-inset-bottom" in m_body_miuix_css.group(1) and "safe-area-inset-bottom" in m_body_miuix_css.group(1), \
+    "Miuix styles.css must define --m-snackbar-inset-bottom on body.theme-miuix (for body-teleported MiuixSnackbarHost)"
+m_shell_css = re.search(r"\.pabl-miuix-shell\s*\{([^}]*)\}", miuix_css_txt)
+assert m_shell_css and "--m-snackbar-inset-bottom" not in m_shell_css.group(1), \
+    "--m-snackbar-inset-bottom must not be scoped inside .pabl-miuix-shell"
+assert "pabl-miuix-no-nav" in miuix_css_txt and "pabl-miuix-no-nav" in app_vue_txt and "--pabl-bottom-nav-height" in app_vue_txt, \
+    "Miuix WebUI must sync snackbar bottom inset with bottom NavBar height and no-nav state"
+
+# Console width-clamping regression checks (prevent plugin modal / plugin list / tables from widening viewport)
+m_console_body_css = re.search(r"body\.theme-console\s*\{([^}]*)\}", html)
+assert m_console_body_css and "max-width: 100%" in m_console_body_css.group(1) and "overflow-x: clip" in m_console_body_css.group(1), \
+    "body.theme-console must clamp width and clip horizontal overflow"
+m_console_root_css = re.search(r"body\.theme-console\s+#console_root\s*\{([^}]*)\}", html)
+assert m_console_root_css and "max-width: 100%" in m_console_root_css.group(1) and "overflow-x: clip" in m_console_root_css.group(1), \
+    "#console_root must clamp width and clip horizontal overflow"
+m_console_select_css = re.search(r"body\.theme-console\s+select\s*\{([^}]*)\}", html)
+assert m_console_select_css and "max-width: 100%" in m_console_select_css.group(1) and "box-sizing: border-box" in m_console_select_css.group(1), \
+    "Console <select> elements must clamp max-width: 100% with border-box sizing"
+m_console_table_css = re.search(r"body\.theme-console\s+table\s*\{([^}]*)\}", html)
+assert m_console_table_css and "table-layout: fixed" in m_console_table_css.group(1) and "max-width: 100%" in m_console_table_css.group(1), \
+    "Console tables (including VBHash) must use table-layout: fixed and max-width: 100%"
+assert "body.theme-console #cfg_pinned_tbl th { width: auto; }" in html, \
+    "#cfg_pinned_tbl must override the 2-column th width: 34% rule"
+m_modal_box_css = re.search(r"body\.theme-console\s+\.modal-box\s*\{([^}]*)\}", html)
+m_plugin_modal_box_css = re.search(r"body\.theme-console\s+\.plugin-modal-box\s*\{([^}]*)\}", html)
+assert m_modal_box_css and m_plugin_modal_box_css and m_modal_box_css.start() < m_plugin_modal_box_css.start(), \
+    ".plugin-modal-box must appear after .modal-box so its dimensions are not overwritten"
+assert "min-width: 0" in m_modal_box_css.group(1) and "overflow: hidden" in m_modal_box_css.group(1), \
+    ".modal-box must clamp min-width: 0 and overflow: hidden"
+m_plugin_iframe_css = re.search(r"body\.theme-console\s+\.plugin-iframe\s*\{([^}]*)\}", html)
+assert m_plugin_iframe_css and "box-sizing: border-box" in m_plugin_iframe_css.group(1) and "max-width: 100%" in m_plugin_iframe_css.group(1), \
+    ".plugin-iframe must use box-sizing: border-box and max-width: 100%"
+for console_clamp_tok in (
+    "body.theme-console .plugin-card {",
+    "body.theme-console .plugin-field select {",
+    "body.theme-console #plugin_modal_form_wrap {",
+    "body.theme-console #plugin_modal_web_wrap {",
+    "function syncConsoleModalBodyLock(",
+    "function resetConsoleHorizontalScroll(",
+    'name="viewport" content="width=device-width,initial-scale=1"',
+):
+    assert console_clamp_tok in html, f"Missing Console width-clamp token '{console_clamp_tok}' in index.html"
+m_close_pm = re.search(r"function\s+closePluginModal\s*\([^)]*\)\s*\{([^}]*)\}", html)
+assert m_close_pm and 'plugin_modal_fields' in m_close_pm.group(1), \
+    "closePluginModal() must clear #plugin_modal_fields on close"
 
 forbidden_locale_terms = (
     "misc+0x1000",
@@ -2019,6 +2234,7 @@ for lang, bundle in (("en", en), ("zh-CN", zh)):
             "  ro.product.vendor.device) echo \"${MOCK_VENDOR_DEV:-}\" ;;\n"
             "  ro.product.device) echo \"${MOCK_PROP_DEV:-}\" ;;\n"
             "  ro.product.model) echo \"${MOCK_PROP_MODEL:-}\" ;;\n"
+            "  ro.boot.slot_suffix) echo \"${MOCK_SLOT_SUFFIX:-}\" ;;\n"
             "  *) echo \"\" ;;\n"
             "esac\n"
         )
@@ -2091,6 +2307,31 @@ for lang, bundle in (("en", en), ("zh-CN", zh)):
         f"Expected installed-slot mismatch rejection, got rc={r_spoof.returncode} err={r_spoof.stderr!r}"
     )
 
+    # End-to-end check-pabl exit codes: 0=active installed, 2=inactive only, 3=neither slot installed
+    stock_boot_path = os.path.join(fp_dir, "stock_boot.img")
+    with open(stock_boot_path, "wb") as sf:
+        sf.write(b"ANDROID!" + (b"\x00" * (9 * 1024 * 1024 - 8)))
+    cp_a_ok = subprocess.run(
+        [pabld_host, "check-pabl", "--boot-a", slot_a_path, "--boot-b", stock_boot_path],
+        env={**fp_env, "MOCK_SLOT_SUFFIX": "_a"}, capture_output=True, text=True,
+    )
+    assert cp_a_ok.returncode == 0 and "INSTALLED slot=_a" in cp_a_ok.stdout, (cp_a_ok.returncode, cp_a_ok.stdout)
+    cp_b_inactive = subprocess.run(
+        [pabld_host, "check-pabl", "--boot-a", slot_a_path, "--boot-b", stock_boot_path],
+        env={**fp_env, "MOCK_SLOT_SUFFIX": "_b"}, capture_output=True, text=True,
+    )
+    assert cp_b_inactive.returncode == 2 and "NOT_INSTALLED_ACTIVE slot=_b" in cp_b_inactive.stdout, (cp_b_inactive.returncode, cp_b_inactive.stdout)
+    cp_none = subprocess.run(
+        [pabld_host, "check-pabl", "--boot-a", stock_boot_path, "--boot-b", stock_boot_path],
+        env={**fp_env, "MOCK_SLOT_SUFFIX": "_a"}, capture_output=True, text=True,
+    )
+    assert cp_none.returncode == 3 and "NOT_INSTALLED slot=_a" in cp_none.stdout, (cp_none.returncode, cp_none.stdout)
+    cp_any_ok = subprocess.run(
+        [pabld_host, "check-pabl", "--slot", "any", "--boot-a", slot_a_path, "--boot-b", stock_boot_path],
+        env={**fp_env, "MOCK_SLOT_SUFFIX": "_b"}, capture_output=True, text=True,
+    )
+    assert cp_any_ok.returncode == 0, (cp_any_ok.returncode, cp_any_ok.stdout)
+
 # End-to-end core i18n parity, locale priority, PABL_LOCALE plugin passthrough, and POSIX sh helper tests
 core_i18n_path = os.path.join(script_dir, "i18n", "messages.json")
 with open(core_i18n_path, encoding="utf-8") as cf:
@@ -2115,9 +2356,137 @@ assert c_used == c_defined, (
     f"C i18n mismatch: missing={c_used - c_defined} unused={c_defined - c_used}"
 )
 
-# POSIX sh syntax validation for generated i18n.sh, customize.sh, hotinstall.sh
-for sh_f in ("i18n.sh", "customize.sh", "hotinstall.sh"):
+# POSIX sh syntax validation for generated i18n.sh, customize.sh, hotinstall.sh, and built-in plugin hooks
+for sh_f in ("i18n.sh", "customize.sh", "hotinstall.sh",
+             "plugins/ksud_init_boot/hook.sh", "plugins/arb_guard/hook.sh"):
     subprocess.run(["sh", "-n", os.path.join(stage_dir, sh_f)], check=True, capture_output=True, text=True)
+
+# End-to-end built-in arb_guard plugin verification (boot_completed + ota_pre_migrate block/notify/bypass/degrade)
+with tempfile.TemporaryDirectory() as arb_td:
+    import struct as _st
+    arb_data = os.path.join(arb_td, "data")
+    arb_run = os.path.join(arb_td, "run")
+    arb_parts = os.path.join(arb_td, "byname")
+    arb_stock_a = os.path.join(arb_data, "stock", "slot_a")
+    os.makedirs(arb_parts, exist_ok=True)
+    os.makedirs(arb_stock_a, exist_ok=True)
+    os.makedirs(arb_run, exist_ok=True)
+
+    def _make_mbn_elf(path, sw_id, oem_arb, mbn_ver=7, elf64=True):
+        buf = bytearray(0x4000)
+        buf[0:4] = b"\x7fELF"
+        buf[4] = 2 if elf64 else 1
+        buf[5] = 1
+        buf[6] = 1
+        _st.pack_into("<H", buf, 18, 183 if elf64 else 40)
+        if elf64:
+            _st.pack_into("<Q", buf, 0x20, 64)
+            _st.pack_into("<HH", buf, 0x36, 56, 1)
+            _st.pack_into("<IIQQQQ", buf, 64, 0, 0x02000000, 0x1000, 0, 0, 0x1000)
+        else:
+            _st.pack_into("<I", buf, 0x1C, 52)
+            _st.pack_into("<HH", buf, 0x2A, 32, 1)
+            _st.pack_into("<IIIIIIII", buf, 52, 0, 0x1000, 0, 0, 0x1000, 0x1000, 0x02000000, 0x1000)
+        _st.pack_into("<10I", buf, 0x1000, 0, mbn_ver, 24, 0, 224, 144, 0, 0, 104, 512)
+        _st.pack_into("<6I", buf, 0x1000 + 40, 0, 0, sw_id, 0, 3, 0)
+        _st.pack_into("<3I", buf, 0x1000 + 40 + 24, 3, 0, oem_arb)
+        with open(path, "wb") as f:
+            f.write(buf)
+
+    _make_mbn_elf(os.path.join(arb_parts, "xbl_config_a"), 37, 0)
+    _make_mbn_elf(os.path.join(arb_parts, "xbl_config_b"), 37, 0)
+    _make_mbn_elf(os.path.join(arb_parts, "abl_a"), 28, 0, elf64=False)
+    _make_mbn_elf(os.path.join(arb_parts, "abl_b"), 28, 1, elf64=False)
+    _make_mbn_elf(os.path.join(arb_stock_a, "abl.img"), 28, 1, elf64=False)
+
+    arb_mod = os.path.join(arb_td, "mod")
+    arb_mod_plug = os.path.join(arb_mod, "plugins", "arb_guard")
+    os.makedirs(os.path.dirname(arb_mod_plug), exist_ok=True)
+    shutil.copytree(os.path.join(stage_dir, "plugins", "arb_guard"), arb_mod_plug)
+    os.chmod(arb_mod, 0o755)
+    os.chmod(os.path.join(arb_mod, "plugins"), 0o755)
+    os.chmod(arb_mod_plug, 0o755)
+    os.chmod(os.path.join(arb_mod_plug, "plugin.conf"), 0o644)
+    os.chmod(os.path.join(arb_mod_plug, "settings.schema.json"), 0o644)
+    os.chmod(os.path.join(arb_mod_plug, "hook.sh"), 0o755)
+
+    arb_nlog = os.path.join(arb_td, "arb_notify.log")
+    arb_ncmd = os.path.join(arb_td, "arb_ncmd.sh")
+    with open(arb_ncmd, "w", encoding="utf-8") as nf:
+        nf.write(f"#!/bin/sh\nfor a in \"$@\"; do printf '%s|' \"$a\"; done >> \"{arb_nlog}\"\nprintf '\\n' >> \"{arb_nlog}\"\n")
+    os.chmod(arb_ncmd, 0o755)
+
+    arb_env = {
+        **os.environ,
+        "PABL_MOD_DIR": arb_mod,
+        "PABL_DATA_DIR": arb_data,
+        "PABL_RUN_DIR": arb_run,
+        "PABL_HOST_TEST": "1",
+        "PABL_NOTIFY_CMD": arb_ncmd,
+        "PABL_TEST_ARB_PART_DIR": arb_parts,
+        "PABL_TEST_ARB_STOCK_DIR": os.path.join(arb_data, "stock"),
+    }
+
+    plist = {p["id"]: p for p in json.loads(subprocess.run(
+        [pabld_host, "plugins", "list", "--json"], env=arb_env, capture_output=True, text=True, check=True
+    ).stdout)}
+    assert "arb_guard" in plist, plist.keys()
+    ag = plist["arb_guard"]
+    assert ag["enabled"] is True and ag["valid"] is True and ag["priority"] == 50, ag
+    assert ag["has_schema"] is True and ag["failure_policy"] == "fail_closed" and ag["allow_degrade"] is True, ag
+
+    # 1. boot_completed baseline scan
+    subprocess.run([pabld_host, "plugins", "trigger", "boot_completed", "--plugin", "arb_guard", "--slot", "a"],
+                   env=arb_env, capture_output=True, text=True, check=True)
+    ag_after_boot = {p["id"]: p for p in json.loads(subprocess.run(
+        [pabld_host, "plugins", "list", "--json"], env=arb_env, capture_output=True, text=True, check=True
+    ).stdout)}["arb_guard"]
+    assert ag_after_boot["state"]["status"] == "OK", ag_after_boot
+    assert "parsed=2/2, max_arb=1" in ag_after_boot["state"]["message"], ag_after_boot
+    assert ag_after_boot["state"]["meta"]["baseline_max_arb"] == "1", ag_after_boot
+
+    # 2. ota_pre_migrate with matching ARB (abl_b=1 matches stock/slot_a/abl=1) -> PASS, no alert
+    r_ok = subprocess.run([pabld_host, "plugins", "trigger", "ota_pre_migrate", "--plugin", "arb_guard", "--slot", "a", "--target-slot", "b"],
+                          env=arb_env, capture_output=True, text=True)
+    assert r_ok.returncode == 0, (r_ok.returncode, r_ok.stdout, r_ok.stderr)
+    assert not os.path.exists(arb_nlog), "unexpected notification when ARB unchanged"
+
+    # 3. ota_pre_migrate when xbl_config_b bumps 0 -> 1 -> ABORT + urgent BigTextStyle notification (zh-CN)
+    _make_mbn_elf(os.path.join(arb_parts, "xbl_config_b"), 37, 1)
+    arb_zh_env = {**arb_env, "PABL_TEST_SYS_LOCALE": "zh-CN"}
+    r_blk = subprocess.run([pabld_host, "plugins", "trigger", "ota_pre_migrate", "--plugin", "arb_guard", "--slot", "a", "--target-slot", "b"],
+                           env=arb_zh_env, capture_output=True, text=True)
+    assert r_blk.returncode != 0, (r_blk.returncode, r_blk.stdout, r_blk.stderr)
+    ag_blk = {p["id"]: p for p in json.loads(subprocess.run(
+        [pabld_host, "plugins", "list", "--json"], env=arb_zh_env, capture_output=True, text=True, check=True
+    ).stdout)}["arb_guard"]
+    assert ag_blk["state"]["code"] == "ARB_INCREASE_DETECTED", ag_blk
+    assert "xbl_config(oem:0->1)" in ag_blk["state"]["meta"]["increased_parts"], ag_blk
+    n_lines = open(arb_nlog, encoding="utf-8").read().splitlines()
+    assert len(n_lines) == 1 and "-S|bigtext|--bigtext|" in n_lines[0], n_lines
+    assert "ARB 防回滚告警" in n_lines[0] and "xbl_config(oem:0->1)" in n_lines[0], n_lines
+
+    # 4. ALLOW_ARB_INCREASE_ONCE=1 allows once, alerts user, and auto-resets to 0
+    subprocess.run([pabld_host, "plugins", "config-set", "arb_guard", "--set", "ALLOW_ARB_INCREASE_ONCE=1", "--no-reload"],
+                   env=arb_env, capture_output=True, text=True, check=True)
+    r_once = subprocess.run([pabld_host, "plugins", "trigger", "ota_pre_migrate", "--plugin", "arb_guard", "--slot", "a", "--target-slot", "b"],
+                            env=arb_env, capture_output=True, text=True)
+    assert r_once.returncode == 0, (r_once.returncode, r_once.stdout, r_once.stderr)
+    cfg_after_once = json.loads(subprocess.run(
+        [pabld_host, "plugins", "config-get", "arb_guard", "--json"], env=arb_env, capture_output=True, text=True, check=True
+    ).stdout)["values"]
+    assert cfg_after_once.get("ALLOW_ARB_INCREASE_ONCE") == "0", cfg_after_once
+
+    # 5. Unparseable MBN v6 target degrades by default, blocks only if STRICT_ON_UNKNOWN=1
+    _make_mbn_elf(os.path.join(arb_parts, "xbl_config_b"), 37, 9, mbn_ver=6)
+    r_deg = subprocess.run([pabld_host, "plugins", "trigger", "ota_pre_migrate", "--plugin", "arb_guard", "--slot", "a", "--target-slot", "b"],
+                           env=arb_env, capture_output=True, text=True)
+    assert r_deg.returncode == 0, (r_deg.returncode, r_deg.stdout, r_deg.stderr)
+    subprocess.run([pabld_host, "plugins", "config-set", "arb_guard", "--set", "STRICT_ON_UNKNOWN=1", "--no-reload"],
+                   env=arb_env, capture_output=True, text=True, check=True)
+    r_str = subprocess.run([pabld_host, "plugins", "trigger", "ota_pre_migrate", "--plugin", "arb_guard", "--slot", "a", "--target-slot", "b"],
+                           env=arb_env, capture_output=True, text=True)
+    assert r_str.returncode != 0, (r_str.returncode, r_str.stdout, r_str.stderr)
 
 # Verify config-set --locale, locale CLI priority, localized default notify title, and PABL_LOCALE passthrough
 with tempfile.TemporaryDirectory() as loc_td:
@@ -2265,6 +2634,9 @@ with zipfile.ZipFile(out, 'r') as zf:
         'hotinstall.sh',
         'plugins/ksud_init_boot/plugin.conf',
         'plugins/ksud_init_boot/hook.sh',
+        'plugins/arb_guard/plugin.conf',
+        'plugins/arb_guard/hook.sh',
+        'plugins/arb_guard/settings.schema.json',
         'webroot/index.html',
         'webroot/i18n.js',
         'webroot/locales/en.js',

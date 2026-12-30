@@ -216,8 +216,35 @@ int pabl_plugin_write_settings(const pabl_plugin_paths_t *paths,
                                char *err,
                                size_t err_sz);
 
+typedef enum {
+    PABL_NOTIFY_PRIO_DEFAULT = 0,
+    PABL_NOTIFY_PRIO_HIGH,
+    PABL_NOTIFY_PRIO_URGENT
+} pabl_notify_priority_t;
+
+const char *pabl_notify_priority_name(pabl_notify_priority_t prio);
+int pabl_notify_priority_from_name(const char *name, pabl_notify_priority_t *out_prio);
+
 char *pabl_b64_encode_alloc(const uint8_t *in, size_t len);
 int pabl_b64_decode_str(const char *in, char *out, size_t out_sz);
+
+int pabl_send_shell_notification_ex(const char *title,
+                                    const char *body,
+                                    const char *tag_opt,
+                                    pabl_notify_priority_t priority,
+                                    uint32_t uid,
+                                    int force,
+                                    const char *cmd_bin_opt,
+                                    char *err,
+                                    size_t err_sz);
+
+int pabl_send_shell_notification_async_ex(const char *title,
+                                          const char *body,
+                                          const char *tag_opt,
+                                          pabl_notify_priority_t priority,
+                                          uint32_t uid,
+                                          int force,
+                                          const char *cmd_bin_opt);
 
 int pabl_send_shell_notification(const char *title,
                                  const char *body,

@@ -870,10 +870,11 @@ static void emit_status_report(FILE *out)
     pabld_detect_running_pabl_version(&run_pabl_code, run_pabl_name, sizeof(run_pabl_name));
     fprintf(out, "Running PABL-FB   : %s (#%u)\n", run_pabl_name, run_pabl_code);
 
+    int boot_a_pabl = pabld_probe_slot_has_pabl(NULL, "_a", NULL, NULL);
+    int boot_b_pabl = pabld_probe_slot_has_pabl(NULL, "_b", NULL, NULL);
+    int active_has_pabl = (slot == 0) ? boot_a_pabl : ((slot == 1) ? boot_b_pabl : (boot_a_pabl || boot_b_pabl));
     {
         char pinned_pabl_hex[65];
-        int boot_a_pabl = pabld_probe_slot_has_pabl(NULL, "_a", NULL, NULL);
-        int boot_b_pabl = pabld_probe_slot_has_pabl(NULL, "_b", NULL, NULL);
         fprintf(out, "PABL-FB Slots     : boot_a=%s | boot_b=%s\n",
                 boot_a_pabl ? "YES" : "NO", boot_b_pabl ? "YES" : "NO");
         if (pabld_read_pinned_pabl_hex(pinned_pabl_hex) == 0) {
@@ -1094,7 +1095,9 @@ static void emit_status_report(FILE *out)
     int hook_ready = (alive && ue_hooked && ue_pid > 1);
     int shadow_ready = (alive && holes_ready == 1);
 
-    if (!all_pinned_ok) {
+    if (slot >= 0 && !active_has_pabl) {
+        fprintf(out, "Full OTA Ready    : NOT READY (PABL-FB not installed on active slot)\n");
+    } else if (!all_pinned_ok) {
         fprintf(out, "Full OTA Ready    : NOT READY (run capture-pinned)\n");
     } else if (!alive) {
         fprintf(out, "Full OTA Ready    : NOT READY (daemon offline)\n");
@@ -1107,7 +1110,9 @@ static void emit_status_report(FILE *out)
         fprintf(out, "Full OTA Ready    : READY (self-heals target slot to CLEAN)\n");
     }
 
-    if (!all_pinned_ok || !stock_clean || !boot_ok) {
+    if (slot >= 0 && !active_has_pabl) {
+        fprintf(out, "Incr OTA Ready    : NOT READY (PABL-FB not installed on active slot)\n");
+    } else if (!all_pinned_ok || !stock_clean || !boot_ok) {
         fprintf(out, "Incr OTA Ready    : NOT READY (requires CLEAN stock abl/xbl + lossless boot; 1 Full OTA self-heals)\n");
     } else if (!alive) {
         fprintf(out, "Incr OTA Ready    : NOT READY (daemon offline)\n");

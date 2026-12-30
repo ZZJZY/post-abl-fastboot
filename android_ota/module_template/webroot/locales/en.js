@@ -26,9 +26,13 @@ window.PablI18n.register("en", {
   "home.moreInfo": "More Info",
   "home.showLess": "Show Less",
   "home.heroOk": "PABL-FB Active",
-  "home.heroNoPabl": "PABL-FB Inactive",
+  "home.heroNoPabl": "PABL-FB Not Installed",
   "home.heroNoKsu": "Preview Mode",
   "home.heroVbhWarn": "VBHash Needs Repair",
+
+  "pablMissing.title": "PABL-FB Not Installed",
+  "pablMissing.descNone": "PABL-FB was not detected on either boot slot. Please flash PABL-FB first; OTA protection and other features are disabled and hidden until PABL-FB is installed.",
+  "pablMissing.descInactiveOnly": "PABL-FB is not installed on the active slot ({slot}) and was only detected on the inactive slot. Switch back to the PABL-FB slot or reflash PABL-FB on the active slot; other features are hidden until the active slot hosts PABL-FB.",
 
   "settings.appearanceTitle": "Appearance & Language",
 
@@ -98,8 +102,6 @@ window.PablI18n.register("en", {
   "sec3.targetPolicy": "Target slots: {targets}. Updates all slots with PABL-FB while keeping your system kernel and backup intact.",
   "sec3.onlineTitle": "Online Update:",
   "sec3.flashOnlineBtn": "Download & Update PABL-FB",
-  "sec3.onlineHintNeedCheck": "Check updates first",
-  "sec3.onlineHintDeviceMismatch": "No matching update found for this device (online update disabled)",
   "sec3.onlineHintNoSha": "Missing valid checksum in update info (online update disabled)",
   "sec3.onlineHintReady": "Ready: {version} (#{code})",
   "sec3.localUnifiedTitle": "Local Image:",
@@ -347,5 +349,19 @@ window.PablI18n.register("en", {
   "splash.applyBtn": "Apply Boot Prompt",
   "splash.msgSaving": "Saving boot prompt setting to misc...",
   "splash.msgSaved": "Boot prompt updated ({mode}). Takes effect on next boot.",
-  "splash.msgFailed": "Failed to update boot prompt: {error}"
+  "splash.msgFailed": "Failed to update boot prompt: {error}",
+  "ak3.title": "Flash AK3 Kernel (Keep PABL-FB)",
+  "ak3.desc": "Flash any standard AnyKernel3 kernel zip while preserving the signed PABL-FB front. Do not use the AK3 flashing entry built into the root manager: it overwrites PABL-FB.",
+  "ak3.localTitle": "Kernel Package (.zip, up to 128 MiB):",
+  "ak3.pathPlaceholder": "/sdcard/Download/kernel-AnyKernel3.zip",
+  "ak3.flashBtn": "Flash AK3 Kernel",
+  "ak3.idle": "(select a kernel .zip to flash; PABL-FB front is preserved)",
+  "confirm.ak3FlashPath": "Flash AK3 kernel from {path}? The PABL-FB front will be preserved and the trailing kernel will be replaced.",
+  "confirm.ak3FlashFile": "Flash AK3 kernel package {name} ({size} bytes)? The PABL-FB front will be preserved.",
+  "log.ak3FlashingPath": "Flashing AK3 kernel from {path}...",
+  "log.ak3FlashingStaged": "Flashing staged AK3 kernel package...",
+  "msg.ak3FlashOk": "AK3 kernel flashed. Reboot to take effect.",
+  "msg.ak3FlashFailed": "AK3 kernel flash failed: {error}",
+  "msg.ak3FileSizeRange": "Kernel package size out of range: {total} bytes (max 128 MiB)"
+
 });

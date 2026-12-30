@@ -86,7 +86,7 @@ UFS `misc` 分区按偏移物理隔离各类跨层状态（完整字节偏移表
 启动判定与提示要点：
 
 - 进菜单快捷键默认 `Vol Down`（小米设备覆写为 `Vol Up + Vol Down`）。当检测到 BCB 或原厂 ABL 传递的 Recovery 特征且未按住快捷键或触发 `oem reboot-post-abl` 时，无论默认启动项为何，均直接尝试通过尾随内核引导 Recovery。
-- 启动早期会先备份原厂开机 Logo 并默认保持屏显静默；`misc+0x1000` 开机提示设为 `0x01`（`state-warn`）且设备处于 `NO_AVB` 模式时，启动 Android/Recovery 交接内核前会以纯黑 AOSP 风格显示阻塞 5 秒的 `GREEN STATE`（已上锁或 Spoof GREEN）或 `ORANGE STATE`（已解锁且开启 ORANGE 兼容模式）提示，按一次电源键可立即继续启动，倒计时期间持续喂狗并结束后自动恢复原厂 Logo；AVB2 Passthrough 设备不支持该画面，始终保持 `PABL-FB Executing` 横幅。交接 Linux 内核前恢复纯净 Logo 以清除运行提示与屏显日志，若检测到有效且未忽略的更新，再居中绘制黄色更新提示横幅。
+- 启动早期会先备份原厂开机 Logo 并默认保持屏显静默；`misc+0x1000` 开机提示设为 `0x01`（`state-warn`）且设备处于 `NO_AVB` 模式时，启动 Android/Recovery 交接内核前会以纯黑无图形元素的 AOSP 英文点阵体（复用 `v3.0.0` 同款 `Edk2Ascii8x19` 8×19 字模与 `sysfont` 缩放参数）显示阻塞 5 秒的 `GREEN STATE`（全绿着色，已上锁或 Spoof GREEN）或 `ORANGE STATE`（全黄着色，已解锁且开启 ORANGE 兼容模式）提示，按一次电源键可立即继续启动，倒计时期间持续喂狗并结束后自动恢复原厂 Logo；AVB2 Passthrough 设备不支持该画面，始终保持 `PABL-FB Executing` 横幅。交接 Linux 内核前恢复纯净 Logo 以清除运行提示与屏显日志，若检测到有效且未忽略的更新，再居中绘制黄色更新提示横幅。
 - 版本名与线性提交计数版本号生成规则见 [编译与刷机指引](build-and-flashing.md)。
 
 ## 尾随内核容器布局（`boot_a` / `boot_b`）

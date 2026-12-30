@@ -426,38 +426,6 @@
     "en": "PABL-FB Executing - Press Power + Vol- to force reset if the screen freezes for 30s+",
     "zh": "PABL-FB 正在运行 - 若卡屏超过 30 秒，请长按电源键 + 音量减强制重启"
   },
-  "STR_BOOT_STATE_GREEN_TITLE": {
-    "en": "GREEN STATE",
-    "zh": "GREEN STATE"
-  },
-  "STR_BOOT_STATE_ORANGE_TITLE": {
-    "en": "ORANGE STATE",
-    "zh": "ORANGE STATE"
-  },
-  "STR_BOOT_STATE_GREEN_BODY": {
-    "en": "Your device is booting in GREEN verified state (Bootloader locked or Spoof GREEN active). Software integrity is reported as trusted under PABL-FB.",
-    "zh": "您的设备正以 GREEN 验证状态启动（Bootloader 已上锁或已启用 Spoof GREEN）。系统完整性在 PABL-FB 下报告为受信任状态。"
-  },
-  "STR_BOOT_STATE_ORANGE_BODY": {
-    "en": "Your device has been unlocked and can't be trusted. Software integrity cannot be guaranteed. Any data stored on the device may be available to attackers.",
-    "zh": "您的设备已解锁，无法保证软件完整性。设备上存储的任何数据都可能面临安全风险，请勿存储敏感数据。"
-  },
-  "STR_BOOT_STATE_GREEN_SUB": {
-    "en": "PABL-FB Verified Boot State (AOSP Tribute)",
-    "zh": "PABL-FB 验证启动提示（致敬 AOSP）"
-  },
-  "STR_BOOT_STATE_ORANGE_SUB": {
-    "en": "Visit this link on another device: g.co/ABH",
-    "zh": "请在其他设备上访问此链接：g.co/ABH"
-  },
-  "STR_BOOT_STATE_COUNTDOWN_FMT": {
-    "en": "Your device will boot in %u s.",
-    "zh": "设备将在 %u 秒后继续启动。"
-  },
-  "STR_BOOT_STATE_CONTINUE_HINT": {
-    "en": "Press Power key to continue immediately",
-    "zh": "按电源键立即继续启动"
-  },
   "STR_GUI_SET_BOOT_SPLASH": {
     "en": "Boot Prompt",
     "zh": "开机提示"

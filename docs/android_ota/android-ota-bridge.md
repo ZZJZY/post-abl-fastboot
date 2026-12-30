@@ -38,7 +38,7 @@ OTA 下载、校验与写入期间，当前活动槽的 `boot`、`abl`、`xbl` �
 
 OTA 开始前，`libpabl_ue_hook.so` 拦截 `setSlotAsUnbootable(target_slot)` 并发起 `PRE_OTA`，触发 `ota_pre_start` 同步门禁插件。全部写入与校验完成后，拦截 `setActiveBootSlot(target_slot)` 并发起 `MIGRATE`：
 
-1. 预检 `pinned/` 下全部固定镜像完整性、`.sha256` 与分区尺寸，并调度 `ota_pre_migrate` 门禁插件。
+1. 预检 `pinned/` 下全部固定镜像完整性、`.sha256` 与分区尺寸，并调度 `ota_pre_migrate` 门禁插件（含默认启用的实验性内置 `arb_guard` 插件——扫描目标槽高通 MBN 固件并在检测到 ARB 抬升时立即阻断切槽并发送高可见度告警通知，以及 `ksud_init_boot` 的 `ksud`/KMI 预检）。
 2. 核验运行时 GPT 非 `legacy-hole` 状态。
 3. 将新槽纯净原厂 `abl_<target>`、`xbl_<target>` 原子备份至 `/data/adb/pabl_ota/stock/slot_<target>/` 供下次增量 OTA 使用。
 4. 暂存原厂 `boot_<target>` 并校验其 1032 字节 OEM AVB 公钥与当前活动槽一致，随后封装当前活动槽（或 `pinned/pabl_fb.img`）的 PABL-FB 前端为无损 `TrailingBoot` 写回 `boot_<target>`，并完成 CRC32 与 SHA-256 双重回读验证。
@@ -74,12 +74,11 @@ OTA 开始前，`libpabl_ue_hook.so` 拦截 `setSlotAsUnbootable(target_slot)` �
 
 ### 1. 编译打包与安装判定
 
-在 WSL2 中（需准备 Android NDK r29，默认 `$HOME/ndk/android-ndk-r29`）执行：
+在 WSL2 中（需准备 Android NDK r29，默认 `$HOME/ndk/android-ndk-r29`）先检查构建锁状态，再通过唯一构建入口执行：
 
 ```bash
+bash scripts/build.sh --lock-status
 bash scripts/build.sh --target ota_module
-# 或直接调用底层模块构建脚本：
-bash android_ota/build_module.sh
 ```
 
 产物输出至 `android_ota/output/pabl_ota_bridge.zip`（同步至 `output/target/common/pabl_ota_bridge.zip`）。安装流程含两层判定：
@@ -89,7 +88,7 @@ bash android_ota/build_module.sh
 
 ### 2. Day-0 基线导入
 
-刷入 PABL-FB 与可用 NO_AVB `abl`/`xbl` 并开机后安装模块，`customize.sh` 会自动执行 `pabld capture-pinned` 将现役 `abl`/`xbl` 存入 `/data/adb/pabl_ota/pinned/`（不触碰 `stock/`）。全量 OTA 随即就绪；增量 OTA 按手头备份二选一：
+刷入 PABL-FB 与可用 NO_AVB `abl`/`xbl` 并开机后安装模块，`customize.sh` 会先通过 `pabld check-pabl` 校验当前活动槽位是否已安装 PABL-FB；确认已安装后自动执行 `pabld capture-pinned` 将现役 `abl`/`xbl` 存入 `/data/adb/pabl_ota/pinned/`（不触碰 `stock/`）。若当前活动槽位未安装 PABL-FB，安装脚本与开机 `BOOT_COMPLETED` 通知均会发出告警，并跳过自动抓取固定分区以避免误存原厂启动链镜像。全量 OTA 随即就绪；增量 OTA 按手头备份二选一：
 
 - 路径 A（保留纯净原厂镜像，立即可用增量 OTA）：
 
@@ -119,16 +118,29 @@ bash android_ota/build_module.sh
 - 状态与镜像：`/data/adb/pabl_ota/work/noavb_vbh.bin`、`/data/adb/pabl_ota/last_migration.txt`、`/data/adb/pabl_ota/last_error.txt`。
 - 全量子命令与参数见 [pabld 命令手册](pabld-cli.md)。
 
+## AK3 内核包兼容刷写（保留 PABL-FB 前端）
+
+PABL-FB 占用了物理 `boot_<slot>` 前端 8 MiB - 4 KiB 与 `0x7FF000` 的 PABT 元数据，而系统内普通 AnyKernel3 刷写（以及 KernelSU / Magisk / SukiSU-Nova 管理器自带的 AK3 入口）会把内核包自带的 `update-binary` / `anykernel.sh` 直接跑在裸 boot 块设备上，从偏移 0 读写从而覆盖 PABL-FB。模块通过 `pabld flash-ak3`（WebUI 更新页「刷入 AK3 内核」卡片、Console/Miuix 双主题均有入口）提供兼容刷写，无需修改任何内核包：
+
+1. 门禁：`ota-check` 必须空闲；目标槽（默认活动槽，`--slot a|b` 可跨槽，需 `resetprop`）必须为有效 PABL-FB 前端且存在 PABT 尾随内核；zip 必须包含 `anykernel.sh`、`META-INF/com/google/android/update-binary`（上限 256 MiB，解包上限 512 MiB / 4096 条目，拒绝路径穿越与符号链接）。
+2. 影子块设备：`pabl_ak3_dump_boot_fd()` 按 PABT 把尾随内核无损还原为标准 boot.img（原厂 AVB0 签名块与恢复原字段的 `AVBf` footer 原样保留，并补齐到原分区尺寸）写入 `work/ak3/boot_<slot>.img`；挂到 loop 设备后，在子进程私有挂载命名空间（`unshare(CLONE_NEWNS)` + `MS_PRIVATE`）内 bind-mount 覆盖 `boot_<slot>` 的真实块设备节点，其余分区与 `/data` 完全不受影响。
+3. 原样执行 AK3：使用内核包自带的 busybox `ash` 运行其 `update-binary 3 1 <zip> <slot>`（`OUTFD=1`，`POSTINSTALL`/`AKHOME` 布局与 SukiSU-Nova 相同，applet 目录前置到 PATH），因此 repack、cmdline 修改以及包内捆绑的模块安装逻辑（如 LunarKernel 的 `install_lunar_module` 直接事务性替换 `/data/adb/modules/lunarkernelmodule`）与在其他管理器下一致。若存在 `ksud`，会像 SukiSU-Nova 一样向 `update-binary` 注入 `mkbootfs` 包装（`exec ksud mkbootfs "$@"`）以兼容带 ramdisk 的内核包。
+4. 落盘：子进程成功后如果虚拟镜像未变化（例如包只安装了模块）则不改动 boot；否则按固件 `ValidateAndPlanTrailingBootImage` 规则规划（裸镜像 / 零填充 / 紧凑 AVB `flags=0x0E`），备份旧 PABT 块与旧尾随负载到 `/data/adb/pabl_ota/backups/ak3/boot_<slot>.{meta,img}`，只写 `0x800000` 起的负载（先写负载、清零负载后一扇区与分区尾扇区、最后写入 `0x7FF000` 4 KiB PABT）并全量回读校验 CRC32 与 SHA-256；前端 `0..0x7FF000` 一字节不动。失败时物理 boot 保持原样。
+5. VBH 与告警：新内核未保留原厂 AVB0 签名块、或 AVB0 公钥与当前槽 OEM 公钥不一致时输出告警但仍按约定放行；完成后自动执行 `pabld sync-vbh --slot active` 刷新 `misc+0x3000` 的 PVH2 记录。若重启后 `/data` 无法解密，可从 `backups/ak3/` 取回旧尾随内核或使用 `pabld rebuild-vbh`。日志追加至 `/data/adb/pabl_ota/logs/ak3_flash.log`。
+
+低层排障命令 `pabld ak3-probe`、`pabld ak3-dump-boot`、`pabld ak3-flash-boot` 可单独使用，规则与固件 `TrailingBoot.c` 一致。
+
 ## 自更新与双主题 WebUI（Miuix / Console）
 
-模块通过 `module.prop` 的 `updateJson` 对接多设备清单 `update.json`（`schemaVersion: 2`，支持 `devices` 与 `aliases`，由 `scripts/generate_update_json.py` 生成；`versionCode` 取自 `git rev-list --count HEAD`，版本名取自根目录 `VERSION`）。内置单页 WebUI 位于 `android_ota/module_template/webroot/`，默认使用经典 Console（轻量等宽控制台布局），支持与 Miuix（基于 Vue 3 + `miuix-vue` 标准组件的五页底部导航布局，支持跟随系统/浅色/深色色彩模式）两种主题无缝互切并持久化至 `localStorage`（Miuix 主题在旧版 WebView 加载异常时自动回退至 Console）：
+模块通过 `module.prop` 的 `updateJson` 对接多设备清单 `update.json`（`schemaVersion: 2`，支持 `devices` 与 `aliases`，由 `scripts/generate_update_json.py` 生成；`versionCode` 取自 `git rev-list --count HEAD`，版本名取自根目录 `VERSION`）。内置单页 WebUI 位于 `android_ota/module_template/webroot/`，启动早期通过固定 Console 风格的加载遮罩（`#pabl_boot_splash`，最短展示 0.75 秒以消除瞬时闪烁）覆盖偏好读取、语言包加载与目标主题挂载过程以避免 Miuix 主题闪现 Console 界面（含异常回退超时保护）；默认使用经典 Console（轻量等宽五选项卡控制台布局，页签拆分与 Miuix 保持一致），支持与 Miuix（基于 Vue 3 + `miuix-vue` 标准组件的五页底部导航布局，支持跟随系统/浅色/深色色彩模式）两种主题无缝互切并持久化至 `localStorage`（Miuix 主题在旧版 WebView 加载异常时自动回退至 Console）：
 
 - 展示模块/固件版本、`Primary Boot OS` 与 `misc+0x2000` 更新提示；提供一键 `Reboot to PABL-FB`（写入 `misc+0x1000` 一次性标志并重启）。
 - 支持多语言切换（`i18n.js` 按需加载 `locales/en.js` 与 `locales/zh-CN.js`，支持跟随系统 `auto` 并与 `config.conf` 中的 `locale` 双向同步，启动时优先采用 `config.conf` 显式值），命令执行优先通过 `ksu.spawn()` 在后台异步运行（仅在旧版管理器缺失 `ksu.spawn` 时回退 `ksu.exec()`），避免阻塞 WebView UI 线程；启动与变更后刷新通过单次 `pabld webui-init --json`（含 `vbh` 与可选 `--include-status`）合并获取状态，连续切换多个插件启停开关时经防抖合并为单次 `pabld plugins batch --json`，守护进程侧同步支持 `RELOAD_ASYNC` 防抖合并与单连接 `BATCH` 协议。
-- 在线刷入 PABL-FB 前段时严格校验设备 `aliases` 匹配与 64 位 SHA-256，由 `pabld fetch-url` 流式下载（绕过 WebView CORS，支持继承反代前缀），先写非活动槽再写活动槽并保留 `0x7FF000` `PABT` 元数据。
+- 在线刷入 PABL-FB 前段时严格校验设备 `aliases` 匹配与 64 位 SHA-256，由 `pabld fetch-url` 流式下载（绕过 WebView CORS，支持继承反代前缀），先写非活动槽再写活动槽并保留 `0x7FF000` `PABT` 元数据；双主题更新页仅在检测到高于当前版本的 PABL-FB 更新或选定本地固件镜像后才展示对应刷入选项、目标槽位策略与刷入日志。
 - 本地镜像与插件选择统一使用 `pabld list-dir` 单层浏览弹窗（绕过 FUSE，直读 `/data/media/0`）与 SAF `stage-b64` stdin 流式上传。
 - 支持策略配置、`misc+0x1000` 开机提示枚举切换（含 5 秒启动阻塞提示与 AVB2 Passthrough 自动禁用）、原厂 `init_boot` 影子导出、镜像导入、移植/自改 ROM 的 VBHash 一键重建与备份还原，以及插件管理（安装/启停/配置/沙箱 `<iframe srcdoc>` 页面）。
 - 首次打开弹出带 10 秒倒计时的非商业许可声明弹窗；顶部提示横幅在 `ksud_restore_init_boot` 开启时显示。
+- 当检测到当前活动槽位未安装 PABL-FB 时，Console 与 Miuix 双主题 WebUI 均会在顶部显示显著告警横幅（区分双槽位均未安装与仅非活动槽位存在两种情况），并隐藏重启进入 PABL-FB、更新检查/在线与本地刷入、OTA/Root/Recovery 设置、VBHash 修复、插件管理与状态诊断等其他功能入口，仅保留基础设备与槽位状态、刷新按钮、语言/主题外观切换及软件声明入口。
 
 ## WebUI 维护流程与构建门禁
 
@@ -142,4 +154,4 @@ bash android_ota/build_module.sh
 - i18n 1:1 对齐：`index.html` 与 `android_ota/webui_src/src/` 引用的全部键（及 `page.title`）必须在 `locales/en.js` 与 `locales/zh-CN.js` 同时定义且无死键，对象字面量须为严格合法 JSON；`customize.sh`、`hotinstall.sh` 与守护进程核心通知引用的键必须与 `android_ota/i18n/messages.json` 严格 1:1 对齐。
 - Shell 安全与零残留：传给 `ksu.exec()` 的任何路径或用户输入必须经过 `shQuote()` 转义；严禁添加 `system/` 目录或恢复 `action.sh`。
 - 兼容与防回流：保留 `build_module.sh` 中对已移除旧接口的防回流校验与双主题桥接检查，在线刷入须保留设备匹配与 SHA-256 强制门禁，新增 `pabld` 子命令能力时兼顾旧版回退路径。
-- 验证与交付：所有改动保持纯 LF（`\n`）；同步更新 `test_pabld_*.c` 或内嵌断言后，在 WSL2 执行 `bash <WSL_REPO_ROOT>/android_ota/build_module.sh`，确认单测、`i18n_parity` 与 zero `system/` ZIP 校验通过，随后在 Windows 侧提交 Git。
+- 验证与交付：所有改动保持纯 LF（`\n`）；同步更新 `test_pabld_*.c` 或内嵌断言后，在 WSL2 先执行 `bash <WSL_REPO_ROOT>/scripts/build.sh --lock-status` 确认无其他构建占用，再运行 `bash <WSL_REPO_ROOT>/scripts/build.sh --target ota_module`，确认单测、`i18n_parity` 与 zero `system/` ZIP 校验通过，随后在 Windows 侧提交 Git。

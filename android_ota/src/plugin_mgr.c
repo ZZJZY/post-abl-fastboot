@@ -1101,10 +1101,19 @@ static void handle_ctl_line(const pabl_plugin_paths_t *paths,
         }
         st->notify_count++;
 
+        char prio_s[16] = {0};
+        pabl_notify_priority_t prio = PABL_NOTIFY_PRIO_DEFAULT;
         char tag[65] = {0};
         char title_b64[256] = {0};
         char title[128] = {0};
         char msg[512] = {0};
+        if (extract_kv_token(line + 7, "priority=", prio_s, sizeof(prio_s)) == 0 && prio_s[0]) {
+            if (pabl_notify_priority_from_name(prio_s, &prio) != 0) {
+                pm_log("WARN", "plugin[%s] unknown NOTIFY priority '%s'; using default",
+                       plugin->id, prio_s);
+                prio = PABL_NOTIFY_PRIO_DEFAULT;
+            }
+        }
         (void)extract_kv_token(line + 7, "tag=", tag, sizeof(tag));
         if (extract_kv_token(line + 7, "title_b64=", title_b64, sizeof(title_b64)) == 0) {
             (void)pabl_b64_decode_str(title_b64, title, sizeof(title));
@@ -1123,11 +1132,13 @@ static void handle_ctl_line(const pabl_plugin_paths_t *paths,
             const char *test_cmd = getenv("PABL_NOTIFY_CMD");
             if (paths->host_test_mode && test_cmd && test_cmd[0]) {
                 char nerr[128] = {0};
-                (void)pabl_send_shell_notification(title, msg, tag, PABL_NOTIFY_DEFAULT_UID,
-                                                   1, test_cmd, nerr, sizeof(nerr));
+                (void)pabl_send_shell_notification_ex(title, msg, tag, prio,
+                                                      PABL_NOTIFY_DEFAULT_UID,
+                                                      1, test_cmd, nerr, sizeof(nerr));
             } else {
-                (void)pabl_send_shell_notification_async(title, msg, tag, PABL_NOTIFY_DEFAULT_UID,
-                                                         0, NULL);
+                (void)pabl_send_shell_notification_async_ex(title, msg, tag, prio,
+                                                            PABL_NOTIFY_DEFAULT_UID,
+                                                            0, NULL);
             }
         }
     } else {
@@ -2008,14 +2019,55 @@ static int run_cmd_notify_once(const char *cmd_bin,
     return (WIFEXITED(status) && WEXITSTATUS(status) == 0) ? 0 : -1;
 }
 
-int pabl_send_shell_notification(const char *title_in,
-                                 const char *body_in,
-                                 const char *tag_opt,
-                                 uint32_t uid,
-                                 int force,
-                                 const char *cmd_bin_opt,
-                                 char *err,
-                                 size_t err_sz)
+const char *pabl_notify_priority_name(pabl_notify_priority_t prio)
+{
+    switch (prio) {
+    case PABL_NOTIFY_PRIO_HIGH: return "high";
+    case PABL_NOTIFY_PRIO_URGENT: return "urgent";
+    case PABL_NOTIFY_PRIO_DEFAULT:
+    default:
+        return "default";
+    }
+}
+
+int pabl_notify_priority_from_name(const char *name, pabl_notify_priority_t *out_prio)
+{
+    if (!name || !name[0]) return -1;
+    pabl_notify_priority_t p;
+    if (strcmp(name, "default") == 0) {
+        p = PABL_NOTIFY_PRIO_DEFAULT;
+    } else if (strcmp(name, "high") == 0) {
+        p = PABL_NOTIFY_PRIO_HIGH;
+    } else if (strcmp(name, "urgent") == 0) {
+        p = PABL_NOTIFY_PRIO_URGENT;
+    } else {
+        return -1;
+    }
+    if (out_prio) *out_prio = p;
+    return 0;
+}
+
+static int run_cmd_notify_with_uid_fallback(const char *cmd_bin,
+                                            char *const argv[],
+                                            uint32_t uid,
+                                            int timeout_ms)
+{
+    int rc = run_cmd_notify_once(cmd_bin, argv, uid, timeout_ms);
+    if (rc != 0 && rc != -2 && uid != 0 && geteuid() == 0) {
+        rc = run_cmd_notify_once(cmd_bin, argv, 0, timeout_ms);
+    }
+    return rc;
+}
+
+int pabl_send_shell_notification_ex(const char *title_in,
+                                    const char *body_in,
+                                    const char *tag_opt,
+                                    pabl_notify_priority_t priority,
+                                    uint32_t uid,
+                                    int force,
+                                    const char *cmd_bin_opt,
+                                    char *err,
+                                    size_t err_sz)
 {
     const char *env_cmd = getenv("PABL_NOTIFY_CMD");
     const char *cmd_bin = (cmd_bin_opt && cmd_bin_opt[0])
@@ -2051,21 +2103,7 @@ int pabl_send_shell_notification(const char *title_in,
     if (!title[0]) snprintf(title, sizeof(title), "%s", def_title);
     if (!body[0]) snprintf(body, sizeof(body), "%s", def_body);
 
-    char sender[97];
-    snprintf(sender, sizeof(sender), "%s", title);
-    for (size_t i = 0; sender[i]; i++) {
-        if (sender[i] == ':') sender[i] = '-';
-    }
-
-    char msg_pair[640];
-    snprintf(msg_pair, sizeof(msg_pair), "%s:%s", sender, body);
-
     time_t now = time(NULL);
-    struct tm tm_now;
-    localtime_r(&now, &tm_now);
-    char conv_ts[32];
-    strftime(conv_ts, sizeof(conv_ts), "%m-%d %H:%M", &tm_now);
-
     char tag[65];
     if (is_notify_tag_valid(tag_opt)) {
         snprintf(tag, sizeof(tag), "%s", tag_opt);
@@ -2074,27 +2112,101 @@ int pabl_send_shell_notification(const char *title_in,
         snprintf(tag, sizeof(tag), "pabl_%lld_%llu", (long long)now, (unsigned long long)seq);
     }
 
-    char *argv[] = {
-        (char *)cmd_bin,
-        (char *)"notification",
-        (char *)"post",
-        (char *)"-t",
-        title,
-        (char *)"-S",
-        (char *)"messaging",
-        (char *)"--conversation",
-        conv_ts,
-        (char *)"--message",
-        msg_pair,
-        tag,
-        title,
-        NULL
-    };
+    /*
+     * AOSP NotificationShellCmd.java (Android 13-17) posts to a single
+     * hardcoded channel ("shell_cmd", IMPORTANCE_DEFAULT) and does not accept
+     * --priority/--importance/--channel/--category/--ongoing/--alert-once.
+     * Passing unrecognized flags exits non-zero and drops the notification.
+     *
+     * Keep default notifications on compact MessagingStyle; for high/urgent
+     * alerts use BigTextStyle (--bigtext <body>) so the full alert text is
+     * prominently expandable, with fallback to `-S bigtext <tag> <body>` and
+     * then plain `post -t <title> <tag> <body>` on older/custom ROMs.
+     */
+    int rc = -1;
+    if (priority == PABL_NOTIFY_PRIO_HIGH || priority == PABL_NOTIFY_PRIO_URGENT) {
+        char *argv_bigtext_arg[] = {
+            (char *)cmd_bin,
+            (char *)"notification",
+            (char *)"post",
+            (char *)"-t",
+            title,
+            (char *)"-S",
+            (char *)"bigtext",
+            (char *)"--bigtext",
+            body,
+            tag,
+            body,
+            NULL
+        };
+        char *argv_bigtext[] = {
+            (char *)cmd_bin,
+            (char *)"notification",
+            (char *)"post",
+            (char *)"-t",
+            title,
+            (char *)"-S",
+            (char *)"bigtext",
+            tag,
+            body,
+            NULL
+        };
+        char *argv_plain[] = {
+            (char *)cmd_bin,
+            (char *)"notification",
+            (char *)"post",
+            (char *)"-t",
+            title,
+            tag,
+            body,
+            NULL
+        };
+        char *const *candidates[] = { argv_bigtext_arg, argv_bigtext, argv_plain };
+        for (size_t i = 0; i < 3; i++) {
+            rc = run_cmd_notify_with_uid_fallback(cmd_bin, candidates[i], uid, PABL_NOTIFY_TIMEOUT_MS);
+            if (rc == 0 || rc == -2) {
+                break;
+            }
+            if (i == 0) {
+                pm_log("WARN", "cmd notification post (-S bigtext --bigtext) failed; retrying without --bigtext");
+            } else if (i == 1) {
+                pm_log("WARN", "cmd notification post (-S bigtext) failed; falling back to plain post");
+            }
+        }
+    } else {
+        char sender[97];
+        snprintf(sender, sizeof(sender), "%s", title);
+        for (size_t i = 0; sender[i]; i++) {
+            if (sender[i] == ':') sender[i] = '-';
+        }
 
-    int rc = run_cmd_notify_once(cmd_bin, argv, uid, PABL_NOTIFY_TIMEOUT_MS);
-    if (rc != 0 && uid != 0 && geteuid() == 0) {
-        rc = run_cmd_notify_once(cmd_bin, argv, 0, PABL_NOTIFY_TIMEOUT_MS);
+        char msg_pair[640];
+        snprintf(msg_pair, sizeof(msg_pair), "%s:%s", sender, body);
+
+        struct tm tm_now;
+        localtime_r(&now, &tm_now);
+        char conv_ts[32];
+        strftime(conv_ts, sizeof(conv_ts), "%m-%d %H:%M", &tm_now);
+
+        char *argv[] = {
+            (char *)cmd_bin,
+            (char *)"notification",
+            (char *)"post",
+            (char *)"-t",
+            title,
+            (char *)"-S",
+            (char *)"messaging",
+            (char *)"--conversation",
+            conv_ts,
+            (char *)"--message",
+            msg_pair,
+            tag,
+            title,
+            NULL
+        };
+        rc = run_cmd_notify_with_uid_fallback(cmd_bin, argv, uid, PABL_NOTIFY_TIMEOUT_MS);
     }
+
     if (rc != 0) {
         if (err && err_sz) {
             snprintf(err, err_sz, "%s",
@@ -2105,13 +2217,29 @@ int pabl_send_shell_notification(const char *title_in,
     return 0;
 }
 
+int pabl_send_shell_notification(const char *title_in,
+                                 const char *body_in,
+                                 const char *tag_opt,
+                                 uint32_t uid,
+                                 int force,
+                                 const char *cmd_bin_opt,
+                                 char *err,
+                                 size_t err_sz)
+{
+    return pabl_send_shell_notification_ex(title_in, body_in, tag_opt,
+                                           PABL_NOTIFY_PRIO_DEFAULT,
+                                           uid, force, cmd_bin_opt,
+                                           err, err_sz);
+}
+
 typedef struct {
-    char     title[97];
-    char     body[512];
-    char     tag[65];
-    char     cmd_bin[PATH_MAX];
-    uint32_t uid;
-    int      force;
+    char                   title[97];
+    char                   body[512];
+    char                   tag[65];
+    char                   cmd_bin[PATH_MAX];
+    pabl_notify_priority_t priority;
+    uint32_t               uid;
+    int                    force;
 } async_notify_arg_t;
 
 static void *async_notify_thread(void *arg)
@@ -2119,21 +2247,23 @@ static void *async_notify_thread(void *arg)
     async_notify_arg_t *a = (async_notify_arg_t *)arg;
     if (!a) return NULL;
     char err[128] = {0};
-    if (pabl_send_shell_notification(a->title, a->body, a->tag[0] ? a->tag : NULL,
-                                     a->uid, a->force, a->cmd_bin[0] ? a->cmd_bin : NULL,
-                                     err, sizeof(err)) != 0) {
+    if (pabl_send_shell_notification_ex(a->title, a->body, a->tag[0] ? a->tag : NULL,
+                                        a->priority, a->uid, a->force,
+                                        a->cmd_bin[0] ? a->cmd_bin : NULL,
+                                        err, sizeof(err)) != 0) {
         pm_log("WARN", "async shell notification failed: %s", err);
     }
     free(a);
     return NULL;
 }
 
-int pabl_send_shell_notification_async(const char *title,
-                                       const char *body,
-                                       const char *tag_opt,
-                                       uint32_t uid,
-                                       int force,
-                                       const char *cmd_bin_opt)
+int pabl_send_shell_notification_async_ex(const char *title,
+                                          const char *body,
+                                          const char *tag_opt,
+                                          pabl_notify_priority_t priority,
+                                          uint32_t uid,
+                                          int force,
+                                          const char *cmd_bin_opt)
 {
     async_notify_arg_t *a = (async_notify_arg_t *)calloc(1, sizeof(*a));
     if (!a) return -1;
@@ -2141,6 +2271,7 @@ int pabl_send_shell_notification_async(const char *title,
     if (body) snprintf(a->body, sizeof(a->body), "%s", body);
     if (tag_opt) snprintf(a->tag, sizeof(a->tag), "%s", tag_opt);
     if (cmd_bin_opt) snprintf(a->cmd_bin, sizeof(a->cmd_bin), "%s", cmd_bin_opt);
+    a->priority = priority;
     a->uid = uid;
     a->force = force;
 
@@ -2155,4 +2286,16 @@ int pabl_send_shell_notification_async(const char *title,
         return -1;
     }
     return 0;
+}
+
+int pabl_send_shell_notification_async(const char *title,
+                                       const char *body,
+                                       const char *tag_opt,
+                                       uint32_t uid,
+                                       int force,
+                                       const char *cmd_bin_opt)
+{
+    return pabl_send_shell_notification_async_ex(title, body, tag_opt,
+                                                 PABL_NOTIFY_PRIO_DEFAULT,
+                                                 uid, force, cmd_bin_opt);
 }

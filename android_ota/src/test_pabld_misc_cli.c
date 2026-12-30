@@ -153,7 +153,17 @@ int main(void)
     assert(pabld_cmd_stage_b64(ARGC_OF(st_abt), st_abt) == 0);
     assert(access(staged_p, F_OK) != 0);
 
-    /* 3. status_cli: config-set / config-get / list-dir validation */
+    /* 3. status_cli: config-set / config-get / list-dir / check-pabl validation */
+    char dummy_boot[PATH_MAX];
+    snprintf(dummy_boot, sizeof(dummy_boot), "%s/dummy_boot.img", td);
+    int dbfd = open(dummy_boot, O_WRONLY | O_CREAT | O_TRUNC, 0600);
+    assert(dbfd >= 0 && ftruncate(dbfd, 65536) == 0);
+    close(dbfd);
+    char *cp_bad[] = { "pabld", "check-pabl", "--slot", "bogus", NULL };
+    char *cp_none[] = { "pabld", "check-pabl", "--boot-a", dummy_boot, "--boot-b", dummy_boot, NULL };
+    assert(pabld_cmd_check_pabl(ARGC_OF(cp_bad), cp_bad) == 1);
+    assert(pabld_cmd_check_pabl(ARGC_OF(cp_none), cp_none) == 3);
+
     char cfg_f[PATH_MAX];
     snprintf(cfg_f, sizeof(cfg_f), "%s/config.conf", td);
     char *cs_ok[] = {

@@ -196,6 +196,26 @@ int main(void)
     read_pipe_line(pfd[0], wire, sizeof(wire));
     assert(strcmp(wire, "NOTIFY tag=my_tag title_b64=SGk= msg=Done!\n") == 0);
 
+    char *ntf_def_argv[] = { "pabld", "notify", "--priority", "default", "--title", "Hi", "--tag", "my_tag", "Default!", NULL };
+    assert(pabld_cmd_notify(9, ntf_def_argv) == 0);
+    read_pipe_line(pfd[0], wire, sizeof(wire));
+    assert(strcmp(wire, "NOTIFY tag=my_tag title_b64=SGk= msg=Default!\n") == 0);
+
+    char *ntf_high_argv[] = { "pabld", "notify", "--priority", "high", "--title", "Hi", "--tag", "arb_tag", "Alert!", NULL };
+    assert(pabld_cmd_notify(9, ntf_high_argv) == 0);
+    read_pipe_line(pfd[0], wire, sizeof(wire));
+    assert(strcmp(wire, "NOTIFY priority=high tag=arb_tag title_b64=SGk= msg=Alert!\n") == 0);
+
+    char *ntf_urg_argv[] = { "pabld", "notify", "--urgent", "--title", "ARB", "Blocked!", NULL };
+    assert(pabld_cmd_notify(6, ntf_urg_argv) == 0);
+    read_pipe_line(pfd[0], wire, sizeof(wire));
+    assert(strcmp(wire, "NOTIFY priority=urgent title_b64=QVJC msg=Blocked!\n") == 0);
+
+    char *ntf_bad_argv[] = { "pabld", "notify", "--priority", "critical", "Bad!", NULL };
+    assert(pabld_cmd_notify(5, ntf_bad_argv) != 0);
+    char *ntf_miss_argv[] = { "pabld", "notify", "--priority", NULL };
+    assert(pabld_cmd_notify(3, ntf_miss_argv) != 0);
+
     unsetenv("PABL_CTL_FD");
     close(pfd[0]);
     close(pfd[1]);

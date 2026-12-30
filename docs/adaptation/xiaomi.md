@@ -12,6 +12,7 @@
 - Redmi Turbo 4 Pro（`sm8735/xiaomi-onyx`）
 - Redmi K80（`sm8650/xiaomi-zorn`）
 - Xiaomi Pad 8 Pro（`sm8750/xiaomi-piano`）
+- Xiaomi MIX Flip 2（`sm8750/xiaomi-bixi`）
 - Xiaomi 12S（`sm8475/xiaomi-mayfly`）
 
 的硬件规格、内存窗口、Post-ABL DXE 兼容性补丁细节、OTA 映射与验证清单。
@@ -109,6 +110,22 @@
     - BootImg v4 输出。
   - 验证状态：
     - 设备所有者已在早期 v2.x 构建（配合 NO_AVB 分区表与尾随内核）实机启动 Android 并取得 KernelSU root；本基线配置已完成编译与静态校验，最终镜像待实机复核。
+- `sm8750/xiaomi-bixi`（Xiaomi MIX Flip 2 / `bixi` / 内部代号 `O8` / 型号 `2505APX7BC`、`2505APX7BG`，SM8750 / `PakalaPkg`）：
+  - 锁定 HyperOS 4 `OS4.0.4.0.XOHCNXM`（Android 17）单一原厂固件基线提取构建，已在同版本真机上完成全流程实测验证。
+  - 已实现：
+    - 展开内屏 `1224x2912` LTPO CMD 模式屏幕适配（原厂 `Panel_O8_42_02_0a_prim_ltpo_dsc_cmd.xml` 与外屏 `Panel_O8_42_02_0a_sec_dsc_cmd.xml`，顶部居中挖孔安全区 `PcdPablTopSafeAreaPx = 120`）
+    - 开源 `AndromedaPkg/Driver/FontDxe/FontDxe.inf`
+    - 36 字节开源 `ACPI/DSDT.aml` 头部桩与 72 字节空 Linux FDT 占位桩
+    - `HWFence Shmem` 内存隔离（与同平台 `haotian` / `dada` 一致）
+    - 针对 `OS4.0.4.0.XOHCNXM` 独立定位的 8 个 Post-ABL DXE 补丁（含 `EXFG` 只读 I2C 外置电量计与 `PmicDxe` 跳板）
+    - `OemPlatformLibXiaomi` 厂商扩展（HyperOS 4 `InjectMiProductMountEntries` 热补丁与 `Vol Up + Vol Down` 快捷键）
+    - 省略 `GlinkDxe` 与 `QRKSDxe`
+    - 零空洞 `xbmeta_a` / `qvmfw_a` / `qvmfw_b` 布局与 `pabl_ota_bridge` 零配置自动识别
+    - 静态 `no_avb_vbh` 兜底（4 分区原厂链 `18496` 字节，`digest_sha256` 为 `7a772d96fee3ab51ee8278fb94a00ddc98c310bc28c7a360b2e7efd2ab8c5b4a`）
+    - BootImg v4 输出（`uefi_bixi_nosb_v4.img`）。
+  - 运行环境与注意事项：
+    - `OS4.0.4.0.XOHCNXM` 自带 `abl.img` 已移除 `LoadImageNoAuth` 路径；启动 `NO_AVB` 需配对官方签名 `OS3.0.6.0.WOHCNXM` `abl.img`（SHA-256 `711de955b0444b5a8d4b220f0eb1b4b25712f4c9ea81f39a66949d0ee91e99ec`，保留 `LoadImageNoAuthWrapper`，MBN v7 元数据与 ARB 版本与 `OS4.0.4.0` 一致，无需替换 `xbl`）。
+    - 引导进入 PABL-FB 菜单时需展开内屏显示 `1224x2912` 画面；国行设备（`hwc=CN`）在 `Locked + NO_AVB` 冷启动时旧版 `abl` 会触发约 1 秒的 `CheckSwRom` 双跳并由 PABL-FB 的 `ClearXiaomiVersionMismatchBcb()` 自动清理，锁态下须保持原厂 `kernel_size=0` Recovery，冷启按住 `Vol Up + Vol Down` 进入菜单时需持续按住跨过首次重跳。
 - `sm8735/xiaomi-onyx`（Redmi Turbo 4 Pro / `onyx` / 型号 `25053RT47C`，SM8735 / `PakalaPkg`（`silicon: Sm8750`））：
   - 锁定 HyperOS `OS4.0.4.0.XOLCNXM`（Android 17）单一原厂固件基线提取构建，并已在真机完成实测验证（详见下文专项说明）。
   - 已实现：
@@ -270,6 +287,18 @@ HyperOS 4（如 `haotian` `OS4.0.5.0.XOBCN` 与 `dada` `OS4.0.5.0.XOCCNXM`）一
 - `QcomChargerDxeLA.efi`（`@0x0DDF8 -> e0031faa`、`@0x0DE00 -> 22038052`）：跳过 `BATT_THERM` ADC 查询并固定返回 `25` °C。
 - 全部 8 个驱动补丁区间已核实无 `.reloc` 重定位冲突。
 
+### Xiaomi MIX Flip 2（`bixi` / `OS4.0.4.0.XOHCNXM`）补丁偏移
+
+- `ClockDxe.efi`（`@0x040E4 -> 13000014`）：跳过 `Clock_DriverInit` 末尾的 SM8750 CESTA 重初始化循环，保留原厂 ABL 显示时钟与 DSI Auto-Refresh 状态。
+- `SPMIDxe.efi`（`@0x0157C -> 00008052c0035fd6`、`@0x02DC0 -> 00008052c0035fd6`）：拦截 SPMI 写路径并跳过 Post-ABL 二次初始化。
+- `QcomWDogDxe.efi`（`@0x02450 -> 00008052c0035fd6`）：跳过二次看门狗初始化。
+- `UFSDxe.efi`（`@0x0AFA8 -> 210080d2fe050094`、`@0x12050 -> e00313aa0100805254fcff9703000014`、`@0x1BCCC -> 00008052c0035fd6`）：与 `dada` / `xuanyuan` 一致，保留 ABL 初始化的 UFS 控制器状态并跳过二次 IOMMU / UFS 初始化。
+- `UsbConfigDxe.efi`（`@0x03FE4 -> 6e000014`、`@0x04BF8 -> 09000014`）：跳过二次 USB IOMMU 绑定并在 `ExitBootServices` 时保留 USB0 控制器状态。
+- `EXFG.efi`（`@0x0182C -> 0b000014`）：相对 `dada` / `warsaw`（`0x01828`）后移 4 字节，按 `bixi` 原厂驱动独立定位；跳过电荷泵 I2C 写初始化，仅保留只读 I2C 遥测。
+- `PmicDxe.efi`（`@0x15DB8 -> 00008052c0035fd6`、`@0x1F9E0 -> 00008052c0035fd6`、`@0x17398` 176 字节 AArch64 跳板）：按 `bixi` `OS4.0.4.0.XOHCNXM` 原厂驱动独立定位与验证；跳过二次 PMIC 初始化并写保护 SPMI 长写包装，跳板将 `pm_chg_get_vbatt` 重定向至只读 `EXFG` 协议的 `EFI_GetOneVbat`，绑定 `gBS`（`0x3CC18`）、`gEfiExFgProtocolGuid`（`0x35268`）与 `.data` 缓存槽位（`0x40FE8`）。
+- `QcomChargerDxeLA.efi`（`@0x0DEB8 -> e0031faa`、`@0x0DEC0 -> 22038052`）：经 `BATT_THERM` 字符串唯一引用定位，跳过 `BATT_THERM` ADC 查询并固定返回 `25` °C。
+- 全部 8 个驱动补丁区间已核实无 `.reloc` 重定位冲突；原厂内层 Freeform 清单包含 88 项 RawFiles（含展开内屏 `Panel_O8_42_02_0a_prim_ltpo_dsc_cmd.xml` 与外屏 `Panel_O8_42_02_0a_sec_dsc_cmd.xml`），原厂固件基线 `uefi.elf`（`83649998...`）、`vendor_boot.img`（`42fd4205...`）与 Android DTB（`a479b122...`）均锁定于 `config/devices/sm8750/xiaomi-bixi.json`。
+
 ### Redmi Turbo 4 Pro（`onyx` / `OS4.0.4.0.XOLCNXM`）补丁偏移
 
 - `ClockDxe.efi`（`@0x04200 -> 13000014`）：跳过 `Clock_DriverInit` 末尾的二次时钟重初始化循环（`onyx` 的 `ClockDxe` 与 `dada` 为不同构建，偏移不沿用 `0x040E4`）。
@@ -308,6 +337,9 @@ fastboot boot output/target/product/sm8750/xiaomi-warsaw/nosb_debug/images/uefi_
 
 # Xiaomi Pad 8 Pro (piano)
 fastboot boot output/target/product/sm8750/xiaomi-piano/nosb_debug/images/uefi_piano_nosb_v4.img
+
+# Xiaomi MIX Flip 2 (bixi)
+fastboot boot output/target/product/sm8750/xiaomi-bixi/nosb_debug/images/uefi_bixi_nosb_v4.img
 ```
 
 1. Android OTA Bridge（`android_ota`）说明：使用 `scripts/gpt_tool.py`（`noavb-rename`）生成零空洞更名 LUN4 分区表（`xbmeta_a` / `qvmfw_a` / `qvmfw_b`）后，`pabld` 会零配置自动发现更名分区并在 `update_engine` 私有命名空间内动态符号链接为 `vbmeta_a`、`pvmfw_a`、`pvmfw_b`（动态解析 `/dev/block/bootdevice/by-name`；旧版打洞用户安装新版模块时自动备份并原地迁移）；同时针对 HyperOS 4 的 `update_engine_lazy` 懒加载服务架构与 KernelSU `ksu` 域权限，模块自动识别 `update_engine_lazy` / `update_engine_resident` 并通过 `LazyServiceRegistrar::forcePersist(true)` 保持私有命名空间钩子常驻，避免无客户端自动退出导致丢失映射。若无需钉住无校验 `abl`/`xbl`，建议将 `pinned_partitions` 设为 `none`，仅保留 `TrailingBoot`、`flash-pabl` 与 `init_boot` 自动修补。
@@ -333,6 +365,15 @@ Xiaomi Pad 8 Pro（`piano` / `OS4.0.5.0.XPYCNXM`）实机记录：
 - 设备所有者已在早期 v2.x 构建上实机验证：配合 NO_AVB 分区表、尾随内核与修补版 `init_boot` 成功引导 Android 并取得 KernelSU root，PABL-FB 下 USB Fastboot 正常枚举、`battery-voltage` 可读。当时仍加载 `QRKSDxe`，启动期 TZ `GPTListener` 回调（命令 `0x402`）解引用原厂 XBL 阶段残留句柄导致缺页异常，曾以 `UFSDxe` `GPTListenerInit`（`0x13884`）直接返回 `EFI_UNSUPPORTED` 规避；v3 起随仓库统一方案省略 `QRKSDxe`，该补丁不再需要。
 - 本基线的编译与 `verify_rebuilt_images.py` 静态校验已通过，最终镜像待实机复核。
 
+已实机验证项目（Xiaomi MIX Flip 2 / `bixi` / HyperOS `OS4.0.4.0.XOHCNXM`）：
+
+- `abl` / `xbl` 基线核对与替换：`OS4.0.4.0.XOHCNXM` 自带 `abl.img` 已裁剪 `LoadImageNoAuth`；换用官方签名 `OS3.0.6.0.WOHCNXM` `abl.img`（SHA-256 `711de955b0444b5a8d4b220f0eb1b4b25712f4c9ea81f39a66949d0ee91e99ec`，335,872 B，保留 `LoadImageNoAuthWrapper`，MBN v7 元数据与 ARB 版本与 `OS4.0.4.0` 一致，无需替换 `xbl`）后，配合零空洞更名 LUN4 GPT（`xbmeta_a` / `qvmfw_a` / `qvmfw_b`）正常进入 `NO_AVB` 路径。
+- PABL-FB 菜单与底层体检：展开内屏 `1224x2912`（`Panel_O8_42_02_0a_prim_ltpo_dsc_cmd.xml`）及 `120` 像素顶部居中挖孔安全区显示清晰完整，中英文切换、按键导航、`Vol Up + Vol Down`（`SCAN_ESC`）热键拦截、`UFS` 读写、USB PHY 初始化（`ssusb_phy_init_success`）、`EXFG` 实时电池电压读取（实测 `3942 mV` / `3861 mV`）、`logfs`（`FBLOG0.TXT`）日志留存与 `Super Partition` 健康检查（10 分区全绿）均工作正常。
+- `noavb-orange` 免清数据切换与尾随 Recovery 引导：开启 `noavb-orange` 后免清数据直接解密挂载 `/data` 引导进入 HyperOS 4（含 `OemPlatformLibXiaomi` 清除 `InjectMiProductMountEntries` `avb` 位）；PABL-FB 尾随内核模式下同时验证了第三方 TWRP 与原厂 `OS4.0.4.0` Recovery 5.0 均可正常启动与重启返回系统。
+- `pabl_ota_bridge` 部署与 VBH 锁定：`pabl_ota_bridge v3.1.0` 在 SukiSU / KernelSU 环境下正常安装运行，自动识别零空洞更名布局（`xbmeta_a` / `qvmfw_a` / `qvmfw_b`）、完成 `PABR` RTC 同步与 WebUI 展示，并通过 `pabld sync-vbh --slot b --force` 锁定 4 分区原厂整链摘要（`18496` 字节，`chain_ok=1`）。
+- 真实回锁（`RPMB locked` + `noavb-green`）：在 `RPMB Options` 中保留 `OEM Unlock: On` 并执行 `Lock BL` 触发 `--wipe_data` 后冷启动验证通过，PABL-FB 菜单显示 `Device State: Locked` 与 `Trailing Boot` OEM PK 校验通过，顺利进入 `GREEN / Locked` 真回锁 HyperOS 4 系统并保留 SukiSU Root（国行冷启 1 秒 `CheckSwRom` 双跳由 `ClearXiaomiVersionMismatchBcb()` 自动清理）。
+- 待细测项目：跨版本官方系统 OTA 在线升级的长期迁移稳定性，以及合盖外屏态下的引导交互细节。
+
 Redmi K90 Ultra（`warsaw` / `OS4.0.8.0.XHPCNXM`）实机运行记录：
 
 > 运行环境要求：必须使用 3.0.302.0 版本的 ABL 和 XBL。
@@ -352,13 +393,14 @@ Redmi K90 Ultra（`warsaw` / `OS4.0.8.0.XHPCNXM`）实机运行记录：
 
 ## 构建与校验命令
 
-构建 `xiaomi-haotian`（锁定基线 `OS3.0.3.0.WOBCNXM`）、`xiaomi-dada`（锁定基线 `OS4.0.5.0.XOCCNXM`）、`xiaomi-warsaw`（锁定基线 `OS4.0.8.0.XHPCNXM`）与 `xiaomi-mayfly`（锁定基线 `FACTORY-MAYFLY-22.06.22_12.0`）前，需使用统一提取脚本 `scripts/extract_dxe.py` 从对应版本的本地原厂 `.tgz` 压缩线刷包、已解压目录或最小种子包严格按配置文件固定偏移提取并修补所需 DXE、`RawFiles` 及 Android 设备树产物（36 字节开源 `ACPI/DSDT.aml` 桩与 72 字节空 Linux FDT 桩已在 `src_overlay/` 中直接提供）。脚本会自动通过 `tar` 流式提前截断读取 `uefi.elf` 与 `vendor_boot.img`（无需解压 10+ GiB 的 `super.img` 与整包文件夹），并将产物保留在本地未追踪的 `extracted/<soc>/<device>/` 目录作为加速编译中间件（传入非基线版本固件包会立即因输入/补丁后 SHA-256 不匹配报错退出）：
+构建 `xiaomi-haotian`（锁定基线 `OS3.0.3.0.WOBCNXM`）、`xiaomi-dada`（锁定基线 `OS4.0.5.0.XOCCNXM`）、`xiaomi-warsaw`（锁定基线 `OS4.0.8.0.XHPCNXM`）、`xiaomi-bixi`（锁定基线 `OS4.0.4.0.XOHCNXM`）与 `xiaomi-mayfly`（锁定基线 `FACTORY-MAYFLY-22.06.22_12.0`）前，需使用统一提取脚本 `scripts/extract_dxe.py` 从对应版本的本地原厂 `.tgz` 压缩线刷包、已解压目录或最小种子包严格按配置文件固定偏移提取并修补所需 DXE、`RawFiles` 及 Android 设备树产物（36 字节开源 `ACPI/DSDT.aml` 桩与 72 字节空 Linux FDT 桩已在 `src_overlay/` 中直接提供）。脚本会自动通过 `tar` 流式提前截断读取 `uefi.elf` 与 `vendor_boot.img`（无需解压 10+ GiB 的 `super.img` 与整包文件夹），并将产物保留在本地未追踪的 `extracted/<soc>/<device>/` 目录作为加速编译中间件（传入非基线版本固件包会立即因输入/补丁后 SHA-256 不匹配报错退出）：
 
 ```powershell
 # 直接传入未解压的原厂 .tgz 线刷包（也兼容传入已解压目录、最小种子包或 --firmware-dir）
 python scripts\extract_dxe.py --device sm8750/xiaomi-haotian --firmware <path_to_haotian_images_OS3.0.3.0.WOBCNXM.tgz> --skip-if-cached
 python scripts\extract_dxe.py --device sm8750/xiaomi-dada --firmware <path_to_dada_images_OS4.0.5.0.XOCCNXM.tgz> --skip-if-cached
 python scripts\extract_dxe.py --device sm8750/xiaomi-warsaw --firmware <path_to_warsaw_images_OS4.0.8.0.XHPCNXM.tgz> --skip-if-cached
+python scripts\extract_dxe.py --device sm8750/xiaomi-bixi --firmware <path_to_bixi_images_OS4.0.4.0.XOHCNXM.tgz> --skip-if-cached
 python scripts\extract_dxe.py --device sm8475/xiaomi-mayfly --firmware <path_to_FACTORY-MAYFLY-22.06.22_12.0> --skip-if-cached
 
 # 或使用通用归档提取工具单独从 .tgz 中秒级提取所需原始镜像（--print-cmd 可打印原生 tar -xzf 命令）
@@ -380,6 +422,9 @@ bash scripts/build.sh --target sm8750/xiaomi-dada
 # Redmi K90 Ultra (warsaw)
 bash scripts/build.sh --target sm8750/xiaomi-warsaw
 
+# Xiaomi MIX Flip 2 (bixi)
+bash scripts/build.sh --target sm8750/xiaomi-bixi
+
 # Xiaomi 12S (mayfly)
 bash scripts/build.sh --target sm8475/xiaomi-mayfly
 ```
@@ -388,6 +433,7 @@ bash scripts/build.sh --target sm8475/xiaomi-mayfly
 python scripts\verify_rebuilt_images.py --device-spec sm8750/xiaomi-haotian
 python scripts\verify_rebuilt_images.py --device-spec sm8750/xiaomi-dada
 python scripts\verify_rebuilt_images.py --device-spec sm8750/xiaomi-warsaw
+python scripts\verify_rebuilt_images.py --device-spec sm8750/xiaomi-bixi
 python scripts\verify_rebuilt_images.py --device-spec sm8475/xiaomi-mayfly
 ```
 

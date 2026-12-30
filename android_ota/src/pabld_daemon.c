@@ -575,7 +575,18 @@ static void handle_boot_completed_once(void)
             pabld_log_msg("INFO", "Queued boot notification: LUN4 GPT migration completed");
         }
         int active_slot = pabld_ota_get_active_slot();
-        if (layout == PABL_GPT_LAYOUT_RENAMED && (active_slot == 0 || active_slot == 1)) {
+        int active_has_pabl = (active_slot == 0 || active_slot == 1)
+                                  ? pabld_probe_slot_has_pabl(NULL, pabld_slot_suffix(active_slot), NULL, NULL)
+                                  : 0;
+        if (!active_has_pabl) {
+            (void)pabl_send_shell_notification_async(
+                pabl_i18n_lookup(nlang, PABL_I18N_NOTIFY_PABL_MISSING_TITLE),
+                pabl_i18n_lookup(nlang, PABL_I18N_NOTIFY_PABL_MISSING_BODY),
+                "pabl_not_installed",
+                PABL_NOTIFY_DEFAULT_UID, 0, NULL);
+            pabld_log_msg("WARN", "Queued boot notification: PABL-FB is not installed on active slot %s",
+                          (active_slot == 0 || active_slot == 1) ? pabld_slot_suffix(active_slot) : "unknown");
+        } else if (layout == PABL_GPT_LAYOUT_RENAMED && (active_slot == 0 || active_slot == 1)) {
             pabl_vbh_rebuild_info_t vinfo;
             if (pabld_inspect_vbh_rebuild(active_slot, NULL, NULL, NULL, NULL,
                                           &vinfo, NULL, 0, NULL) == 0 &&
@@ -1705,7 +1716,13 @@ int pabld_run_daemon(int argc, char **argv)
     pabld_log_msg("INFO", "pabld starting (active_slot=%s, pinned=%zu)",
                   pabld_slot_suffix(active_slot), pabld_cfg()->pinned_count);
 
-    (void)pabld_capture_pinned_from_active(0, 1);
+    int active_has_pabl = pabld_probe_slot_has_pabl(NULL, pabld_slot_suffix(active_slot), NULL, NULL);
+    if (active_has_pabl) {
+        (void)pabld_capture_pinned_from_active(0, 1);
+    } else {
+        pabld_log_msg("WARN", "Active slot %s does not host PABL-FB; skipping auto capture-pinned",
+                      pabld_slot_suffix(active_slot));
+    }
     (void)pabld_ota_init_on_daemon_start(active_slot);
 
     {

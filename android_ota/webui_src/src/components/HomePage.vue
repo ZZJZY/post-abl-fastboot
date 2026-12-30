@@ -3,6 +3,8 @@ import { computed, ref } from "vue";
 import {
   MiuixCard,
   MiuixBasicComponent,
+  MiuixArrowPreference,
+  MiuixDropdownPreference,
   MiuixButton,
   MiuixDivider,
   MiuixSmallTitle,
@@ -32,6 +34,10 @@ const heroInfo = computed(() => {
     stateText = t("home.heroNoKsu");
     tone = "warn";
     mark = "!";
+  } else if (s.pablNotInstalled) {
+    stateText = t("home.heroNoPabl");
+    tone = "err";
+    mark = "!";
   } else if (s.vbhBannerVisible) {
     stateText = t("home.heroVbhWarn");
     tone = "warn";
@@ -42,7 +48,7 @@ const heroInfo = computed(() => {
     mark = "\u2713";
   } else if (st) {
     stateText = t("home.heroNoPabl");
-    tone = "warn";
+    tone = "err";
     mark = "!";
   }
 
@@ -108,7 +114,59 @@ const deviceRows = computed(() => {
   ];
 });
 
-const visibleRows = computed(() => (expanded.value ? deviceRows.value : deviceRows.value.slice(0, 6)));
+const visibleRows = computed(() => {
+  if (props.snap.pablNotInstalled) return deviceRows.value.slice(0, 5);
+  return expanded.value ? deviceRows.value : deviceRows.value.slice(0, 6);
+});
+
+const pablMissingDesc = computed(() => {
+  const s = props.snap;
+  if (s.anySlotHasPabl) {
+    return t("pablMissing.descInactiveOnly", {
+      slot: (s.state && s.state.active_slot) || t("val.unknown")
+    });
+  }
+  return t("pablMissing.descNone");
+});
+
+const localeDefs = computed(() => [
+  { code: "auto", label: t("header.langAuto") },
+  ...props.snap.locales.map((l) => ({ code: l.code, label: l.label }))
+]);
+const localeItems = computed(() => localeDefs.value.map((l) => l.label));
+const localeIdx = computed(() => {
+  const pref = props.snap.localePref || props.snap.locale || "auto";
+  const idx = localeDefs.value.findIndex((l) => l.code === pref);
+  return idx >= 0 ? idx : 0;
+});
+function onLocalePick(idx) {
+  const item = localeDefs.value[idx];
+  if (item) props.bridge.setLocale(item.code);
+}
+
+const themeItems = computed(() => [t("theme.miuix"), t("theme.console")]);
+const themeIdx = computed(() => (props.snap.theme === "console" ? 1 : 0));
+function onThemePick(idx) {
+  const target = idx === 1 ? "console" : "miuix";
+  if (target !== props.snap.theme) {
+    props.bridge.setUiTheme(target);
+  }
+}
+
+const colorModeKeys = ["system", "light", "dark"];
+const colorModeItems = computed(() => [
+  t("theme.colorSystem"),
+  t("theme.colorLight"),
+  t("theme.colorDark")
+]);
+const colorModeIdx = computed(() => {
+  const idx = colorModeKeys.indexOf(props.snap.colorMode);
+  return idx >= 0 ? idx : 0;
+});
+function onColorModePick(idx) {
+  const key = colorModeKeys[idx] || "system";
+  props.bridge.setColorMode(key);
+}
 
 const rebootHint = computed(() => {
   const s = props.snap;
@@ -145,7 +203,14 @@ function toneSummaryColor(cls) {
       <div class="pabl-hero__watermark">{{ heroInfo.mark }}</div>
     </div>
 
-    <div v-if="snap.ksuBannerVisible" class="pabl-banner pabl-banner--info">
+    <div v-if="snap.pablNotInstalled" class="pabl-banner pabl-banner--err">
+      <div class="pabl-banner__body">
+        <div style="font-weight:700;margin-bottom:4px;">{{ t("pablMissing.title") }}</div>
+        <div>{{ pablMissingDesc }}</div>
+      </div>
+    </div>
+
+    <div v-if="!snap.pablNotInstalled && snap.ksuBannerVisible" class="pabl-banner pabl-banner--info">
       <div class="pabl-banner__body">{{ t("banner.ksuNoRestoreNeeded") }}</div>
       <div class="pabl-banner__action">
         <MiuixButton class="pabl-btn-compact" @click="bridge.dismissKsuBanner()">
@@ -154,7 +219,7 @@ function toneSummaryColor(cls) {
       </div>
     </div>
 
-    <div v-if="snap.vbhBannerVisible" class="pabl-banner pabl-banner--warn">
+    <div v-if="!snap.pablNotInstalled && snap.vbhBannerVisible" class="pabl-banner pabl-banner--warn">
       <div class="pabl-banner__body">{{ t("vbh.bannerWarn") }}</div>
       <div class="pabl-banner__action">
         <MiuixButton type="primary" class="pabl-btn-compact" @click="emit('jump-vbh')">
@@ -182,13 +247,13 @@ function toneSummaryColor(cls) {
 
       <MiuixDivider />
       <div class="pabl-card-pad" style="display:flex;flex-direction:column;gap:12px;">
-        <div>
+        <div v-if="!snap.pablNotInstalled">
           <MiuixButton class="pabl-btn-compact" @click="expanded = !expanded">
             {{ expanded ? t("home.showLess") : t("home.moreInfo") }}
           </MiuixButton>
         </div>
 
-        <div class="pabl-btn-row pabl-btn-row--stretch">
+        <div v-if="!snap.pablNotInstalled" class="pabl-btn-row pabl-btn-row--stretch">
           <MiuixButton :disabled="snap.initLoading" @click="bridge.reloadInfo()">
             <MiuixProgressIndicator
               v-if="snap.initLoading"
@@ -206,11 +271,58 @@ function toneSummaryColor(cls) {
             {{ t("sec1.rebootPablBtn") }}
           </MiuixButton>
         </div>
+        <MiuixButton
+          v-else
+          type="primary"
+          class="pabl-btn-full"
+          :disabled="snap.initLoading"
+          @click="bridge.reloadInfo()"
+        >
+          <MiuixProgressIndicator
+            v-if="snap.initLoading"
+            type="infinite"
+            :size="16"
+            style="margin-right:6px;"
+          />
+          {{ snap.initLoading ? t("sec1.loading") : t("sec1.reloadBtn") }}
+        </MiuixButton>
 
-        <div v-if="rebootHint.text" :class="['pabl-picker-status', toneClass(rebootHint.cls)]">
+        <div v-if="!snap.pablNotInstalled && rebootHint.text" :class="['pabl-picker-status', toneClass(rebootHint.cls)]">
           {{ rebootHint.text }}
         </div>
       </div>
     </MiuixCard>
+
+    <template v-if="snap.pablNotInstalled">
+      <MiuixSmallTitle class="pabl-small-title" :text="t('settings.appearanceTitle')" />
+      <MiuixCard class="pabl-card-gap">
+        <MiuixDropdownPreference
+          :title="t('header.langLabel').replace(/[:：]\s*$/, '')"
+          :model-value="localeIdx"
+          :items="localeItems"
+          @update:model-value="onLocalePick"
+        />
+        <MiuixDivider />
+        <MiuixDropdownPreference
+          :title="t('theme.label').replace(/[:：]\s*$/, '')"
+          :model-value="themeIdx"
+          :items="themeItems"
+          @update:model-value="onThemePick"
+        />
+        <MiuixDivider />
+        <MiuixDropdownPreference
+          :title="t('theme.colorModeLabel')"
+          :model-value="colorModeIdx"
+          :items="colorModeItems"
+          @update:model-value="onColorModePick"
+        />
+        <MiuixDivider />
+        <MiuixArrowPreference
+          :title="t('footer.openLicenseBtn')"
+          :summary="t('footer.licenseSummary')"
+          @click="bridge.openLicenseNoticeModal(false)"
+        />
+      </MiuixCard>
+    </template>
   </div>
 </template>

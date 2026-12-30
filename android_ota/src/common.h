@@ -354,6 +354,41 @@ int pabl_flash_front_pabl_fd(int fd, const uint8_t *img_buf, size_t img_size, ui
                              int *out_trailing_preserved, uint64_t *out_trailing_size,
                              char *err, size_t err_sz);
 
+/* AnyKernel3 trailing-kernel helpers (trailing_boot_host.c) */
+typedef struct {
+    uint64_t pure_payload_end;
+    uint64_t stored_size;
+    uint32_t header_version;
+    uint32_t flags;
+    int      has_compact_avb;
+    uint64_t orig_image_size;
+    uint64_t orig_vbmeta_offset;
+    uint64_t orig_partition_size;
+    uint64_t vbmeta_size;
+    uint8_t  rewritten_footer[AVB_FOOTER_SIZE];
+    uint8_t  pubkey_sha256[32];
+    int      has_pubkey;
+} pabl_ak3_plan_t;
+
+/* Plan a standard Android boot.img as a PABL TrailingBoot payload (mirrors
+ * firmware ValidateAndPlanTrailingBootImage). */
+int pabl_ak3_plan_trailing_fd(int img_fd, uint64_t img_size, pabl_ak3_plan_t *out,
+                              char *err, size_t err_sz);
+/* Reconstruct a standard boot.img (padded to the original partition size)
+ * from the trailing region of a PABL-FB slot. out_fd < 0 verifies only. */
+int pabl_ak3_dump_boot_fd(int phys_fd, int out_fd, uint8_t out_sha256[32],
+                          uint64_t *out_image_size, pabl_ak3_plan_t *out_info,
+                          char *err, size_t err_sz);
+/* Validate a new boot.img, preserve the front PABL-FB, write the compacted
+ * trailing payload + PABT metadata, then read-back verify. backup_prefix
+ * (optional) saves the old PABT block (<prefix>.meta) and old payload
+ * (<prefix>.img) before writing. */
+int pabl_ak3_flash_boot_fd(int phys_fd, int img_fd, uint64_t img_size,
+                           const char *backup_prefix,
+                           uint8_t out_sha256[32], uint64_t *out_stored_size,
+                           int *out_warn_no_avb, int *out_warn_pk_mismatch,
+                           char *err, size_t err_sz);
+
 /* misc_hint.c */
 const char *pabl_primary_boot_name(uint8_t target);
 const char *pabl_boot_splash_name(uint8_t mode);
