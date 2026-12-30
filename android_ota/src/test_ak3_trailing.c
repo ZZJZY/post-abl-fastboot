@@ -71,7 +71,7 @@ static uint8_t *read_file(const char *path, size_t *out_len)
     if (fd < 0) return NULL;
     struct stat st;
     if (fstat(fd, &st) != 0 || st.st_size <= 0) { close(fd); return NULL; }
-    uint8_t *buf = malloc((size_t)st.st_size);
+    uint8_t *buf = malloc((size_t)st.st_size + 1U);
     if (!buf) { close(fd); return NULL; }
     size_t done = 0;
     while (done < (size_t)st.st_size) {
@@ -81,6 +81,7 @@ static uint8_t *read_file(const char *path, size_t *out_len)
     }
     close(fd);
     if (done != (size_t)st.st_size) { free(buf); return NULL; }
+    buf[done] = '\0';
     *out_len = done;
     return buf;
 }
@@ -571,7 +572,7 @@ static void test_zip_synthetic(const char *base)
     /* Build a minimal STORE zip in memory with: a.txt, dir/b.bin, and craft a second one with traversal. */
     const char *contents[] = { "hello ak3\n", "BINARYDATA" };
     const char *names[] = { "a.txt", "dir/b.bin" };
-    uint8_t zip[4096];
+    uint8_t zip[4096] = {0};
     size_t zp = 0;
     uint32_t cds[2][2];
     for (int i = 0; i < 2; i++) {
@@ -626,7 +627,7 @@ static void test_zip_synthetic(const char *base)
     size_t l1 = 0, l2 = 0;
     uint8_t *b1 = read_file(p1, &l1);
     uint8_t *b2 = read_file(p2, &l2);
-    CHECK(b1 && strcmp((char *)b1, "hello ak3\n") == 0);
+    CHECK(b1 && l1 == strlen("hello ak3\n") && strcmp((char *)b1, "hello ak3\n") == 0);
     CHECK(b2 && l2 == strlen("BINARYDATA") && memcmp(b2, "BINARYDATA", l2) == 0);
     free(b1);
     free(b2);
@@ -635,7 +636,7 @@ static void test_zip_synthetic(const char *base)
     CHECK(pabl_ak3_zip_find_entry(zpath, "nope", &found, err, sizeof(err)) == 0 && found == 0);
 
     /* traversal zip */
-    uint8_t bad[512];
+    uint8_t bad[512] = {0};
     size_t bp = 0;
     const char *bn = "../evil.txt";
     memcpy(bad + bp, "\x50\x4b\x03\x04", 4);
