@@ -1,0 +1,10 @@
+{
+  "devices": [
+    {
+      "name": "onyx",
+      "target": "sm8735/xiaomi-onyx",
+      "branch": "main",
+      "seed_asset": "sm8735-xiaomi-onyx.tar.xz"
+    }
+  ]
+}
