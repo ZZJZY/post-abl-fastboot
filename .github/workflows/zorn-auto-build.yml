@@ -69,8 +69,19 @@ jobs:
           if [ "${behind}" -gt 0 ]; then
             echo "Upstream main is ${behind} commit(s) ahead; merging ${upstream_sha}..."
             if ! git merge --no-edit upstream/main -m "chore(ci): sync upstream main ${upstream_sha}"; then
-              echo "::error::Merge conflict while syncing upstream/main into zorn-support. Resolve manually."
-              exit 1
+              # zorn-support intentionally replaces README.md with a branch-only notice, so any
+              # upstream edit to README.md conflicts. If README.md is the only conflicted path,
+              # keep the branch version and finish the merge; otherwise fail for manual review.
+              unmerged="$(git diff --name-only --diff-filter=U)"
+              if [ "${unmerged}" = "README.md" ]; then
+                echo "README.md conflicts with upstream; keeping branch README."
+                git checkout --ours -- README.md
+                git add README.md
+                git commit --no-edit -m "chore(ci): sync upstream main ${upstream_sha}"
+              else
+                echo "::error::Merge conflict while syncing upstream/main into zorn-support: $(echo "${unmerged}" | tr '\n' ' '). Resolve manually."
+                exit 1
+              fi
             fi
             git push origin HEAD:zorn-support
             changed=true
