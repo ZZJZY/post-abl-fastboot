@@ -28,16 +28,22 @@ fastboot oem help wdog     # 按关键字不区分大小写检索
 
 ## 解锁命令
 
-### `fastboot stage emergencyunlockplz` + `fastboot oem unlock-go`
+### `fastboot oem toggle-oem-unlock [0|1]`
 
-兼容解锁入口。在仓库根目录依次执行：
+双向查询或切换 `frp` 分区的允许 OEM 解锁标记（持久化写入 `frp` 分区末字节 `0x01` / `0x00`），行为与设备端 Fastboot 菜单中的 `RPMB Operations > OEM Unlock: Off / On` 完全对齐，并与 `fastboot flashing get_unlock_ability` 及当前界面状态实时同步：
 
 ```powershell
-fastboot stage emergencyunlockplz
-fastboot oem unlock-go
+# 查询当前 FRP 允许解锁开关状态
+fastboot oem toggle-oem-unlock
+
+# 允许 Bootloader 解锁（写入 FRP 0x01）
+fastboot oem toggle-oem-unlock 1
+
+# 关闭 Bootloader 解锁允许标记（写入 FRP 0x00）
+fastboot oem toggle-oem-unlock 0
 ```
 
-执行后会先将 FRP 分区允许解锁标志置为允许，再拉起标准 AOSP 解锁确认界面（需按音量键/电源键确认）。在设备端 Fastboot 菜单的 `RPMB Operations >` 中，也可通过 `RPMB > OEM Unlock: Off / On` 切换允许解锁开关。
+启用后，即可按标准 AOSP 流程执行 `fastboot flashing unlock` 或 `fastboot flashing unlock_critical`（或在菜单 `RPMB Operations >` 中选择 `Unlock BL` / `Unlock Critical`）拉起解锁确认界面（需按音量键/电源键确认）。该命令仅在支持 NO_AVB 的机型上可用。
 
 > [!WARNING]
 > 确认解锁将清除全部用户数据并改变设备解锁状态，**错误使用或中途掉电可能导致数据丢失或设备无法正常启动，请仅在自有设备上并先完成备份后使用**。

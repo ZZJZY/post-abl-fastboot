@@ -75,6 +75,249 @@ int pabld_read_baseline_meta(int slot,
                                        out_state, s_sz, out_src, src_sz, out_fp, fp_sz);
 }
 
+static int is_concrete_build_fp(const char *fp)
+{
+    return (fp && fp[0] != '\0' &&
+            strcmp(fp, "unknown") != 0 &&
+            strcmp(fp, "ota_pending") != 0);
+}
+
+int pabld_baseline_fp_is_mismatched(const char *meta_fp, const char *live_fp)
+{
+    if (!is_concrete_build_fp(meta_fp) || !is_concrete_build_fp(live_fp)) {
+        return 0;
+    }
+    return (strcmp(meta_fp, live_fp) != 0) ? 1 : 0;
+}
+
+int pabld_seal_pending_baseline_fingerprint_at(const char *stock_dir, int slot,
+                                               const char *live_fp)
+{
+    if (slot != 0 && slot != 1) return -1;
+    if (!is_concrete_build_fp(live_fp)) return 0;
+
+    const char *sroot = (stock_dir && stock_dir[0]) ? stock_dir : PABL_STOCK_DIR;
+    char state[32] = {0}, src[64] = {0}, fp[256] = {0};
+    if (pabld_read_baseline_meta_at(sroot, slot, state, sizeof(state),
+                                    src, sizeof(src), fp, sizeof(fp)) != 0) {
+        return -1;
+    }
+    if (strcmp(state, "CLEAN") == 0 && strcmp(fp, "ota_pending") == 0) {
+        pabld_write_baseline_meta_at(sroot, slot, state,
+                                     src[0] ? src : "ota_auto_archive", live_fp);
+        return 1;
+    }
+    return 0;
+}
+
+int pabld_seal_pending_baseline_fingerprint(int slot)
+{
+    if (slot != 0 && slot != 1) return -1;
+    char live_fp[256] = {0};
+    pabld_get_build_fingerprint(live_fp, sizeof(live_fp));
+    int rc = pabld_seal_pending_baseline_fingerprint_at(PABL_STOCK_DIR, slot, live_fp);
+    if (rc == 1) {
+        pabld_log_msg("INFO", "Sealed stock/%s/baseline.meta fingerprint -> %s",
+                      pabld_slot_name(slot), live_fp);
+    }
+    return rc;
+}
+
+static int part_in_name_list(const char *part_base, const char *const *names, size_t cnt)
+{
+    if (!part_base || !names) return 0;
+    for (size_t i = 0; i < cnt; i++) {
+        if (names[i] && strcmp(names[i], part_base) == 0) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static int is_reserved_non_drain_stock_part(const char *part_base)
+{
+    return (!part_base || !part_base[0] ||
+            strcmp(part_base, "boot") == 0 ||
+            strcmp(part_base, "init_boot") == 0);
+}
+
+size_t pabld_prune_unpinned_stock_slot_at(const char *stock_dir, int slot,
+                                          const char *const *pinned_names,
+                                          size_t pinned_cnt)
+{
+    if (slot != 0 && slot != 1) return 0;
+    const char *sroot = (stock_dir && stock_dir[0]) ? stock_dir : PABL_STOCK_DIR;
+    char dir_path[PATH_MAX];
+    snprintf(dir_path, sizeof(dir_path), "%s/%s", sroot, pabld_slot_name(slot));
+    DIR *d = opendir(dir_path);
+    if (!d) return 0;
+
+    size_t removed_imgs = 0;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL) {
+        const char *name = de->d_name;
+        if (strcmp(name, ".") == 0 || strcmp(name, "..") == 0 ||
+            strcmp(name, "baseline.meta") == 0) {
+            continue;
+        }
+        size_t nlen = strlen(name);
+        int is_sidecar = 0;
+        size_t base_len = 0;
+        if (nlen > 11 && strcmp(name + nlen - 11, ".img.sha256") == 0) {
+            is_sidecar = 1;
+            base_len = nlen - 11;
+        } else if (nlen > 4 && strcmp(name + nlen - 4, ".img") == 0) {
+            is_sidecar = 0;
+            base_len = nlen - 4;
+        } else {
+            continue;
+        }
+        if (base_len == 0 || base_len >= 32) continue;
+
+        char part_base[32];
+        memcpy(part_base, name, base_len);
+        part_base[base_len] = '\0';
+
+        if (is_reserved_non_drain_stock_part(part_base)) continue;
+        if (!pabld_is_valid_pinned_part_name(part_base, NULL, 0)) continue;
+        if (part_in_name_list(part_base, pinned_names, pinned_cnt)) continue;
+
+        char full[PATH_MAX];
+        snprintf(full, sizeof(full), "%s/%s", dir_path, name);
+        if (unlink(full) == 0) {
+            if (!is_sidecar) {
+                removed_imgs++;
+                char sc[PATH_MAX];
+                snprintf(sc, sizeof(sc), "%s/%s.img.sha256", dir_path, part_base);
+                (void)unlink(sc);
+                pabld_log_msg("INFO", "Pruned stale unpinned stock archive: %s", full);
+            }
+        }
+    }
+    closedir(d);
+    return removed_imgs;
+}
+
+static int cmp_drain_shadow_info(const void *a, const void *b)
+{
+    const pabld_drain_shadow_info_t *da = (const pabld_drain_shadow_info_t *)a;
+    const pabld_drain_shadow_info_t *db = (const pabld_drain_shadow_info_t *)b;
+    return strcmp(da->part_base, db->part_base);
+}
+
+size_t pabld_scan_unpinned_stock_slot_at(const char *stock_dir,
+                                         const char *pinned_dir,
+                                         int slot,
+                                         const char *const *pinned_names,
+                                         size_t pinned_cnt,
+                                         const char *live_fp_opt,
+                                         int fast_sidecar,
+                                         pabld_drain_shadow_info_t *out,
+                                         size_t max_out)
+{
+    if ((slot != 0 && slot != 1) || !out || max_out == 0) return 0;
+    const char *sroot = (stock_dir && stock_dir[0]) ? stock_dir : PABL_STOCK_DIR;
+    const char *proot = (pinned_dir && pinned_dir[0]) ? pinned_dir : PABL_PINNED_DIR;
+
+    char dir_path[PATH_MAX];
+    snprintf(dir_path, sizeof(dir_path), "%s/%s", sroot, pabld_slot_name(slot));
+    DIR *d = opendir(dir_path);
+    if (!d) return 0;
+
+    char meta_state[32] = {0}, meta_src[64] = {0}, meta_fp[256] = {0};
+    int has_meta = (pabld_read_baseline_meta_at(sroot, slot, meta_state, sizeof(meta_state),
+                                                meta_src, sizeof(meta_src),
+                                                meta_fp, sizeof(meta_fp)) == 0);
+    int fp_mismatch = (has_meta && pabld_baseline_fp_is_mismatched(meta_fp, live_fp_opt));
+
+    size_t cnt = 0;
+    struct dirent *de;
+    while ((de = readdir(d)) != NULL && cnt < max_out) {
+        const char *name = de->d_name;
+        size_t nlen = strlen(name);
+        if (nlen <= 4 || strcmp(name + nlen - 4, ".img") != 0) continue;
+        size_t base_len = nlen - 4;
+        if (base_len == 0 || base_len >= 32) continue;
+
+        char part_base[32];
+        memcpy(part_base, name, base_len);
+        part_base[base_len] = '\0';
+
+        if (is_reserved_non_drain_stock_part(part_base)) continue;
+        if (!pabld_is_valid_pinned_part_name(part_base, NULL, 0)) continue;
+        if (part_in_name_list(part_base, pinned_names, pinned_cnt)) continue;
+
+        pabld_drain_shadow_info_t *ent = &out[cnt];
+        memset(ent, 0, sizeof(*ent));
+        snprintf(ent->part_base, sizeof(ent->part_base), "%s", part_base);
+        snprintf(ent->stock_path, sizeof(ent->stock_path), "%s/%s", dir_path, name);
+
+        char serr[128] = {0};
+        if ((fast_sidecar
+                 ? pabld_read_cached_sha256_fast(ent->stock_path, ent->stock_sha_bytes, serr, sizeof(serr))
+                 : pabld_verify_optional_sha256_sidecar(ent->stock_path, ent->stock_sha_bytes, serr, sizeof(serr))) == 0) {
+            ent->stock_ok = 1;
+            pabl_sha256_hex(ent->stock_sha_bytes, ent->stock_sha256);
+        }
+
+        ent->stock_clean = pabld_is_single_pinned_stock_clean_at(
+            sroot, proot, slot, part_base, fast_sidecar,
+            ent->stock_sha_bytes, ent->stock_ok,
+            NULL, 0,
+            ent->reason, sizeof(ent->reason));
+
+        if (fp_mismatch) {
+            ent->fp_mismatch = 1;
+            ent->stock_clean = 0;
+            snprintf(ent->state, sizeof(ent->state), "%s", PABL_DRAIN_STATE_STALE_FP);
+            snprintf(ent->reason, sizeof(ent->reason), "STALE (build fingerprint mismatch)");
+        } else if (!ent->stock_clean) {
+            snprintf(ent->state, sizeof(ent->state), "%s", PABL_DRAIN_STATE_INVALID);
+        } else {
+            snprintf(ent->state, sizeof(ent->state), "%s", PABL_DRAIN_STATE_READY);
+        }
+        cnt++;
+    }
+    closedir(d);
+
+    if (cnt > 1) {
+        qsort(out, cnt, sizeof(out[0]), cmp_drain_shadow_info);
+    }
+    return cnt;
+}
+
+int pabld_read_drain_state_for_part_at(const char *state_path, const char *part_base,
+                                       char *out_state, size_t state_sz,
+                                       char *out_loop, size_t loop_sz)
+{
+    if (out_state && state_sz) out_state[0] = '\0';
+    if (out_loop && loop_sz) out_loop[0] = '\0';
+    if (!part_base || !part_base[0]) return -1;
+
+    const char *path = (state_path && state_path[0]) ? state_path : PABL_DRAIN_STATE_PATH;
+    FILE *fp = fopen(path, "r");
+    if (!fp) return -1;
+
+    char line[256];
+    int found = 0;
+    while (fgets(line, sizeof(line), fp)) {
+        char *s = pabld_trim_ws(line);
+        if (!*s || *s == '#') continue;
+        char p[32] = {0}, st[32] = {0}, lp[96] = {0};
+        int n = sscanf(s, "%31s %31s %95s", p, st, lp);
+        if (n >= 2 && strcmp(p, part_base) == 0) {
+            if (out_state && state_sz) snprintf(out_state, state_sz, "%s", st);
+            if (out_loop && loop_sz) {
+                snprintf(out_loop, loop_sz, "%s", (n >= 3 && strcmp(lp, "-") != 0) ? lp : "");
+            }
+            found = 1;
+            break;
+        }
+    }
+    fclose(fp);
+    return found ? 0 : -1;
+}
+
 void pabld_write_pinned_meta_at(const char *pinned_dir, const char *source, int captured_slot)
 {
     const char *root = (pinned_dir && pinned_dir[0]) ? pinned_dir : PABL_PINNED_DIR;
@@ -1279,17 +1522,28 @@ int pabld_cmd_init_baseline(int argc, char **argv)
         imported_stock = 1;
     }
 
-    if (imported_core && !custom_dirs) {
-        char clean_reason[128] = {0};
-        char fp[256] = {0};
-        pabld_get_build_fingerprint(fp, sizeof(fp));
-        pabld_write_baseline_meta(target_slot, "CLEAN",
-                                  native_noavb ? "native_noavb_confirmed" : "user_clean_import",
-                                  fp);
-        if (pabld_is_stock_baseline_clean(target_slot, clean_reason, sizeof(clean_reason))) {
-            printf("Baseline status (%s): %s\n", sname, clean_reason);
+    if (!custom_dirs && (imported_core || imported_stock)) {
+        int write_meta = imported_core;
+        if (!write_meta) {
+            char abl_p[PATH_MAX], xbl_p[PATH_MAX];
+            snprintf(abl_p, sizeof(abl_p), "%s/%s/abl.img", stock_root, sname);
+            snprintf(xbl_p, sizeof(xbl_p), "%s/%s/xbl.img", stock_root, sname);
+            if (access(abl_p, F_OK) != 0 && access(xbl_p, F_OK) != 0) {
+                write_meta = 1;
+            }
         }
-        pabld_clear_last_error();
+        if (write_meta) {
+            char clean_reason[128] = {0};
+            char fp[256] = {0};
+            pabld_get_build_fingerprint(fp, sizeof(fp));
+            pabld_write_baseline_meta(target_slot, "CLEAN",
+                                      native_noavb ? "native_noavb_confirmed" : "user_clean_import",
+                                      fp);
+            if (pabld_is_stock_baseline_clean(target_slot, clean_reason, sizeof(clean_reason))) {
+                printf("Baseline status (%s): %s\n", sname, clean_reason);
+            }
+            pabld_clear_last_error();
+        }
     }
     if (!no_reload && !custom_dirs && (imported_stock || pinned_part_cnt > 0)) {
         (void)pabld_send_daemon_reload_ex(1, NULL, 0);

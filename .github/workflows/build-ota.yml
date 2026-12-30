@@ -1,0 +1,173 @@
+name: Build Android OTA Bridge Module
+
+on:
+  workflow_dispatch: {}
+  workflow_call:
+    inputs:
+      artifact_name:
+        description: "Optional artifact name override (default: pabl-ota-module-<sha>)"
+        type: string
+        required: false
+        default: ""
+      retention_days:
+        description: "Artifact retention period in days"
+        type: number
+        required: false
+        default: 14
+    outputs:
+      artifact_name:
+        description: "Uploaded OTA module artifact name"
+        value: ${{ jobs.build-module.outputs.artifact_name }}
+      version_name:
+        description: "Version string read from VERSION"
+        value: ${{ jobs.build-module.outputs.version_name }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-ota-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  WORK_DIR: /home/runner/edkii_tb522_work
+  ANDROID_NDK_RELEASE: r29
+  ANDROID_NDK_REVISION: "29.0.14206865"
+  ANDROID_NDK_SHA256: 4abbbcdc842f3d4879206e9695d52709603e52dd68d3c1fff04b3b5e7a308ecf
+
+jobs:
+  build-module:
+    name: Build & Test Android OTA Bridge
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      artifact_name: ${{ steps.meta.outputs.artifact_name }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve OTA module build options
+        id: meta
+        env:
+          RAW_ARTIFACT_NAME: ${{ inputs.artifact_name }}
+          RAW_RETENTION: ${{ inputs.retention_days }}
+        run: |
+          set -euo pipefail
+          ART_NAME="${RAW_ARTIFACT_NAME:-pabl-ota-module-${GITHUB_SHA}}"
+          RETENTION="${RAW_RETENTION:-14}"
+          VER_NAME="$(tr -d '\r\n' < VERSION)"
+          echo "artifact_name=${ART_NAME}" >> "${GITHUB_OUTPUT}"
+          echo "retention_days=${RETENTION}" >> "${GITHUB_OUTPUT}"
+          echo "version_name=${VER_NAME}" >> "${GITHUB_OUTPUT}"
+
+      - name: Install host test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang llvm zlib1g-dev python3 curl unzip
+
+      - name: Set up Node.js for WebUI build
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+          cache: "npm"
+          cache-dependency-path: "android_ota/webui_src/package-lock.json"
+
+      - name: Verify Node.js & npm
+        run: |
+          which node npm
+          node -v
+          npm -v
+
+      - name: Check preinstalled pinned Android NDK
+        id: check-ndk
+        run: |
+          set -euo pipefail
+          PRE_DIR="/usr/local/lib/android/sdk/ndk/${ANDROID_NDK_REVISION}"
+          PRE_REV=""
+          if [[ -f "${PRE_DIR}/source.properties" ]]; then
+            PRE_REV="$(awk -F= '/^[[:space:]]*Pkg\.Revision[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "${PRE_DIR}/source.properties")"
+          fi
+          if [[ "${PRE_REV}" == "${ANDROID_NDK_REVISION}" ]] && \
+             [[ -x "${PRE_DIR}/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android35-clang" ]]; then
+            echo "Found preinstalled Android NDK ${ANDROID_NDK_REVISION} at ${PRE_DIR}"
+            echo "preinstalled=true" >> "${GITHUB_OUTPUT}"
+            echo "ndk_root=${PRE_DIR}" >> "${GITHUB_OUTPUT}"
+          else
+            echo "Preinstalled Android NDK ${ANDROID_NDK_REVISION} not found on runner"
+            echo "preinstalled=false" >> "${GITHUB_OUTPUT}"
+          fi
+
+      - name: Cache pinned Android NDK
+        if: steps.check-ndk.outputs.preinstalled != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WORK_DIR }}/ndk/android-ndk-${{ env.ANDROID_NDK_RELEASE }}
+          key: android-ndk-${{ env.ANDROID_NDK_RELEASE }}-${{ env.ANDROID_NDK_REVISION }}-${{ env.ANDROID_NDK_SHA256 }}
+
+      - name: Provision pinned Android NDK
+        run: |
+          set -euo pipefail
+          if [[ "${{ steps.check-ndk.outputs.preinstalled }}" == "true" ]]; then
+            NDK_ROOT="${{ steps.check-ndk.outputs.ndk_root }}"
+          else
+            NDK_BASE="${WORK_DIR}/ndk"
+            NDK_ROOT="${NDK_BASE}/android-ndk-${ANDROID_NDK_RELEASE}"
+            mkdir -p "${NDK_BASE}"
+            CACHED_REV=""
+            if [[ -f "${NDK_ROOT}/source.properties" ]]; then
+              CACHED_REV="$(awk -F= '/^[[:space:]]*Pkg\.Revision[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "${NDK_ROOT}/source.properties")"
+            fi
+            if [[ "${CACHED_REV}" != "${ANDROID_NDK_REVISION}" ]]; then
+              rm -rf "${NDK_ROOT}" "${NDK_BASE}/.unpack.tmp"
+              ZIP_TMP="/tmp/android-ndk-${ANDROID_NDK_RELEASE}-linux.zip"
+              NDK_URL="https://dl.google.com/android/repository/android-ndk-${ANDROID_NDK_RELEASE}-linux.zip"
+              echo "Downloading ${NDK_URL}..."
+              curl -fsSL --retry 3 --retry-delay 5 -o "${ZIP_TMP}" "${NDK_URL}"
+              echo "${ANDROID_NDK_SHA256}  ${ZIP_TMP}" | sha256sum -c -
+              mkdir -p "${NDK_BASE}/.unpack.tmp"
+              unzip -q "${ZIP_TMP}" -d "${NDK_BASE}/.unpack.tmp"
+              rm -f "${ZIP_TMP}"
+              mv "${NDK_BASE}/.unpack.tmp/android-ndk-${ANDROID_NDK_RELEASE}" "${NDK_ROOT}"
+              rm -rf "${NDK_BASE}/.unpack.tmp"
+            else
+              echo "Verified cached Android NDK ${ANDROID_NDK_REVISION} at ${NDK_ROOT}"
+            fi
+          fi
+          ACTUAL_REV="$(awk -F= '/^[[:space:]]*Pkg\.Revision[[:space:]]*=/{gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit}' "${NDK_ROOT}/source.properties")"
+          if [[ "${ACTUAL_REV}" != "${ANDROID_NDK_REVISION}" ]]; then
+            echo "ERROR: Provisioned NDK revision '${ACTUAL_REV}' != expected '${ANDROID_NDK_REVISION}'" >&2
+            exit 1
+          fi
+          NDK_BIN_PATH="${NDK_ROOT}/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          test -x "${NDK_BIN_PATH}/aarch64-linux-android35-clang"
+          echo "NDK_BIN=${NDK_BIN_PATH}" >> "${GITHUB_ENV}"
+          echo "EXPECTED_NDK_REVISION=${ANDROID_NDK_REVISION}" >> "${GITHUB_ENV}"
+          cat "${NDK_ROOT}/source.properties"
+
+      - name: Build module & run host tests
+        run: |
+          bash scripts/build.sh --target ota_module
+          test -f output/target/common/pabl_ota_bridge.zip
+          OTA_SHA="$(sha256sum output/target/common/pabl_ota_bridge.zip | awk '{print $1}')"
+          echo "Built pabl_ota_bridge.zip (sha256=${OTA_SHA})"
+          {
+            echo "### Android OTA Bridge Module"
+            echo ""
+            echo "- Version: \`${{ steps.meta.outputs.version_name }}\`"
+            echo "- Artifact: \`${{ steps.meta.outputs.artifact_name }}\`"
+            echo "- SHA-256: \`${OTA_SHA}\`"
+          } >> "${GITHUB_STEP_SUMMARY}"
+
+      - name: Upload Android OTA Bridge module ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: output/target/common/pabl_ota_bridge.zip
+          retention-days: ${{ steps.meta.outputs.retention_days }}
+          if-no-files-found: error

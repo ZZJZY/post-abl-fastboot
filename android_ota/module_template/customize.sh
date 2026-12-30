@@ -81,7 +81,7 @@ if [ ! -f /data/adb/pabl_ota/config.conf ]; then
     cat <<'EOF' > /data/adb/pabl_ota/config.conf
 # Comma-separated partitions to shadow on active slot and backfill from pinned/ on target slot.
 # Note: init_boot is auto-archived on OTA and patched via ksud boot-patch --ota --kmi <kmi> --flash.
-pinned_partitions=abl,xbl
+pinned_partitions=abl
 # Require OEM AVB public key SHA-256 continuity on boot_<target> before migration (FBE safety).
 check_oem_pubkey=1
 # Set to 1 to install /data/adb/pabl_ota/pinned/pabl_fb.img instead of copying front PABL-FB from active slot.

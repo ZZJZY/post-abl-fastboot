@@ -4,6 +4,9 @@
 
 本文档面向需要在高通 SM8750（`PakalaPkg`）及其他高通平台上适配 PABL-FB（Post-ABL Fastboot）与 `android_ota` 桥接模块的新机型开发者，按真实移植顺序说明从原厂固件解包、内存映射对齐、Post-ABL DXE 二进制补丁逆向、厂商库接入、声明式档案创建、NO_AVB 分区表重命名布局到编译校验与安全试机的完整流程。
 
+> [!IMPORTANT]
+> 不支持 OPPO/OnePlus/realme 设备，它们的 NO_AVB 路径依旧引用 VBData 结构体，造成空指针解引用，整机会直接崩溃，然后由看门狗重启。
+
 > [!CAUTION]
 > **未经对目标版本原厂固件逆向验证前，严禁跨版本或跨机型直接套用 `SPMIDxe`、`PmicDxe`、`EXFG` 或 `QcomChargerDxeLA` 的二进制补丁偏移；错误的 PMIC / SPMI 寄存器写入或失控的充电/温控行为可能导致供电异常甚至永久损坏设备硬件。**
 >

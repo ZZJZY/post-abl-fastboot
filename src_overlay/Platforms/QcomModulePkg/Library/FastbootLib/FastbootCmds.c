@@ -281,9 +281,6 @@ STATIC FASTBOOT_CMD *cmdlist;
 STATIC UINT32 IsAllowUnlock;
 STATIC BOOLEAN mAllowRpmbOperations = FALSE;
 STATIC CHAR8 TermsStatusVarStr[16] = "accepted";
-#ifdef ENABLE_UPDATE_PARTITIONS_CMDS
-STATIC CONST CHAR8 mEmergencyUnlockStageMagic[] = "emergencyunlockplz";
-#endif
 
 STATIC BOOLEAN
 IsRpmbOperationAllowed (VOID)
@@ -7456,103 +7453,68 @@ Exit:
 }
 
 #ifdef ENABLE_UPDATE_PARTITIONS_CMDS
-STATIC EFI_STATUS
-PersistAllowUnlockValue (VOID)
-{
-  EFI_STATUS Status;
-  EFI_BLOCK_IO_PROTOCOL *BlockIo = NULL;
-  EFI_HANDLE *Handle = NULL;
-  UINT8 *Buffer;
-  UINTN BlockSize;
-
-  Status = PartitionGetInfo ((CHAR16 *)L"frp", &BlockIo, &Handle);
-  if ((Status != EFI_SUCCESS) || (BlockIo == NULL) || (BlockIo->Media == NULL))
-    return (Status != EFI_SUCCESS) ? Status : EFI_NOT_FOUND;
-
-  if (BlockIo->Media->ReadOnly)
-    return EFI_WRITE_PROTECTED;
-
-  BlockSize = BlockIo->Media->BlockSize;
-  if (BlockSize == 0)
-    return EFI_DEVICE_ERROR;
-
-  Buffer = AllocateZeroPool (BlockSize);
-  if (Buffer == NULL)
-    return EFI_OUT_OF_RESOURCES;
-
-  Status = BlockIo->ReadBlocks (BlockIo, BlockIo->Media->MediaId,
-                                BlockIo->Media->LastBlock, BlockSize, Buffer);
-  if (Status != EFI_SUCCESS)
-    goto Exit;
-
-  if (Buffer[BlockSize - 1] != 0x01) {
-    Buffer[BlockSize - 1] = 0x01;
-    Status = BlockIo->WriteBlocks (BlockIo, BlockIo->Media->MediaId,
-                                   BlockIo->Media->LastBlock, BlockSize, Buffer);
-    if (Status != EFI_SUCCESS)
-      goto Exit;
-
-    Status = BlockIo->FlushBlocks (BlockIo);
-    if (Status != EFI_SUCCESS)
-      goto Exit;
-  }
-
-  IsAllowUnlock = 1;
-
-Exit:
-  FreePool (Buffer);
-  return Status;
-}
-
-STATIC BOOLEAN
-IsEmergencyUnlockStageValid (VOID)
-{
-  UINTN TokenLen = sizeof (mEmergencyUnlockStageMagic) - 1;
-
-  if ((mUsbDataBuffer == NULL) || (mNumDataBytes != TokenLen))
-    return FALSE;
-
-  return (CompareMem (mUsbDataBuffer, mEmergencyUnlockStageMagic, TokenLen) == 0);
-}
-
 STATIC VOID
-CmdOemUnlockGo (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
+CmdOemToggleOemUnlock (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
 {
-  EFI_STATUS Status;
-  CHAR8 Response[MAX_RSP_SIZE];
-  CHAR8 Trimmed[MAX_RSP_SIZE];
+  CHAR8       ArgBuf[32];
+  CHAR8       Response[MAX_RSP_SIZE];
+  CONST CHAR8 *Ptr;
+  UINT32      CurAllow = 0U;
+  BOOLEAN     NewState;
+  EFI_STATUS  Status;
+
+  if ((Arg != NULL) && (Arg[0] != '\0') && (Arg[0] != ' ')) {
+    FastbootFail ("Unknown command");
+    return;
+  }
 
   if (!FixedPcdGetBool (PcdPablNoAvbSupported)) {
     FastbootFail ("RPMB unlock unsupported on non-NO_AVB device");
     return;
   }
 
-  OemArgTrim (Arg, Trimmed, sizeof (Trimmed));
-  if (Trimmed[0] != '\0') {
-    FastbootFail ("Usage: fastboot oem unlock-go");
+  Ptr = ((Arg != NULL) && (Arg[0] != '\0'))
+            ? OemArgTrim (Arg, ArgBuf, sizeof (ArgBuf))
+            : "";
+  if (*Ptr == '\0') {
+    Status = ReadAllowUnlockFlag (&CurAllow);
+    if (EFI_ERROR (Status)) {
+      AsciiSPrint (Response, sizeof (Response),
+                   "Failed to read FRP allow-unlock: %r", Status);
+      FastbootFail (Response);
+      return;
+    }
+
+    IsAllowUnlock = CurAllow;
+    FastbootOkay ((CurAllow != 0U) ? "oem-unlock: 1" : "oem-unlock: 0");
     return;
   }
 
-  if (IsUnlocked ()) {
-    FastbootFail ("Device already unlocked");
+  if (!AsciiStrCmp (Ptr, "1")) {
+    NewState = TRUE;
+  } else if (!AsciiStrCmp (Ptr, "0")) {
+    NewState = FALSE;
+  } else {
+    FastbootFail ("Usage: fastboot oem toggle-oem-unlock <0|1>");
     return;
   }
 
-  if (!IsEmergencyUnlockStageValid ()) {
-    FastbootFail ("Stage emergencyunlockplz first");
-    return;
-  }
-
-  Status = PersistAllowUnlockValue ();
-  if (Status != EFI_SUCCESS) {
+  Status = WriteAllowUnlockFlag (NewState);
+  if (EFI_ERROR (Status)) {
     AsciiSPrint (Response, sizeof (Response),
                  "Failed to persist FRP allow-unlock: %r", Status);
     FastbootFail (Response);
     return;
   }
 
-  DEBUG ((EFI_D_INFO, "FRP unlock permission persisted; entering standard unlock workflow\n"));
-  SetDeviceUnlock (UNLOCK, TRUE);
+  IsAllowUnlock = NewState ? 1U : 0U;
+  RefreshFastbootRpmbInfo ();
+  DEBUG ((EFI_D_WARN,
+          "[Fastboot] FRP OEM Unlock Switch: 0x%02x (%a)\n",
+          NewState ? 0x01U : 0x00U,
+          NewState ? "Allow" : "Dismiss"));
+  FastbootOkay (NewState ? "oem-unlock: 1 (persistent)"
+                         : "oem-unlock: 0 (persistent)");
 }
 #endif
 
@@ -7625,7 +7587,7 @@ FastbootCommandSetup (IN VOID *Base, IN UINT64 Size)
       {"oem set-gpu-preemption", CmdOemSetGpuPreemptionValue},
       {"oem device-info", CmdOemDevinfo},
 #ifdef ENABLE_UPDATE_PARTITIONS_CMDS
-      {"oem unlock-go", CmdOemUnlockGo},
+      {"oem toggle-oem-unlock", CmdOemToggleOemUnlock},
 #endif
       {"oem reboot-post-abl", CmdOemRebootPostAbl},
       {"oem reboot-edl", CmdOemRebootEdl},

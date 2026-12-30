@@ -99,6 +99,7 @@ static void detach_stale_loops(void)
         fclose(fp);
     }
     unlink(PABL_LOOPS_STATE_PATH);
+    unlink(PABL_DRAIN_STATE_PATH);
 }
 
 static void save_loops_state(void)
@@ -610,6 +611,148 @@ static int setup_shadow_devices(void)
         }
     }
 
+    /* 5. Setup drain-only RO shadows for unpinned partitions that still have a CLEAN
+     * stock archive on the active slot (protects the next incremental OTA after unpinning,
+     * without backfilling on migrate; retires automatically once OTA switches slots). */
+    {
+        const char *pinned_names[MAX_PINNED_PARTS];
+        size_t pinned_cnt = (cfg->pinned_count < MAX_PINNED_PARTS) ? cfg->pinned_count : MAX_PINNED_PARTS;
+        for (size_t i = 0; i < pinned_cnt; i++) {
+            pinned_names[i] = cfg->pinned[i].part_base;
+        }
+        char live_fp[256] = {0};
+        pabld_get_build_fingerprint(live_fp, sizeof(live_fp));
+
+        pabld_drain_shadow_info_t cands[MAX_PINNED_PARTS];
+        size_t cand_cnt = pabld_scan_unpinned_stock_slot_at(
+            PABL_STOCK_DIR, PABL_PINNED_DIR, g_active_slot,
+            pinned_names, pinned_cnt, live_fp, 0,
+            cands, MAX_PINNED_PARTS);
+
+        char drain_buf[2048];
+        size_t drain_off = 0;
+        drain_buf[0] = '\0';
+
+        for (size_t i = 0; i < cand_cnt; i++) {
+            const pabld_drain_shadow_info_t *c = &cands[i];
+            char part_slot[64];
+            snprintf(part_slot, sizeof(part_slot), "%s%s",
+                     c->part_base, pabld_slot_suffix(g_active_slot));
+
+            int already_looped = 0;
+            for (size_t k = 0; k < g_loop_count; k++) {
+                if (strcmp(g_loops[k].byname_name, part_slot) == 0) {
+                    already_looped = 1;
+                    break;
+                }
+            }
+            if (already_looped) {
+                pabld_log_msg("INFO", "Unpinned stock %s skipped: %s already shadowed by plugin",
+                              c->part_base, part_slot);
+                int w = snprintf(drain_buf + drain_off, sizeof(drain_buf) - drain_off,
+                                 "%s %s -\n", c->part_base, PABL_DRAIN_STATE_PLUGIN_MANAGED);
+                if (w > 0 && (size_t)w < sizeof(drain_buf) - drain_off) drain_off += (size_t)w;
+                continue;
+            }
+            if (c->fp_mismatch) {
+                pabld_log_msg("WARN", "Skipping unpinned drain shadow for %s: baseline fingerprint mismatch",
+                              c->part_base);
+                int w = snprintf(drain_buf + drain_off, sizeof(drain_buf) - drain_off,
+                                 "%s %s -\n", c->part_base, PABL_DRAIN_STATE_STALE_FP);
+                if (w > 0 && (size_t)w < sizeof(drain_buf) - drain_off) drain_off += (size_t)w;
+                continue;
+            }
+            if (!c->stock_clean || !c->stock_ok) {
+                pabld_log_msg("WARN", "Skipping unpinned drain shadow for %s: %s",
+                              c->part_base, c->reason[0] ? c->reason : "stock not clean");
+                int w = snprintf(drain_buf + drain_off, sizeof(drain_buf) - drain_off,
+                                 "%s %s -\n", c->part_base, PABL_DRAIN_STATE_INVALID);
+                if (w > 0 && (size_t)w < sizeof(drain_buf) - drain_off) drain_off += (size_t)w;
+                continue;
+            }
+
+            char real_dev[PATH_MAX];
+            if (pabld_resolve_real_part_dev(part_slot, real_dev, sizeof(real_dev)) != 0) {
+                pabld_log_msg("WARN", "Skipping unpinned drain shadow for %s: %s not found on device",
+                              c->part_base, part_slot);
+                int w = snprintf(drain_buf + drain_off, sizeof(drain_buf) - drain_off,
+                                 "%s %s -\n", c->part_base, PABL_DRAIN_STATE_INVALID);
+                if (w > 0 && (size_t)w < sizeof(drain_buf) - drain_off) drain_off += (size_t)w;
+                continue;
+            }
+
+            struct stat sst;
+            int stat_ok = (stat(c->stock_path, &sst) == 0);
+            uint64_t part_sz = 0;
+            int pfd = open(real_dev, O_RDONLY | O_CLOEXEC);
+            if (pfd >= 0) {
+                (void)pabld_get_fd_byte_size(pfd, &part_sz);
+                close(pfd);
+            }
+            if (!stat_ok || sst.st_size <= 0 ||
+                (part_sz > 0 && (uint64_t)sst.st_size > part_sz)) {
+                pabld_log_msg("WARN", "Skipping unpinned drain shadow for %s: size invalid (%lld vs %llu)",
+                              c->part_base,
+                              (long long)(stat_ok ? sst.st_size : -1),
+                              (unsigned long long)part_sz);
+                int w = snprintf(drain_buf + drain_off, sizeof(drain_buf) - drain_off,
+                                 "%s %s -\n", c->part_base, PABL_DRAIN_STATE_INVALID);
+                if (w > 0 && (size_t)w < sizeof(drain_buf) - drain_off) drain_off += (size_t)w;
+                continue;
+            }
+
+            if (part_sz > 0 && (uint64_t)sst.st_size == part_sz) {
+                uint8_t phys_sha[32];
+                if (pabld_hash_path_sha256(real_dev, phys_sha, NULL, 0) == 0 &&
+                    memcmp(phys_sha, c->stock_sha_bytes, 32) == 0) {
+                    pabld_log_msg("INFO", "Unpinned stock %s already matches active %s; no drain shadow needed",
+                                  c->part_base, part_slot);
+                    int w = snprintf(drain_buf + drain_off, sizeof(drain_buf) - drain_off,
+                                     "%s %s -\n", c->part_base, PABL_DRAIN_STATE_MATCHES_DEVICE);
+                    if (w > 0 && (size_t)w < sizeof(drain_buf) - drain_off) drain_off += (size_t)w;
+                    continue;
+                }
+            }
+
+            if (g_loop_count >= MAX_SHADOW_LOOPS) {
+                pabld_log_msg("WARN", "Cannot attach drain shadow for %s: MAX_SHADOW_LOOPS reached",
+                              c->part_base);
+                int w = snprintf(drain_buf + drain_off, sizeof(drain_buf) - drain_off,
+                                 "%s %s -\n", c->part_base, PABL_DRAIN_STATE_INVALID);
+                if (w > 0 && (size_t)w < sizeof(drain_buf) - drain_off) drain_off += (size_t)w;
+                continue;
+            }
+
+            shadow_loop_t *sl = &g_loops[g_loop_count];
+            memset(sl, 0, sizeof(*sl));
+            snprintf(sl->byname_name, sizeof(sl->byname_name), "%s", part_slot);
+            snprintf(sl->backing_path, sizeof(sl->backing_path), "%s", c->stock_path);
+            pabld_resolve_part_selinux_ctx(c->part_base, g_active_slot,
+                                           sl->selinux_ctx, sizeof(sl->selinux_ctx));
+            if (attach_loop_device(sl->backing_path, 1, sl->selinux_ctx,
+                                   &sl->loop_nr, sl->loop_dev, sizeof(sl->loop_dev)) == 0) {
+                pabld_log_msg("INFO", "Active unpinned drain-only RO shadow: %s -> %s (%s, retires on next OTA, ctx=%s)",
+                              sl->byname_name, sl->loop_dev, c->reason, sl->selinux_ctx);
+                pthread_mutex_lock(&g_ota_status_lock);
+                g_loop_count++;
+                pthread_mutex_unlock(&g_ota_status_lock);
+                int w = snprintf(drain_buf + drain_off, sizeof(drain_buf) - drain_off,
+                                 "%s %s %s\n", c->part_base, PABL_DRAIN_STATE_ACTIVE, sl->loop_dev);
+                if (w > 0 && (size_t)w < sizeof(drain_buf) - drain_off) drain_off += (size_t)w;
+            } else {
+                int w = snprintf(drain_buf + drain_off, sizeof(drain_buf) - drain_off,
+                                 "%s %s -\n", c->part_base, PABL_DRAIN_STATE_INVALID);
+                if (w > 0 && (size_t)w < sizeof(drain_buf) - drain_off) drain_off += (size_t)w;
+            }
+        }
+
+        if (drain_off > 0) {
+            (void)pabld_write_kv_meta(PABL_DRAIN_STATE_PATH, "%s", drain_buf);
+        } else {
+            unlink(PABL_DRAIN_STATE_PATH);
+        }
+    }
+
     save_loops_state();
     return 0;
 }
@@ -682,6 +825,8 @@ int pabld_ota_init_on_daemon_start(int active_slot)
     g_holes_ready = 0;
     g_lun4_dev[0] = '\0';
     pthread_mutex_unlock(&g_ota_status_lock);
+
+    (void)pabld_seal_pending_baseline_fingerprint(active_slot);
 
     if (setup_shadow_devices() != 0) {
         pabld_log_msg("ERROR", "setup_shadow_devices failed; continuing socket listener for update_engine hook (MIGRATE fail-closed)");
@@ -2738,7 +2883,7 @@ int pabld_handle_migrate(int target_slot, char *err, size_t err_sz)
         close(pfd);
     }
 
-    /* 3. Archive pure stock target pinned partitions (abl, xbl) before overwriting.
+    /* 3. Archive pure stock target pinned partitions (default: abl) before overwriting.
      * Note: renamed NO_AVB partitions (xbmeta_a / qvmfw_a / qvmfw_b) are mapped
      * directly in update_engine's private by-name namespace, so no raw LUN4 LBA
      * writeback is needed here. */
@@ -2752,6 +2897,19 @@ int pabld_handle_migrate(int target_slot, char *err, size_t err_sz)
         }
         pabld_log_msg("INFO", "Archived stock %s%s -> %s",
                       cfg->pinned[i].part_base, pabld_slot_suffix(target_slot), bak_path);
+    }
+    {
+        const char *pinned_names[MAX_PINNED_PARTS];
+        size_t pinned_cnt = (cfg->pinned_count < MAX_PINNED_PARTS) ? cfg->pinned_count : MAX_PINNED_PARTS;
+        for (size_t i = 0; i < pinned_cnt; i++) {
+            pinned_names[i] = cfg->pinned[i].part_base;
+        }
+        size_t pruned = pabld_prune_unpinned_stock_slot_at(
+            PABL_STOCK_DIR, target_slot, pinned_names, pinned_cnt);
+        if (pruned > 0) {
+            pabld_log_msg("INFO", "Pruned %zu stale unpinned stock archive(s) on %s",
+                          pruned, pabld_slot_name(target_slot));
+        }
     }
     pabld_write_baseline_meta(target_slot, "CLEAN", "ota_auto_archive", "ota_pending");
 
@@ -2801,7 +2959,7 @@ int pabld_handle_migrate(int target_slot, char *err, size_t err_sz)
                       tgt_boot_name, hex);
     }
 
-    /* 6. Backfill pinned NO_AVB abl & xbl into target slot */
+    /* 6. Backfill pinned partitions (default: abl) into target slot */
     for (size_t i = 0; i < cfg->pinned_count; i++) {
         if (pabld_write_file_to_block_verified(pinned_paths[i], target_devs[i],
                                                pinned_shas[i], err, err_sz) != 0) {
@@ -2884,6 +3042,7 @@ int pabld_handle_reload(size_t *out_loops, int *out_reinject_needed, char *err, 
         return -1;
     }
     (void)pabld_capture_pinned_from_active(0, 1);
+    (void)pabld_seal_pending_baseline_fingerprint(g_active_slot);
 
     pthread_mutex_lock(&g_ota_status_lock);
     g_holes_ready = 0;

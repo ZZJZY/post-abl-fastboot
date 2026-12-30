@@ -1,0 +1,346 @@
+name: Build PABL-FB Firmware
+
+on:
+  workflow_dispatch:
+    inputs:
+      devices:
+        description: "Optional comma-separated <soc>/<device> list (blank = all release profiles with generate_update_json=true)"
+        type: string
+        required: false
+        default: ""
+      include_all_devices:
+        description: "Include non-release verification profiles (generate_update_json=false) when devices is blank"
+        type: boolean
+        required: false
+        default: false
+  workflow_call:
+    inputs:
+      devices:
+        description: "Optional comma-separated <soc>/<device> list (blank = all release profiles)"
+        type: string
+        required: false
+        default: ""
+      include_all_devices:
+        description: "Include non-release verification profiles when devices is blank"
+        type: boolean
+        required: false
+        default: false
+      strict_seeds:
+        description: "Fail if any targeted device requires FW_SEED_GH_TOKEN and it is missing"
+        type: boolean
+        required: false
+        default: false
+      artifact_prefix:
+        description: "Prefix for uploaded per-device artifacts"
+        type: string
+        required: false
+        default: "pabl-fb"
+      retention_days:
+        description: "Artifact retention period in days"
+        type: number
+        required: false
+        default: 14
+      build_date:
+        description: "Optional YYYYMMDD date stamp override for packaged filenames"
+        type: string
+        required: false
+        default: ""
+      build_timestamp:
+        description: "Optional UTC ISO8601 build timestamp override"
+        type: string
+        required: false
+        default: ""
+    secrets:
+      FW_SEED_GH_TOKEN:
+        required: false
+      FW_SEED_PASSPHRASE:
+        required: false
+    outputs:
+      has_targets:
+        description: "Whether at least one firmware device target was resolved"
+        value: ${{ jobs.prepare.outputs.has_targets }}
+      matrix:
+        description: "Resolved firmware target matrix JSON"
+        value: ${{ jobs.prepare.outputs.matrix }}
+      build_date:
+        description: "Resolved YYYYMMDD date stamp"
+        value: ${{ jobs.prepare.outputs.build_date }}
+      build_timestamp:
+        description: "Resolved UTC ISO8601 timestamp"
+        value: ${{ jobs.prepare.outputs.build_timestamp }}
+      version_name:
+        description: "Version string read from VERSION"
+        value: ${{ jobs.prepare.outputs.version_name }}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-firmware-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  WORK_DIR: /home/runner/edkii_tb522_work
+  MU_ALOHA_COMMIT: 14ef986c8dd29dd82ef3067a1ebaa9cdd02450c1
+  CLO_ABL_TAG: KERNEL.PLATFORM.4.0.r1-15000-kernel.0
+  CLO_ABL_COMMIT: c63d5920b04d93c182adeb764d8befa796406ae6
+  NUGET_VERSION: "8.0.1"
+  NUGET_SHA256: 9d5477e6945035f9200391f20e42446590f8eab173a0fef5dd34c00e6f2e67b7
+  CLANG_BIN: /usr/lib/llvm-14/bin/
+  CLANGPDB_BIN: /usr/lib/llvm-14/bin/
+
+jobs:
+  prepare:
+    name: Resolve Firmware Device Matrix
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      matrix: ${{ steps.meta.outputs.matrix }}
+      has_targets: ${{ steps.meta.outputs.has_targets }}
+      seed_repo: ${{ steps.meta.outputs.seed_repo }}
+      seed_tag: ${{ steps.meta.outputs.seed_tag }}
+      build_date: ${{ steps.meta.outputs.build_date }}
+      build_timestamp: ${{ steps.meta.outputs.build_timestamp }}
+      version_name: ${{ steps.meta.outputs.version_name }}
+      artifact_prefix: ${{ steps.opts.outputs.artifact_prefix }}
+      retention_days: ${{ steps.opts.outputs.retention_days }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve workflow options
+        id: opts
+        env:
+          RAW_PREFIX: ${{ inputs.artifact_prefix }}
+          RAW_RETENTION: ${{ inputs.retention_days }}
+        run: |
+          set -euo pipefail
+          PREFIX="${RAW_PREFIX:-pabl-fb}"
+          RETENTION="${RAW_RETENTION:-14}"
+          echo "artifact_prefix=${PREFIX}" >> "${GITHUB_OUTPUT}"
+          echo "retention_days=${RETENTION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Resolve firmware device matrix
+        id: meta
+        env:
+          INPUT_DEVICES: ${{ inputs.devices }}
+          INPUT_INCLUDE_ALL: ${{ inputs.include_all_devices }}
+          INPUT_STRICT_SEEDS: ${{ inputs.strict_seeds }}
+          INPUT_BUILD_DATE: ${{ inputs.build_date }}
+          INPUT_BUILD_TIMESTAMP: ${{ inputs.build_timestamp }}
+          HAS_SEED_TOKEN: ${{ secrets.FW_SEED_GH_TOKEN != '' }}
+          SEED_REPO_VAR: ${{ vars.FW_SEED_REPO }}
+          SEED_TAG_VAR: ${{ vars.FW_SEED_TAG }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci_plan.py manual \
+            --devices "${INPUT_DEVICES}" \
+            --include-all-devices "${INPUT_INCLUDE_ALL:-false}" \
+            --strict-seeds "${INPUT_STRICT_SEEDS:-false}" \
+            --has-seed-token "${HAS_SEED_TOKEN}" \
+            --seed-repo "${SEED_REPO_VAR}" \
+            --seed-tag "${SEED_TAG_VAR}" \
+            --repo-owner "${REPO_OWNER}" \
+            --build-date "${INPUT_BUILD_DATE}" \
+            --build-timestamp "${INPUT_BUILD_TIMESTAMP}"
+
+      - name: Check pinned mu_aloha_platforms + key submodules cache
+        id: mu-submods-cache
+        if: steps.meta.outputs.has_targets == 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.WORK_DIR }}/mu_aloha_platforms
+          key: mu-aloha-submods-${{ env.MU_ALOHA_COMMIT }}-${{ hashFiles('scripts/init_mu_submodules.sh') }}
+          lookup-only: true
+
+      - name: Provision clean mu_aloha_platforms + shallow key submodules
+        if: steps.meta.outputs.has_targets == 'true' && steps.mu-submods-cache.outputs.cache-hit != 'true'
+        run: bash scripts/init_mu_submodules.sh
+
+      - name: Save clean mu_aloha_platforms + key submodules cache
+        if: steps.meta.outputs.has_targets == 'true' && steps.mu-submods-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ env.WORK_DIR }}/mu_aloha_platforms
+          key: mu-aloha-submods-${{ env.MU_ALOHA_COMMIT }}-${{ hashFiles('scripts/init_mu_submodules.sh') }}
+
+  build:
+    name: Build & Verify ${{ matrix.target.spec }}
+    needs: [prepare]
+    if: needs.prepare.outputs.has_targets == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      PYTHONNOUSERSITE: "1"
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ${{ fromJSON(needs.prepare.outputs.matrix) }}
+
+    steps:
+      - name: Free disk space on runner
+        run: |
+          df -h
+          sudo rm -rf \
+            /usr/local/lib/android \
+            /usr/share/dotnet \
+            /opt/ghc \
+            /usr/local/.ghcup \
+            /opt/hostedtoolcache/CodeQL
+          df -h
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install LLVM-14 and EDK2 build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            clang-14 \
+            lld-14 \
+            llvm-14 \
+            gcc-aarch64-linux-gnu \
+            binutils-aarch64-linux-gnu \
+            libc6-dev-arm64-cross \
+            linux-libc-dev-arm64-cross \
+            mono-devel \
+            ca-certificates-mono \
+            build-essential \
+            uuid-dev \
+            nasm \
+            acpica-tools \
+            rsync \
+            curl \
+            git \
+            xz-utils \
+            ca-certificates \
+            fonts-dejavu-core \
+            fonts-droid-fallback \
+            libfreetype6
+          /usr/lib/llvm-14/bin/clang --version | grep -q "14\."
+          /usr/lib/llvm-14/bin/lld-link --version
+          /usr/lib/llvm-14/bin/llvm-objcopy --version
+          aarch64-linux-gnu-gcc --version | head -n 1
+          test -f /usr/aarch64-linux-gnu/include/fcntl.h
+          test -f /usr/aarch64-linux-gnu/include/bits/wordsize.h
+          test -f /usr/aarch64-linux-gnu/include/linux/loop.h
+          test -f /usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf
+          test -f /usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf
+          ldconfig -p | grep -q "libfreetype.so.6"
+          python3.11 --version
+
+      - name: Restore pinned mu_aloha_platforms + key submodules cache
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.WORK_DIR }}/mu_aloha_platforms
+          key: mu-aloha-submods-${{ env.MU_ALOHA_COMMIT }}-${{ hashFiles('scripts/init_mu_submodules.sh') }}
+
+      - name: Cache CLO ABL EDK2 baseline
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.WORK_DIR }}/clo_abl_edk2
+          key: clo-abl-${{ env.CLO_ABL_TAG }}-${{ env.CLO_ABL_COMMIT }}
+
+      - name: Cache NuGet binary and packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ${{ env.WORK_DIR }}/bin
+            ${{ env.WORK_DIR }}/.nuget/packages
+          key: nuget-${{ env.NUGET_VERSION }}-${{ env.NUGET_SHA256 }}-${{ env.MU_ALOHA_COMMIT }}
+
+      - name: Cache pip downloads
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pip
+          key: pip-ubuntu2404-py311-${{ hashFiles('scripts/requirements.lock.txt') }}
+
+      - name: Setup pinned upstream repositories and Python venv
+        run: bash scripts/setup_wsl_env.sh
+
+      - name: Fetch firmware seed & extract DXE (${{ matrix.target.spec }})
+        if: matrix.target.needs_seed == true
+        env:
+          GH_TOKEN: ${{ secrets.FW_SEED_GH_TOKEN }}
+          SEED_REPO: ${{ needs.prepare.outputs.seed_repo }}
+          SEED_TAG: ${{ needs.prepare.outputs.seed_tag }}
+          SEED_ASSET: ${{ matrix.target.seed_asset }}
+          SEED_PASSPHRASE: ${{ secrets.FW_SEED_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          SEED_TMP_DIR="$(mktemp -d)"
+          trap 'rm -rf "${SEED_TMP_DIR}"' EXIT
+          SEED_PATH="${SEED_TMP_DIR}/${SEED_ASSET}"
+          echo "Downloading firmware seed '${SEED_ASSET}' from ${SEED_REPO}@${SEED_TAG}..."
+          if gh release download "${SEED_TAG}" \
+            --repo "${SEED_REPO}" \
+            --pattern "${SEED_ASSET}" \
+            --dir "${SEED_TMP_DIR}"; then
+            :
+          elif [[ -n "${SEED_PASSPHRASE:-}" ]] && gh release download "${SEED_TAG}" \
+            --repo "${SEED_REPO}" \
+            --pattern "${SEED_ASSET}.enc" \
+            --dir "${SEED_TMP_DIR}"; then
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 \
+              -pass env:SEED_PASSPHRASE \
+              -in "${SEED_PATH}.enc" \
+              -out "${SEED_PATH}"
+            rm -f "${SEED_PATH}.enc"
+          else
+            echo "ERROR: Failed to download '${SEED_ASSET}' from private release ${SEED_REPO}@${SEED_TAG}." >&2
+            echo "       Verify secret FW_SEED_GH_TOKEN has Contents: Read-only access to ${SEED_REPO}." >&2
+            exit 1
+          fi
+          test -s "${SEED_PATH}"
+          "${WORK_DIR}/venv/bin/python3" scripts/extract_dxe.py \
+            --device "${{ matrix.target.spec }}" \
+            --firmware "${SEED_PATH}"
+
+      - name: Clean build ${{ matrix.target.spec }} image
+        env:
+          CLEAN_BUILD: "1"
+          GENERATE_UPDATE_JSON: "0"
+          EXPORT_PATCH: "0"
+        run: bash scripts/build.sh --target "${{ matrix.target.spec }}" --clean
+
+      - name: Verify rebuilt image (${{ matrix.target.spec }})
+        run: python3 scripts/verify_rebuilt_images.py --device-spec "${{ matrix.target.spec }}"
+
+      - name: Package release artifacts and compute SHA-256 checksums
+        run: |
+          LLVM_VER="$(/usr/lib/llvm-14/bin/clang --version | head -n 1)"
+          GCC_VER="$(aarch64-linux-gnu-gcc --version | head -n 1)"
+          SHORT_SHA="$(git rev-parse --short=7 HEAD)"
+          python3 scripts/package_release.py \
+            --device-spec "${{ matrix.target.spec }}" \
+            --variant nosb_debug \
+            --build-date "${{ needs.prepare.outputs.build_date }}" \
+            --llvm-version "${LLVM_VER}" \
+            --gcc-version "${GCC_VER}" \
+            --build-timestamp "${{ needs.prepare.outputs.build_timestamp }}" \
+            --short-sha "${SHORT_SHA}" \
+            --meta-out "output/dist/${{ matrix.target.spec }}/BUILD_META.env"
+          ls -lh "output/dist/${{ matrix.target.spec }}/"
+          cat "output/dist/${{ matrix.target.spec }}/SHA256SUMS.txt"
+
+      - name: Upload verified build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ needs.prepare.outputs.artifact_prefix }}-${{ matrix.target.slug }}-${{ github.sha }}
+          path: output/dist/${{ matrix.target.spec }}
+          retention-days: ${{ needs.prepare.outputs.retention_days }}
+          if-no-files-found: error

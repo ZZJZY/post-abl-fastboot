@@ -175,9 +175,9 @@
     },
     {
       "category": "vb",
-      "registered_cmds": ["oem unlock-go"],
-      "usage": "stage emergencyunlockplz + oem unlock-go",
-      "desc": "Set FRP allow-unlock and launch unlock confirm UI",
+      "registered_cmds": ["oem toggle-oem-unlock"],
+      "usage": "oem toggle-oem-unlock [0|1]",
+      "desc": "Query/toggle FRP allow-unlock flag (persistent)",
       "require_no_avb": true
     },
     {

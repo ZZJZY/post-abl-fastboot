@@ -581,7 +581,7 @@ python scripts\verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx
 2. 彻底关闭全部 RPMB 相关读写操作与界面信息展示：
    - 在设备档案中设置 `oem_profile.supports_no_avb: false`，并在 `PcdsFixedAtBuild.dsc.inc` 设置 `PcdPablNoAvbSupported|FALSE`。
    - Fastboot UI 与按键层（`FastbootMenu.c`、`MenuKeysDetection.c`）：隐藏主菜单中的 `RPMB Operations >` 入口、隐藏 Device Info 面板中的 `Secure Boot` 与 `Device State` 行，并屏蔽全部 RPMB 子菜单与按键操作分支。
-   - Fastboot 命令与变量层（`FastbootCmds.c`）：不发布 `rollback-index:*` 与 `allow-rpmb-operations` 变量，在 `oem devinfo` 中省略解锁状态与 RPMB 允许状态行，并对 `oem allow-rpmb-operations`、`oem clearindex`、`oem rpmb-info`、`oem unlock-go` 及 `flashing unlock/lock/unlock_critical/lock_critical/get_unlock_ability` 统一返回不支持错误（在编译期死代码消除 RPMB 读写与回滚清零路径）。
+   - Fastboot 命令与变量层（`FastbootCmds.c`）：不发布 `rollback-index:*` 与 `allow-rpmb-operations` 变量，在 `oem devinfo` 中省略解锁状态与 RPMB 允许状态行，并对 `oem allow-rpmb-operations`、`oem clearindex`、`oem rpmb-info`、`oem toggle-oem-unlock` 及 `flashing unlock/lock/unlock_critical/lock_critical/get_unlock_ability` 统一返回不支持错误（在编译期死代码消除 RPMB 读写与回滚清零路径）。
 3. 强制锁定 AVB2 透传并按机型裁剪 `super` 健康检查：
    - AVB2 透传默认且强制锁定开启，`fastboot oem avb2-passthrough 0`、`fastboot oem noavb-orange 1` 会被拒绝；`LoadImageAndAuth()` 返回 `EFI_SECURITY_VIOLATION`，`ShouldStripFirstStageAvb()` 恒为 `FALSE`，`fastboot getvar noavb-supported` 返回 `no`。
    - `LoadImageAvb2Passthrough()` 通过 `LoadImageNoAuth()` 加载尾随或 `fastboot boot` 传入的无签名 `boot.img`、`vendor_boot` 与 `dtbo`，跳过 KeyMint/SPU/FRS/Milestone 二次注入，并原样合并透传原厂 ABL 的 FDT、cmdline 与 bootconfig，保留 `boot.img` cmdline 中的宽容参数以兼容 DSU 测试。

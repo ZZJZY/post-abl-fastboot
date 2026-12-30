@@ -118,9 +118,8 @@ int main(void)
     char cfg_file[PATH_MAX];
     snprintf(cfg_file, sizeof(cfg_file), "%s/config.conf", td);
     pabld_load_config_from_path(cfg_file); /* missing -> defaults */
-    assert(pabld_cfg()->pinned_count == 2);
+    assert(pabld_cfg()->pinned_count == 1);
     assert(strcmp(pabld_cfg()->pinned[0].part_base, "abl") == 0);
-    assert(strcmp(pabld_cfg()->pinned[1].part_base, "xbl") == 0);
     assert(pabld_cfg()->check_oem_pubkey == 1);
     assert(pabld_cfg()->ksud_patch_ota == 1);
 

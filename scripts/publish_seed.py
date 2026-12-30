@@ -252,18 +252,14 @@ def trigger_cloud_build(device_spec: str) -> None:
         "gh",
         "workflow",
         "run",
-        "build.yml",
+        "build-firmware.yml",
         "-f",
         f"devices={device_spec}",
-        "-f",
-        "create_draft_release=false",
-        "-f",
-        "sync_update_json=false",
     ]
     if origin:
         cmd.extend(["--repo", f"{origin[0]}/{origin[1]}"])
-    run_checked(cmd, step_name=f"Triggering cloud build workflow for {device_spec}")
-    print("[publish_seed] Check run status with: gh run list --workflow build.yml --limit 5")
+    run_checked(cmd, step_name=f"Triggering cloud firmware build workflow for {device_spec}")
+    print("[publish_seed] Check run status with: gh run list --workflow build-firmware.yml --limit 5")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -317,7 +313,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--trigger-build",
         action="store_true",
-        help="After uploading, trigger `gh workflow run build.yml` for this device (no draft release)",
+        help="After uploading, trigger `gh workflow run build-firmware.yml` for this device (firmware only)",
     )
     parser.add_argument(
         "--dry-run",
@@ -450,7 +446,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Asset:         {upload_asset} ({upload_size_mib:.2f} MiB)")
             print(f"SHA-256:       {upload_sha256}")
             print(f"SHA256SUMS:    {'skip' if args.skip_sha256sums else f'update {SHA256SUMS_ASSET}'}")
-            print(f"Cloud build:   {'trigger build.yml' if args.trigger_build else 'skip'}")
+            print(f"Cloud build:   {'trigger build-firmware.yml' if args.trigger_build else 'skip'}")
             print("=========================")
 
             if args.dry_run:

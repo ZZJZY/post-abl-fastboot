@@ -361,9 +361,8 @@ def verify_universal_core(
     vcfg = cfg["verify"]
     sec_tok = (vcfg.get("sec_finder_token") or "PakalaSecFinder").encode("ascii")
     stage_token = ROOT / "emergencyunlockplz"
-    assert stage_token.is_file(), "Missing AOSP fastboot stage token helper file"
-    assert stage_token.read_bytes() == b"emergencyunlockplz", (
-        "emergencyunlockplz must contain exactly 18 ASCII bytes without a trailing newline"
+    assert not stage_token.exists(), (
+        "Legacy emergencyunlockplz stage token file must not exist"
     )
 
     assert sec_tok in pei_pe, f"{img_path.name}: PeiUniCore missing {sec_tok!r}"
@@ -633,7 +632,7 @@ def verify_universal_core(
         "fsg".encode("utf-16le") + b"\x00\x00",
         "mibib".encode("utf-16le") + b"\x00\x00",
         b"oem allow-rpmb-operations\x00",
-        b"oem unlock-go\x00",
+        b"oem toggle-oem-unlock\x00",
         b"oem rpmb-info\x00",
         b"oem clearindex\x00",
         b"oem toggle-log-display\x00",
@@ -852,10 +851,10 @@ def verify_universal_core(
             b"[Fastboot] Flashing Unlock is not allowed (FRP=%u, status=%r)\n",
             b"allow-rpmb-operations\x00",
             b"allow-rpmb-operations: 1 (volatile)\x00",
-            b"emergencyunlockplz\x00",
-            b"Usage: fastboot oem unlock-go\x00",
-            b"Device already unlocked\x00",
-            b"Stage emergencyunlockplz first\x00",
+            b"Usage: fastboot oem toggle-oem-unlock <0|1>\x00",
+            b"oem-unlock: 1 (persistent)\x00",
+            b"oem-unlock: 0 (persistent)\x00",
+            b"Failed to read FRP allow-unlock: %r\x00",
             b"Failed to persist FRP allow-unlock: %r\x00",
             b"Usage: fastboot oem rpmb-info [all]\x00",
             b"devinfo_source: %a\x00",
@@ -905,6 +904,8 @@ def verify_universal_core(
             b"Cleared rollback indices: 0..31\x00",
             b"rollback-index:\x00",
             b"  Zero RPMB rollback_index[0..31] (needs RPMB gate)\x00",
+            b"Usage: fastboot oem toggle-oem-unlock <0|1>\x00",
+            b"Failed to persist FRP allow-unlock: %r\x00",
         ):
             assert rpmb_dead not in ll_pe, (
                 f"{img_path.name}: non-NO_AVB LinuxLoader unexpectedly compiled RPMB string {rpmb_dead!r}"
@@ -977,6 +978,10 @@ def verify_universal_core(
         b"Error in GPT header, GUID is not match!\n",
         b"oem allow-dangerous-commands\x00",
         b"allow-dangerous-commands\x00",
+        b"emergencyunlockplz\x00",
+        b"oem unlock-go\x00",
+        b"Usage: fastboot oem unlock-go\x00",
+        b"Stage emergencyunlockplz first\x00",
         b"Fetch is not allowed in Lock State\x00",
         b"Fastboot boot command is not available in locked device",
         b"ramoops.mem_address=0xf3000000",

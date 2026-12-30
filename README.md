@@ -11,6 +11,9 @@
 >
 > 电池安全警告：不充分的温控和充电设置可能导致意外伤害或者设备掉电，请勿在无人看管时长期令设备处于 PABL-FB 或在 PABL-FB 充电！
 
+> [!IMPORTANT]
+> 不支持 OPPO/OnePlus/realme 设备，它们的 NO_AVB 路径依旧引用 VBData 结构体，造成空指针解引用，整机会直接崩溃，然后由看门狗重启。
+
 ## 支持设备与适配状态
 
 | 设备档案 | 机型与代号 | SoC 平台 | 状态 |
@@ -43,7 +46,7 @@
   - 支持按 UFS LUN 刷入分区表（`fastboot flash partition:<LUN>`，默认不擦除 LUN 数据）
   - `fastboot fetch` 导出设备物理分区和逻辑分区（实验性）
   - 支持 `fastboot boot` 从内存引导二进制
-  - `fastboot stage emergencyunlockplz` + `fastboot oem unlock-go` 可帮助在设备变砖时解锁 Bootloader 自救
+  - `fastboot oem toggle-oem-unlock <0|1>` 可双向切换 FRP 允许解锁开关，配合 `fastboot flashing unlock` 解锁或保护 Bootloader
 - NO_AVB 高级支持：
   - 通过 `fastboot boot` 或尾随的  `kernel_boot` 引导内核
   - 查询或清零 RPMB 回滚索引（具体风险请先评估相关说明）
@@ -67,87 +70,7 @@
 
 ## 快速开始
 
-本节指导你从零安装 PABL-FB。
-
-> [!CAUTION]
-> 在同系统版本与安全补丁级别下，从原厂 Android 刷入本固件以及后续恢复完整原厂引导与分区表均已实机验证支持双向保留用户数据，即使系统更新覆盖了 PABL-FB 也不会导致数据丢失；操作前仍建议自行备份重要个人数据。
->
-> 操作前必须先备份原厂 `boot` 分区，并尽可能完成关键分区全量备份。
->
-> 推荐能够自由使用 EDL 功能的用户刷入。使用 Fastboot （仅针对解锁 Bootloader 的用户）或者在 Android 世界写入可能产生意外的行为，甚至导致永久黑砖。你已经被警告过了。
-
-### 刷入镜像
-
-使用 EDL 刷入：
-
-1. 刷入当前活动插槽的 `boot`
-2. 修补 GPT4 的主分区表：
-   - 根据工具不同，该分区表可能显示为 LUN4 的 `PrimaryGPT` 或者直接显示 `gpt_main4`，先将它读出。
-   - 使用随附的 `scripts/gpt_tool.py`（`noavb-rename` 模式）将 `vbmeta_a` 重命名为 `xbmeta_a`（并设回非活动 TypeGUID），如有 `pvmfw` 系列分区则将 `pvmfw_a`、`pvmfw_b` 分别重命名为 `qvmfw_a`、`qvmfw_b`；该零空洞布局可直接安全配合原厂 Fastboot 或 EDL 刷入（不再建议直接删除分区表项）。
-   - 保存修补后的分区表文件并重新通过 EDL 或原厂 Fastboot（`fastboot flash partition:4`）刷入。
-   - 若你此前已使用旧版删分区打洞布局，升级新版 PABL-FB 或 OTA Bridge 模块时可通过 `customize.sh` 自动备份并迁移，或手动运行 `pabld migrate-gpt --apply` / `fastboot oem migrate-gpt` 完成无损升级。
-3. （可选）如果你的设备的当前系统版本不支持 NO_AVB，则需要更换固件分区：
-   - 下载一个老版本刷机包，建议使用 2026 年 2 月之前发布的线刷包
-   - 提取其中的 `abl` （可能是 `abl.img` 或 `abl.elf`）和 `xbl`（可能是 `xbl.img` 或 `xbl_s.melf`）并通过 EDL 刷入活动插槽。
-
-### 启动到 PABL-FB
-
-用你的 EDL 工具重启到系统。开箱的默认设置是启动到 PABL-FB，以便你快速验证刷入是否成功、NO_AVB 是否正常工作。
-
-如果刷入成功，应当看到设备出现下面的行为：
-
-1. 显示 Logo 时闪过加载提示语：
-  ![加载提示语](docs/assets/pabl_execution_indicator.png)
-2. 首次启动会默认以简体中文弹出非商业许可协议提示页（支持中/英切换，同意条款需等待 10 秒倒计时）；同意后即可进入正常主界面（界面语言遵循持久化设置），如不同意可进入「仅限恢复原厂模式」（继承许可协议页当前语言，免关键分区门控放行 `partition:4`、`abl`、`xbl` 与 `raw_boot` 刷回原厂，并支持随时重读条款或关机）。
-3. 接受条款后，在 20s 内进入类似下面的界面：
-  ![首次启动 PABL-FB 时的界面](docs/assets/pabl_first_boot.png)
-
-如果你看到设备出现了黄色的报错和寄存器转储，说明：
-
-1. 可能遇到了偶发竞态条件，可强制复位（一般是按住电源和音量下）尝试再加载一次。小米设备会在遇到异常时自动重置。
-2. 如果问题依旧，可能是当前固件组合不支持 NO_AVB 启动状态，或者刷入的分区表未被正确修补。
-
-### 刷入尾随内核
-
-为了启动到 Android，必须提供一个可用的 ACK 作为尾随内核，建议直接使用刚才备份的内核。
-
-> [!TIP]
-> 尾随内核（Trailing Kernel）
-> 
-> PABL-FB 使用设备的 `boot` 分区存放它本身，对于一个 96 MiB 大小的 `boot` 分区，在刷入 PABL-FB 后，其内部的结构是这样的：
->
-> ![刷入 PABL-FB 后的 boot 分区结构示意图](docs/assets/boot_partition_layout_zh_cn.png)
->
-> PABL-FB 能够跳转加载偏移后的内核。
-
-从上面的示意图不难看出，可以使用两种命令刷入尾随内核：
-
-```shell
-fastboot flash boot path/to/your/kernel/image.img # 兼容名称，自动检测活动插槽，也可以添加插槽后缀，例如 boot_a
-
-fastboot flash kernel_boot path/to/your/kernel/image.img # PABL-FB 名称，自动检测活动插槽，也可以添加插槽后缀，例如 kernel_boot_a
-```
-
-> [!note]
-> 如果手动指定刷入的插槽，则在目标插槽没有安装 PABL-FB 时刷入操作会失败。
-
-### 切换启动系统
-
-刷入内核后，你已经可以通过 Reboot 菜单重启到 Android 测试了。但是当前设置下，你每次重启设备时启动到的的默认操作系统还是开箱调试配置 PABL-FB。因此请从下方方法中选择一个，将首选启动系统切换为 Android。（当然，如果你需要引导 ESP，也可以测试 ESP 选项）
-
-- 使用电脑：执行命令 `fastboot oem set-primary-boot android`
-- 使用 PABL-FB：在主界面选择 `PABL Settings`（`PABL 设置`）进入设置页，选中首项 `Primary Boot OS`（`默认启动系统`）并按电源键切换，直到磁贴状态显示为 `Android (Trailing Boot)`
-
-![引导操作系统为 Android 的 PABL-FB 界面](docs/assets/primary_boot_os_android.png)
-
-### 安装附加模块
-
-为了保证**全量和增量 OTA 都能够正确执行**，必须使用 KernelSU 或同系列管理器（例如 [SukiSU Nova](https://github.com/SukiSU-Nova/SukiSU-Nova)）获取 Root 权限，并安装配套的 OTA Bridge 模块。
-
-模块已设计为不需要元模块的形式，并附带一个 WebUI 管理面板。安装模块后建议执行一次全量 OTA 以便模块准备好进行增量 OTA。如果你无法安装全量 OTA，可以访问 WebUI 或使用命令行选项固定原厂版本的 `abl`、`xbl` 和 `boot`。若刷入了关闭引导校验的移植或自改 ROM，也可在 WebUI 中一键重建 VBHash 引导摘要并保留现有用户数据。
-
-> [!tip]
-> 模块默认将自动还原备份的原厂 `init_boot`，并利用 `ksud` 在 OTA 后完成对目标插槽 `init_boot` 的修补。如果你更希望手动实现这一点，可以在 WebUI 中关闭该选项。
+从零准备受支持固件、读出并修补 LUN4 分区表、备份关键数据、刷入 PABL-FB 与尾随内核、配置启动目标与 GREEN/ORANGE 模式以及从 PABL-FB 恢复原厂的完整指引，请参阅 [快速开始指南](docs/quick-start.md)。
 
 ## 更新 PABL-FB
 
@@ -187,10 +110,10 @@ python3 scripts/verify_rebuilt_images.py --device-spec sm8750/lenovo-tb522
 
 项目的所有底层技术细节、命令用法与编译刷入说明已按类别整理至 `docs/` 目录：
 
+- [快速开始指南](docs/quick-start.md)：从准备受支持固件、读出并修补 LUN4 分区表、备份关键数据、原厂 Fastboot 刷入、阅读许可协议、刷入尾随内核、浏览菜单与调整 GREEN/ORANGE 启动模式到从 PABL-FB 恢复原厂的完整入门指引。
 - [新设备适配完整指南](docs/adaptation/new-device-guide.md)：新机型解包、内存映射、DXE 补丁逆向、声明式建档与 OTA 桥接配置全流程。
 - [联想设备适配速查](docs/adaptation/lenovo.md)：联想机型能力开关矩阵（含 TB522FU 与 TB710FU 差异）、DXE 适配要点与校验命令。
 - [小米设备适配速查](docs/adaptation/xiaomi.md)：Xiaomi 15 Pro（`haotian`）、Xiaomi 15（`dada`）、Redmi K90 Ultra（`warsaw`）与 Xiaomi 12S（`mayfly`，非 NO_AVB 参考实现）的内存映射、电量计与 DXE 补丁及实机验证记录。
-- [一加设备适配速查](docs/adaptation/oneplus.md)：适配文档骨架。
 - [平台适配与底层补丁](docs/platform-adaptation.md)：内存映射、高分屏帧缓冲适配、Post-ABL DXE 驱动补丁与多硅片厂商解耦架构。
 - [启动流程、菜单与分区状态管理](docs/boot-and-partition-management.md)：BDS 启动链路、PMIC 定向重启、`misc` 持久化标志、VerifiedBoot 状态与 A/B 槽位保护。
 - [`misc` 分区布局与空间规划](docs/misc-partition-layout.md)：`misc` 分区完整字节偏移映射表、各 PABL-FB 结构体内部保留空间、剩余容量统计与新增功能分配核查清单。
