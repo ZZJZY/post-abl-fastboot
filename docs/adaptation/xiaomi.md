@@ -13,6 +13,7 @@
 - Xiaomi Pad 8 Pro（`sm8750/xiaomi-piano`）
 - Xiaomi MIX Flip 2（`sm8750/xiaomi-bixi`）
 - Xiaomi 12S（`sm8475/xiaomi-mayfly`）
+- Redmi K70（`sm8550/xiaomi-vermeer`）
 
 的硬件规格、内存窗口、Post-ABL DXE 兼容性补丁细节、OTA 映射与验证清单。
 
@@ -20,6 +21,22 @@
 
 除平板设备 Xiaomi Pad 8 Pro（`sm8750/xiaomi-piano`，保持默认 `0`）外，以下全部小米手机机型均已启用 `PcdPablTopSafeAreaPx = 120` 顶部安全区（`verify.top_safe_area_px: 120`）以规避居中挖孔摄像头。
 
+- `sm8550/xiaomi-vermeer`（Redmi K70 / `vermeer` / 型号 `23113RKC6C`，SM8550 / `KailuaPkg`）：
+  - 详细构建记录见 [Redmi K70 适配说明](xiaomi-vermeer.md)。
+  - 锁定 HyperOS `OS3.0.308.0.WNKCNXM`（Android 16）单一原厂固件基线；`uefi.elf`、`vendor_boot.img` 与 Android DTB 的 SHA-256 均锁定在 `config/devices/sm8550/xiaomi-vermeer.json`。
+  - 已实现（本地早期构建在设备所有者的 K70 上完成过伪回锁安装、`NO_AVB GREEN / Locked` 冷启动、尾随内核与 L1 补丁刷写测试）：
+    - PABL-FB 菜单与 USB Fastboot
+    - Post-ABL 尾随内核引导与 NO_AVB 伪回锁流程
+    - `1440x3200` 显示适配（`PcdPablEarlyVerboseScreenLog = FALSE`，避免早期串口日志叠加到 Redmi logo）
+    - 36 字节开源 `ACPI/DSDT.aml` 头部桩与 72 字节空 Linux FDT 占位桩
+    - `KailuaPkg` SM8550 内存映射 / 平台配置覆盖层
+    - 7 个 Post-ABL DXE 补丁（`ClockDxe`、`PmicDxe`、`SPMIDxe`、`UFSDxe`、`UsbConfigDxe`、`QcomChargerDxeLA`、`QcomWDogDxe`）
+    - BootImg v4 输出（`uefi_vermeer_nosb_v4.img`）。
+  - 验证状态：
+    - 在最新上游 main 上使用 `OS3.0.308.0.WNKCNXM` 解压目录执行统一 `extract_dxe.py`：66 个原厂 DXE（7 个按配置修改并校验）、54 个 RawFiles 与 vendor_boot DTB 均通过基线校验。
+    - `bash scripts/build.sh --target sm8550/xiaomi-vermeer --clean` 构建成功；`verify_rebuilt_images.py --device-spec sm8550/xiaomi-vermeer` 输出 `ALL VERIFICATION CHECKS PASSED.`。
+    - OS3.0.308 的 Android DTB 根型号为 `Qualcomm Technologies, Inc. Kalama v2 SoC`（`vendor_boot.img` 内 8 个 FDT 中的目标项），锁定 SHA-256 为 `9a069ce411e3ceb51a386a43411719d40048af0f3361bb7b42bb51bd400fb707`。
+    - 本仓库基于最新 main 的最终镜像待设备所有者真机复核；本地早期构建的伪回锁、NO_AVB、尾随内核与 USB Fastboot 实测记录见 PR 描述。
 - `sm8750/xiaomi-haotian`（Xiaomi 15 Pro / `haotian` / 内部代号 `O2`，SM8750 / `PakalaPkg`）：
   - 锁定 HyperOS `OS3.0.3.0.WOBCNXM`（Android 16）单一原厂固件基线提取构建并在 HyperOS 4（`OS4.0.5.0.XOBCN`）真机上完成实测验证。
   - 已实现：
@@ -378,7 +395,7 @@ Redmi K90 Ultra（`warsaw` / `OS4.0.8.0.XHPCNXM`）实机运行记录：
 
 ## 构建与校验命令
 
-构建 `xiaomi-haotian`（锁定基线 `OS3.0.3.0.WOBCNXM`）、`xiaomi-dada`（锁定基线 `OS4.0.5.0.XOCCNXM`）、`xiaomi-warsaw`（锁定基线 `OS4.0.8.0.XHPCNXM`）、`xiaomi-bixi`（锁定基线 `OS4.0.4.0.XOHCNXM`）与 `xiaomi-mayfly`（锁定基线 `FACTORY-MAYFLY-22.06.22_12.0`）前，需使用统一提取脚本 `scripts/extract_dxe.py` 从对应版本的本地原厂 `.tgz` 压缩线刷包、已解压目录或最小种子包严格按配置文件固定偏移提取并修补所需 DXE、`RawFiles` 及 Android 设备树产物（36 字节开源 `ACPI/DSDT.aml` 桩与 72 字节空 Linux FDT 桩已在 `src_overlay/` 中直接提供）。脚本会自动通过 `tar` 流式提前截断读取 `uefi.elf` 与 `vendor_boot.img`（无需解压 10+ GiB 的 `super.img` 与整包文件夹），并将产物保留在本地未追踪的 `extracted/<soc>/<device>/` 目录作为加速编译中间件（传入非基线版本固件包会立即因输入/补丁后 SHA-256 不匹配报错退出）：
+构建 `xiaomi-haotian`（锁定基线 `OS3.0.3.0.WOBCNXM`）、`xiaomi-dada`（锁定基线 `OS4.0.5.0.XOCCNXM`）、`xiaomi-warsaw`（锁定基线 `OS4.0.8.0.XHPCNXM`）、`xiaomi-bixi`（锁定基线 `OS4.0.4.0.XOHCNXM`）、`xiaomi-mayfly`（锁定基线 `FACTORY-MAYFLY-22.06.22_12.0`）与 `xiaomi-vermeer`（锁定基线 `OS3.0.308.0.WNKCNXM`）前，需使用统一提取脚本 `scripts/extract_dxe.py` 从对应版本的本地原厂 `.tgz` 压缩线刷包、已解压目录或最小种子包严格按配置文件固定偏移提取并修补所需 DXE、`RawFiles` 及 Android 设备树产物（36 字节开源 `ACPI/DSDT.aml` 桩与 72 字节空 Linux FDT 桩已在 `src_overlay/` 中直接提供）。脚本会自动通过 `tar` 流式提前截断读取 `uefi.elf` 与 `vendor_boot.img`（无需解压 10+ GiB 的 `super.img` 与整包文件夹），并将产物保留在本地未追踪的 `extracted/<soc>/<device>/` 目录作为加速编译中间件（传入非基线版本固件包会立即因输入/补丁后 SHA-256 不匹配报错退出）：
 
 ```powershell
 # 直接传入未解压的原厂 .tgz 线刷包（也兼容传入已解压目录、最小种子包或 --firmware-dir）
@@ -387,6 +404,7 @@ python scripts\extract_dxe.py --device sm8750/xiaomi-dada --firmware <path_to_da
 python scripts\extract_dxe.py --device sm8750/xiaomi-warsaw --firmware <path_to_warsaw_images_OS4.0.8.0.XHPCNXM.tgz> --skip-if-cached
 python scripts\extract_dxe.py --device sm8750/xiaomi-bixi --firmware <path_to_bixi_images_OS4.0.4.0.XOHCNXM.tgz> --skip-if-cached
 python scripts\extract_dxe.py --device sm8475/xiaomi-mayfly --firmware <path_to_FACTORY-MAYFLY-22.06.22_12.0> --skip-if-cached
+python scripts\extract_dxe.py --device sm8550/xiaomi-vermeer --firmware <path_to_vermeer_images_OS3.0.308.0.WNKCNXM.tgz> --skip-if-cached
 
 # 或使用通用归档提取工具单独从 .tgz 中秒级提取所需原始镜像（--print-cmd 可打印原生 tar -xzf 命令）
 python scripts\firmware_archive.py --archive <path_to_xiaomi_fastboot_rom.tgz> --out-dir extracted_rom_min --preset dxe
@@ -412,6 +430,9 @@ bash scripts/build.sh --target sm8750/xiaomi-bixi
 
 # Xiaomi 12S (mayfly)
 bash scripts/build.sh --target sm8475/xiaomi-mayfly
+
+# Redmi K70 (vermeer)
+bash scripts/build.sh --target sm8550/xiaomi-vermeer
 ```
 
 ```powershell
@@ -420,6 +441,7 @@ python scripts\verify_rebuilt_images.py --device-spec sm8750/xiaomi-dada
 python scripts\verify_rebuilt_images.py --device-spec sm8750/xiaomi-warsaw
 python scripts\verify_rebuilt_images.py --device-spec sm8750/xiaomi-bixi
 python scripts\verify_rebuilt_images.py --device-spec sm8475/xiaomi-mayfly
+python scripts\verify_rebuilt_images.py --device-spec sm8550/xiaomi-vermeer
 ```
 
 ## Redmi Turbo 4 Pro（`sm8735/xiaomi-onyx`）专项说明
