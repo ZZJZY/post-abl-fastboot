@@ -525,7 +525,7 @@
 
 <div id="console_panel_settings" class="console-tabpanel" role="tabpanel" aria-labelledby="console_tab_settings" data-tab-panel="settings">
 <div class="box pabl-feature-box">
-  <h2 data-i18n="splash.title">Boot Prompt (PABL-FB)</h2>
+  <h2 data-i18n="splash.title">Boot Display (PABL-FB)</h2>
   <div class="row">
     <label for="cfg_boot_splash" data-i18n="splash.modeLabel">Boot Prompt Style</label>:
     <select id="cfg_boot_splash" onchange="renderBootSplashHint()">
@@ -538,6 +538,12 @@
   <div id="cfg_boot_splash_hint" class="row warn" style="display:none;font-size:12px;margin-top:4px;"></div>
   <div id="cfg_boot_splash_unsupported" class="row err" style="display:none;font-size:12px;margin-top:4px;" data-i18n="splash.unsupportedPassthrough">
     Unavailable on AVB2 Passthrough devices.
+  </div>
+  <div class="row" style="margin-top:8px;padding-top:8px;border-top:1px solid #d0d0d0;">
+    <label><input type="checkbox" id="cfg_screen_log" checked onchange="saveScreenLogDisplay(this.checked)"> <b data-i18n="earlyLog.label">Early Screen Log</b></label>
+    <div style="margin-top:4px;font-size:11px;color:#555;" data-i18n="earlyLog.desc">
+      Show logs on screen during early UEFI boot and between exiting PABL-FB GUI and Linux kernel handoff (equivalent to oem toggle-log-display &lt;0|1&gt;).
+    </div>
   </div>
 </div>
 
@@ -811,6 +817,7 @@ var gFlashing = false;
 var gRebooting = false;
 var gPolicyBusy = false;
 var gBootSplashBusy = false;
+var gScreenLogBusy = false;
 var gPluginInstallBusy = false;
 var gUpdateBusy = false;
 var gInitPromise = null;
@@ -1662,6 +1669,7 @@ function renderState() {
   renderKsuBanner();
   renderVbhStatus();
   renderBootSplashUi();
+  renderScreenLogUi();
   emitPablSnapshot();
 }
 
@@ -1759,6 +1767,55 @@ async function saveBootSplashMode(explicitMode) {
   } finally {
     gBootSplashBusy = false;
     renderBootSplashUi();
+    emitPablSnapshot();
+  }
+}
+
+function getScreenLogEnabledState() {
+  if (gState && typeof gState.screen_log_display === "boolean") {
+    return gState.screen_log_display;
+  }
+  return true;
+}
+
+function renderScreenLogUi() {
+  var cb = document.getElementById("cfg_screen_log");
+  if (cb) {
+    cb.checked = getScreenLogEnabledState();
+    cb.disabled = gScreenLogBusy;
+  }
+}
+
+async function saveScreenLogDisplay(explicitEnabled) {
+  if (gScreenLogBusy) {
+    renderScreenLogUi();
+    return;
+  }
+  var enabled;
+  if (explicitEnabled !== undefined && explicitEnabled !== null) {
+    enabled = !!explicitEnabled;
+  } else {
+    var cb = document.getElementById("cfg_screen_log");
+    enabled = cb ? !!cb.checked : true;
+  }
+  gScreenLogBusy = true;
+  renderScreenLogUi();
+  emitPablSnapshot();
+  setMsgKey("earlyLog.msgSaving", null, "");
+  try {
+    await runPabld("screen-log-set " + shQuote(enabled ? "1" : "0"));
+    if (!gState) gState = {};
+    gState.screen_log_display = enabled;
+    if (enabled) {
+      setMsgKey("earlyLog.msgSavedOn", null, "ok");
+    } else {
+      setMsgKey("earlyLog.msgSavedOff", null, "ok");
+    }
+  } catch (e) {
+    setMsgKey("earlyLog.msgFailed", { error: e.message }, "err");
+  } finally {
+    gScreenLogBusy = false;
+    renderScreenLogUi();
     emitPablSnapshot();
   }
 }
@@ -4267,6 +4324,8 @@ function getPablSnapshot() {
       ? normalizeBootSplashMode(gState.boot_splash_mode, !(gState.boot_splash_supported === false))
       : 0,
     bootSplashSupported: !(gState && gState.boot_splash_supported === false),
+    screenLogBusy: gScreenLogBusy,
+    screenLogDisplay: getScreenLogEnabledState(),
     pluginInstallBusy: gPluginInstallBusy,
     pluginToggleBusy: hasAnyPluginTogglePending(),
     pluginPendingMap: buildPluginPendingMap(),
@@ -4426,6 +4485,7 @@ window.PablApp = {
   flashAk3Unified: flashAk3Unified,
   savePolicyConfig: savePolicyConfig,
   setBootSplashMode: saveBootSplashMode,
+  setScreenLogDisplay: saveScreenLogDisplay,
   capturePinnedNow: capturePinnedNow,
   restoreInitBootNow: restoreInitBootNow,
   importImageUnified: importImageUnified,

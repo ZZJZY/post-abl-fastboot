@@ -186,6 +186,25 @@ ToggleBootSplashMode (VOID)
 }
 
 STATIC VOID
+ToggleScreenLogDisplay (VOID)
+{
+  EFI_STATUS Status;
+  BOOLEAN    NewState = !IsScreenLogDisplayEnabled ();
+
+  Status = SetScreenLogDisplayEnabled (NewState);
+  if (EFI_ERROR (Status)) {
+    DEBUG ((EFI_D_ERROR,
+            "ToggleScreenLogDisplay: persist to misc failed: %r\n",
+            Status));
+    return;
+  }
+
+  DEBUG ((EFI_D_WARN,
+          "[Fastboot] Early screen log display set to %u (persistent)\n",
+          NewState ? 1U : 0U));
+}
+
+STATIC VOID
 SwitchToAlternateSlotAndReboot (VOID)
 {
   Slot CurrentSlot = GetCurrentSlotSuffix ();
@@ -231,6 +250,10 @@ VOID ExitMenuKeysDetection (VOID)
 
     /* Show boot logo */
     RestoreBootLogoBitBuffer ();
+
+    /* Lift temporary GUI suppression so bare FbCon obeys DisableScreenLog
+     * between PABL-FB GUI exit and Linux Kernel Handoff. */
+    SetScreenLogTemporarySuppress (FALSE);
   }
 }
 
@@ -497,6 +520,11 @@ UpdateDeviceStatus (OPTION_MENU_INFO *MsgInfo, INTN Reason)
   case TOGGLE_BOOT_SPLASH:
     mWaitForKeyRelease = TRUE;
     ToggleBootSplashMode ();
+    RefreshFastbootMenuLanguage ();
+    return;
+  case TOGGLE_SCREEN_LOG:
+    mWaitForKeyRelease = TRUE;
+    ToggleScreenLogDisplay ();
     RefreshFastbootMenuLanguage ();
     return;
   case TOGGLE_UI_LANGUAGE:

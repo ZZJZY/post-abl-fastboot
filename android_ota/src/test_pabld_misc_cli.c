@@ -130,6 +130,28 @@ int main(void)
     assert(pabld_read_misc_cfg_path(misc_f, &mcfg, &state, err, sizeof(err)) == 0);
     assert(state == PABL_CFG_STATE_VALID && mcfg.boot_splash_mode == PABL_BOOT_SPLASH_EXECUTING);
 
+    char *sl_set0[]    = { "pabld", "screen-log-set", "0", "--misc-file", misc_f, NULL };
+    char *sl_set1[]    = { "pabld", "screen-log-set", "1", "--misc-file", misc_f, NULL };
+    char *sl_set_off[] = { "pabld", "screen-log-set", "off", "--misc-file", misc_f, NULL };
+    char *sl_set_on[]  = { "pabld", "screen-log-set", "on", "--misc-file", misc_f, NULL };
+    char *sl_bad[]     = { "pabld", "screen-log-set", "invalid", "--misc-file", misc_f, NULL };
+    char *sl_missing[] = { "pabld", "screen-log-set", "--misc-file", misc_f, NULL };
+    assert(pabld_cmd_screen_log_set(ARGC_OF(sl_bad), sl_bad) != 0);
+    assert(pabld_cmd_screen_log_set(ARGC_OF(sl_missing), sl_missing) != 0);
+    assert(pabld_cmd_screen_log_set(ARGC_OF(sl_set0), sl_set0) == 0);
+    assert(pabld_read_misc_cfg_path(misc_f, &mcfg, &state, err, sizeof(err)) == 0);
+    assert(state == PABL_CFG_STATE_VALID && mcfg.disable_screen_log == 1U);
+    assert(mcfg.one_shot_action == PABL_ONESHOT_FASTBOOT_MENU);
+    assert(pabld_cmd_screen_log_set(ARGC_OF(sl_set1), sl_set1) == 0);
+    assert(pabld_read_misc_cfg_path(misc_f, &mcfg, &state, err, sizeof(err)) == 0);
+    assert(state == PABL_CFG_STATE_VALID && mcfg.disable_screen_log == 0U);
+    assert(pabld_cmd_screen_log_set(ARGC_OF(sl_set_off), sl_set_off) == 0);
+    assert(pabld_read_misc_cfg_path(misc_f, &mcfg, &state, err, sizeof(err)) == 0);
+    assert(state == PABL_CFG_STATE_VALID && mcfg.disable_screen_log == 1U);
+    assert(pabld_cmd_screen_log_set(ARGC_OF(sl_set_on), sl_set_on) == 0);
+    assert(pabld_read_misc_cfg_path(misc_f, &mcfg, &state, err, sizeof(err)) == 0);
+    assert(state == PABL_CFG_STATE_VALID && mcfg.disable_screen_log == 0U);
+
     assert(pabld_read_misc_rtc_anchor_path(misc_f, &mrtc, &state, err, sizeof(err)) == 0);
     assert(state == PABL_RTC_STATE_VALID && mrtc.anchor_rtc_raw == 777777U);
     assert(pabld_read_misc_update_hint_path(misc_f, &mhint, &state, err, sizeof(err)) == 0);

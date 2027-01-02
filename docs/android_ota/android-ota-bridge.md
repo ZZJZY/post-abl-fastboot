@@ -141,7 +141,7 @@ PABL-FB 占用了物理 `boot_<slot>` 前端 8 MiB - 4 KiB 与 `0x7FF000` 的 PA
 - 支持多语言切换（`i18n.js` 按需加载 `locales/en.js` 与 `locales/zh-CN.js`，支持跟随系统 `auto` 并与 `config.conf` 中的 `locale` 双向同步，启动时优先采用 `config.conf` 显式值），命令执行优先通过 `ksu.spawn()` 在后台异步运行（仅在旧版管理器缺失 `ksu.spawn` 时回退 `ksu.exec()`），避免阻塞 WebView UI 线程；启动与变更后刷新通过单次 `pabld webui-init --json`（含 `vbh` 与可选 `--include-status`）合并获取状态，连续切换多个插件启停开关时经防抖合并为单次 `pabld plugins batch --json`，守护进程侧同步支持 `RELOAD_ASYNC` 防抖合并与单连接 `BATCH` 协议。
 - 在线刷入 PABL-FB 前段时严格校验设备 `aliases` 匹配与 64 位 SHA-256，由 `pabld fetch-url` 流式下载（绕过 WebView CORS，支持继承反代前缀），先写非活动槽再写活动槽并保留 `0x7FF000` `PABT` 元数据；双主题更新页仅在检测到高于当前版本的 PABL-FB 更新或选定本地固件镜像后才展示对应刷入选项、目标槽位策略与刷入日志。
 - 本地镜像与插件选择统一使用 `pabld list-dir` 单层浏览弹窗（绕过 FUSE，直读 `/data/media/0`）与 SAF `stage-b64` stdin 流式上传。
-- 支持策略配置、`misc+0x1000` 开机提示枚举切换（运行横幅 / 5 秒阻塞状态提示 / 不显示；AVB2 Passthrough 自动禁用状态提示项）、原厂 `init_boot` 影子导出、镜像导入、移植/自改 ROM 的 VBHash 一键重建与备份还原，以及插件管理（安装/启停/配置/沙箱 `<iframe srcdoc>` 页面）。
+- 支持策略配置、`misc+0x1000` 开机提示枚举切换（运行横幅 / 5 秒阻塞状态提示 / 不显示；AVB2 Passthrough 自动禁用状态提示项）、显示早期日志开关（等效于 `oem toggle-log-display <0|1>`，控制 UEFI 启动早期及退出 PABL-FB 界面至内核交接前的日志是否上屏）、原厂 `init_boot` 影子导出、镜像导入、移植/自改 ROM 的 VBHash 一键重建与备份还原，以及插件管理（安装/启停/配置/沙箱 `<iframe srcdoc>` 页面）。
 - 首次打开弹出带 10 秒倒计时的非商业许可声明弹窗；顶部提示横幅在 `ksud_restore_init_boot` 开启时显示。
 - 当检测到当前活动槽位未安装 PABL-FB 时，Console 与 Miuix 双主题 WebUI 均会在顶部显示显著告警横幅（区分双槽位均未安装与仅非活动槽位存在两种情况），并隐藏重启进入 PABL-FB、更新检查/在线与本地刷入、OTA/Root/Recovery 设置、VBHash 修复、插件管理与状态诊断等其他功能入口，仅保留基础设备与槽位状态、刷新按钮、语言/主题外观切换及软件声明入口。
 

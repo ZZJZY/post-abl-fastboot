@@ -450,6 +450,14 @@
     "en": "None",
     "zh": "不显示"
   },
+  "STR_GUI_SET_SCREEN_LOG": {
+    "en": "Early Screen Log",
+    "zh": "显示早期日志"
+  },
+  "STR_GUI_DESC_SET_SCREEN_LOG_FMT": {
+    "en": "Show early UEFI & pre-kernel handoff logs on screen (Current: %a)",
+    "zh": "控制 UEFI 启动早期与退出界面后、进入内核前的日志是否上屏（当前: %a）"
+  },
   "STR_UNLOCK_P1": {
     "en": "\n\nBy unlocking the bootloader, you will be able to install custom operating system on this phone. A custom OS is not subject to the same level of testing as the original OS, and can cause your phone and installed applications to stop working properly.\n",
     "zh": "\n\n解锁 Bootloader 后，您将可以在此设备上安装第三方操作系统。第三方系统未经过与原厂系统同等标准的测试，可能导致设备及已安装应用无法正常工作。\n"

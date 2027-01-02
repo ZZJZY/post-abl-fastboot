@@ -70,6 +70,7 @@
 | `pabld update-hint-clear [--misc-file <path>]` | 清零 `misc+0x2000` 更新提示结构体并回读验证。 |
 | `pabld sync-rtc-anchor [--force] [--misc-file <path>]` | 将硬件 RTC 原始计数、系统 UTC 与本地时区偏移写入 `misc+0x2100`（`PABL_RTC_ANCHOR`）；开机完成与关机退出前自动执行，偏差 <= 60 秒且时区未变时默认跳过以减少擦写。 |
 | `pabld boot-splash-set <executing\|state-warn\|none\|0\|1\|2> [--force] [--misc-file <path>]` | 以 4 KiB RMW 与 CRC32 回读校验更新 `misc+0x1000` 中的开机提示枚举（`0`/`executing` 为运行横幅，`1`/`state-warn` 为 5 秒阻塞 `GREEN STATE` / `ORANGE STATE` 提示，`2`/`none`/`off` 为不显示；检测到 AVB2 Passthrough 时仅拒绝设为 `1`，仍支持在 `0` 与 `2` 之间切换）。 |
+| `pabld screen-log-set <0\|1\|off\|on> [--misc-file <path>]` | 以 4 KiB RMW 与 CRC32 回读校验更新 `misc+0x1000` 中的早期日志屏显开关（`1`/`on` 写入 `disable_screen_log=0`，`0`/`off` 写入 `disable_screen_log=1`），作用等效于 `fastboot oem toggle-log-display <0\|1>`，用于控制 UEFI 启动早期及退出 PABL-FB 界面后、进入 Linux 内核交接前的裸 `FbCon` 日志是否上屏。 |
 
 ## 插件与块设备原语
 
