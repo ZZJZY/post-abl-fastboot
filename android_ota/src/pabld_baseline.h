@@ -3,12 +3,35 @@
 
 #include "common.h"
 
+#include <limits.h>
 #include <stddef.h>
 #include <stdint.h>
 
 #ifdef __cplusplus
 extern "C" {
 #endif
+
+#define PABL_DRAIN_STATE_READY          "ready"
+#define PABL_DRAIN_STATE_ACTIVE         "active"
+#define PABL_DRAIN_STATE_MATCHES_DEVICE "matches_device"
+#define PABL_DRAIN_STATE_STALE_FP       "stale_fp"
+#define PABL_DRAIN_STATE_PLUGIN_MANAGED "plugin_managed"
+#define PABL_DRAIN_STATE_INVALID        "invalid"
+
+typedef struct {
+    char    part_base[32];
+    char    stock_path[PATH_MAX];
+    char    stock_sha256[65];
+    uint8_t stock_sha_bytes[32];
+    int     stock_ok;
+    int     stock_clean;
+    int     fp_mismatch;
+    int     part_exists;
+    int     shadow_active;
+    int     matches_device;
+    char    state[32];
+    char    reason[160];
+} pabld_drain_shadow_info_t;
 
 /* Baseline & pinned metadata persistence */
 void pabld_write_baseline_meta_at(const char *stock_dir, int slot,
@@ -22,6 +45,25 @@ int  pabld_read_baseline_meta(int slot,
                               char *out_state, size_t s_sz,
                               char *out_src, size_t src_sz,
                               char *out_fp, size_t fp_sz);
+int  pabld_seal_pending_baseline_fingerprint_at(const char *stock_dir, int slot,
+                                                const char *live_fp);
+int  pabld_seal_pending_baseline_fingerprint(int slot);
+int  pabld_baseline_fp_is_mismatched(const char *meta_fp, const char *live_fp);
+size_t pabld_prune_unpinned_stock_slot_at(const char *stock_dir, int slot,
+                                          const char *const *pinned_names,
+                                          size_t pinned_cnt);
+size_t pabld_scan_unpinned_stock_slot_at(const char *stock_dir,
+                                         const char *pinned_dir,
+                                         int slot,
+                                         const char *const *pinned_names,
+                                         size_t pinned_cnt,
+                                         const char *live_fp_opt,
+                                         int fast_sidecar,
+                                         pabld_drain_shadow_info_t *out,
+                                         size_t max_out);
+int  pabld_read_drain_state_for_part_at(const char *state_path, const char *part_base,
+                                        char *out_state, size_t state_sz,
+                                        char *out_loop, size_t loop_sz);
 
 void pabld_write_pinned_meta_at(const char *pinned_dir, const char *source, int captured_slot);
 void pabld_write_pinned_meta(const char *source, int captured_slot);

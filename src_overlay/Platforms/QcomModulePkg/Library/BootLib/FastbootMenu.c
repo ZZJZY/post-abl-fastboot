@@ -534,6 +534,18 @@ RefreshFastbootRegionInfo (VOID)
 }
 
 VOID
+RefreshFastbootRpmbInfo (VOID)
+{
+  if (!IsEnableDisplayMenuFlagSupported () ||
+      !mFastbootMenuVisible ||
+      (gMenuInfo.Info.MenuType != DISPLAY_MENU_FASTBOOT)) {
+    return;
+  }
+
+  RefreshFastbootRpmbSubmenu (&gMenuInfo);
+}
+
+VOID
 RefreshFastbootSuperInfo (VOID)
 {
   if (!IsEnableDisplayMenuFlagSupported () ||

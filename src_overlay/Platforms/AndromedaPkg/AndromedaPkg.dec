@@ -107,6 +107,7 @@
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferWidth|1350|UINT32|0x0000a401
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferHeight|1800|UINT32|0x0000a402
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferPixelBpp|32|UINT32|0x0000a403
+  gAndromedaPkgTokenSpaceGuid.PcdMipiAutoRefreshRegOffset|0x0|UINT32|0x0000a404
 
   # UART
   gAndromedaPkgTokenSpaceGuid.PcdUartSerialBase|0x0098C000|UINT32|0x0000a501

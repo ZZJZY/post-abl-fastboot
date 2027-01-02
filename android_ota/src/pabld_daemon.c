@@ -575,6 +575,9 @@ static void handle_boot_completed_once(void)
             pabld_log_msg("INFO", "Queued boot notification: LUN4 GPT migration completed");
         }
         int active_slot = pabld_ota_get_active_slot();
+        if (active_slot == 0 || active_slot == 1) {
+            (void)pabld_seal_pending_baseline_fingerprint(active_slot);
+        }
         int active_has_pabl = (active_slot == 0 || active_slot == 1)
                                   ? pabld_probe_slot_has_pabl(NULL, pabld_slot_suffix(active_slot), NULL, NULL)
                                   : 0;

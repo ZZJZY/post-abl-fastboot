@@ -26,6 +26,7 @@
   UefiDriverEntryPoint
   BaseMemoryLib
   DebugLib
+  IoLib
   CacheMaintenanceLib
   FrameBufferBltLib
   PcdLib
@@ -38,6 +39,7 @@
 [FixedPcd]
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferWidth
   gAndromedaPkgTokenSpaceGuid.PcdMipiFrameBufferHeight
+  gAndromedaPkgTokenSpaceGuid.PcdMipiAutoRefreshRegOffset
 
 [Guids]
   gEfiMdeModulePkgTokenSpaceGuid

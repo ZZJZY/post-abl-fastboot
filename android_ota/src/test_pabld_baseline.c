@@ -243,6 +243,110 @@ int main(void)
     assert(pabld_verify_optional_sha256_sidecar(pabl_fb_path, verify_sha, err, sizeof(err)) == 0);
     assert(memcmp(pabl_sha, verify_sha, 32) == 0);
 
+    /* 7. Baseline fingerprint sealing, drain-only unpinned shadow scan & target stale pruning */
+    assert(pabld_baseline_fp_is_mismatched("vendor/v1:15", "vendor/v1:15") == 0);
+    assert(pabld_baseline_fp_is_mismatched("vendor/v1:15", "vendor/v2:15") == 1);
+    assert(pabld_baseline_fp_is_mismatched("ota_pending", "vendor/v1:15") == 0);
+    assert(pabld_baseline_fp_is_mismatched("unknown", "vendor/v1:15") == 0);
+    assert(pabld_baseline_fp_is_mismatched("vendor/v1:15", "unknown") == 0);
+    assert(pabld_baseline_fp_is_mismatched(NULL, "vendor/v1:15") == 0);
+
+    char slot_b_d[PATH_MAX];
+    snprintf(slot_b_d, sizeof(slot_b_d), "%s/slot_b", stock_d);
+    assert(pabld_mkdir_p(slot_b_d, 0700) == 0);
+    pabld_write_baseline_meta_at(stock_d, 1, "CLEAN", "ota_auto_archive", "ota_pending");
+    assert(pabld_seal_pending_baseline_fingerprint_at(stock_d, 1, "unknown") == 0);
+    assert(pabld_seal_pending_baseline_fingerprint_at(stock_d, 1, "vendor/v2:15") == 1);
+    assert(pabld_read_baseline_meta_at(stock_d, 1, st, sizeof(st), src, sizeof(src), fp, sizeof(fp)) == 0);
+    assert(strcmp(st, "CLEAN") == 0 && strcmp(src, "ota_auto_archive") == 0 && strcmp(fp, "vendor/v2:15") == 0);
+    /* Already sealed -> idempotent no-op */
+    assert(pabld_seal_pending_baseline_fingerprint_at(stock_d, 1, "vendor/v3:15") == 0);
+    assert(pabld_read_baseline_meta_at(stock_d, 1, st, sizeof(st), src, sizeof(src), fp, sizeof(fp)) == 0);
+    assert(strcmp(fp, "vendor/v2:15") == 0);
+    /* Never seal DIRTY baseline */
+    pabld_write_baseline_meta_at(stock_d, 1, "DIRTY", "manual", "ota_pending");
+    assert(pabld_seal_pending_baseline_fingerprint_at(stock_d, 1, "vendor/v2:15") == 0);
+
+    /* Unpinned drain scan on slot_a: abl is pinned, xbl & recovery are unpinned */
+    char stock_xbl[PATH_MAX], pinned_xbl[PATH_MAX], stock_boot[PATH_MAX], stock_ib[PATH_MAX];
+    char bad_slot_img[PATH_MAX], orphan_dtbo_sc[PATH_MAX];
+    snprintf(stock_xbl, sizeof(stock_xbl), "%s/xbl.img", slot_a_d);
+    snprintf(pinned_xbl, sizeof(pinned_xbl), "%s/xbl.img", pinned_d);
+    snprintf(stock_boot, sizeof(stock_boot), "%s/boot.img", slot_a_d);
+    snprintf(stock_ib, sizeof(stock_ib), "%s/init_boot.img", slot_a_d);
+    snprintf(bad_slot_img, sizeof(bad_slot_img), "%s/xbl_a.img", slot_a_d);
+    snprintf(orphan_dtbo_sc, sizeof(orphan_dtbo_sc), "%s/dtbo.img.sha256", slot_a_d);
+    write_blob_with_sidecar(stock_abl, clean_bytes, sizeof(clean_bytes));
+    write_blob_with_sidecar(stock_xbl, clean_bytes, sizeof(clean_bytes));
+    write_blob_with_sidecar(pinned_xbl, noavb_bytes, sizeof(noavb_bytes));
+    write_blob_with_sidecar(stock_rec, clean_bytes, sizeof(clean_bytes));
+    write_blob_with_sidecar(stock_boot, clean_bytes, sizeof(clean_bytes));
+    write_blob_with_sidecar(stock_ib, clean_bytes, sizeof(clean_bytes));
+    write_blob_with_sidecar(bad_slot_img, clean_bytes, sizeof(clean_bytes));
+    assert(pabld_write_kv_meta(orphan_dtbo_sc, "deadbeef\n") == 0);
+    pabld_write_baseline_meta_at(stock_d, 0, "CLEAN", "ota_auto_archive", "vendor/v1:15");
+
+    const char *pinned_only_abl[] = { "abl" };
+    pabld_drain_shadow_info_t drains[8];
+    size_t dcnt = pabld_scan_unpinned_stock_slot_at(
+        stock_d, pinned_d, 0, pinned_only_abl, 1, "vendor/v1:15", 0, drains, 8);
+    assert(dcnt == 2);
+    assert(strcmp(drains[0].part_base, "recovery") == 0 && drains[0].stock_clean == 1 &&
+           drains[0].fp_mismatch == 0 && strcmp(drains[0].state, PABL_DRAIN_STATE_READY) == 0);
+    assert(strcmp(drains[1].part_base, "xbl") == 0 && drains[1].stock_clean == 1 &&
+           drains[1].fp_mismatch == 0 && strcmp(drains[1].state, PABL_DRAIN_STATE_READY) == 0);
+
+    /* Fingerprint mismatch marks all unpinned candidates stale_fp */
+    dcnt = pabld_scan_unpinned_stock_slot_at(
+        stock_d, pinned_d, 0, pinned_only_abl, 1, "vendor/v9:16", 0, drains, 8);
+    assert(dcnt == 2);
+    assert(drains[0].fp_mismatch == 1 && drains[0].stock_clean == 0 &&
+           strcmp(drains[0].state, PABL_DRAIN_STATE_STALE_FP) == 0);
+    assert(drains[1].fp_mismatch == 1 && drains[1].stock_clean == 0 &&
+           strcmp(drains[1].state, PABL_DRAIN_STATE_STALE_FP) == 0);
+
+    /* Dirty unpinned xbl (matches pinned NO_AVB) is rejected while clean recovery stays ready */
+    write_blob_with_sidecar(stock_xbl, noavb_bytes, sizeof(noavb_bytes));
+    dcnt = pabld_scan_unpinned_stock_slot_at(
+        stock_d, pinned_d, 0, pinned_only_abl, 1, "vendor/v1:15", 0, drains, 8);
+    assert(dcnt == 2);
+    assert(strcmp(drains[0].part_base, "recovery") == 0 && drains[0].stock_clean == 1 &&
+           strcmp(drains[0].state, PABL_DRAIN_STATE_READY) == 0);
+    assert(strcmp(drains[1].part_base, "xbl") == 0 && drains[1].stock_clean == 0 &&
+           strcmp(drains[1].state, PABL_DRAIN_STATE_INVALID) == 0 &&
+           strstr(drains[1].reason, "DIRTY") != NULL);
+
+    /* Prune stale unpinned stock archives (keeps abl, boot, init_boot, baseline.meta) */
+    size_t pruned = pabld_prune_unpinned_stock_slot_at(stock_d, 0, pinned_only_abl, 1);
+    assert(pruned == 2);
+    assert(access(stock_abl, F_OK) == 0);
+    assert(access(stock_boot, F_OK) == 0);
+    assert(access(stock_ib, F_OK) == 0);
+    assert(access(bmeta, F_OK) == 0);
+    assert(access(stock_xbl, F_OK) != 0);
+    assert(access(stock_rec, F_OK) != 0);
+    assert(access(orphan_dtbo_sc, F_OK) != 0);
+    char xbl_sc[PATH_MAX], rec_sc[PATH_MAX];
+    snprintf(xbl_sc, sizeof(xbl_sc), "%s.sha256", stock_xbl);
+    snprintf(rec_sc, sizeof(rec_sc), "%s.sha256", stock_rec);
+    assert(access(xbl_sc, F_OK) != 0 && access(rec_sc, F_OK) != 0);
+
+    /* Drain runtime state file parser */
+    char dstate_f[PATH_MAX];
+    snprintf(dstate_f, sizeof(dstate_f), "%s/drain_shadows.state", td);
+    assert(pabld_write_kv_meta(dstate_f,
+                               "xbl active /dev/block/loop12\n"
+                               "recovery matches_device -\n"
+                               "dtbo stale_fp -\n") == 0);
+    char ds_st[32], ds_lp[96];
+    assert(pabld_read_drain_state_for_part_at(dstate_f, "xbl", ds_st, sizeof(ds_st), ds_lp, sizeof(ds_lp)) == 0);
+    assert(strcmp(ds_st, "active") == 0 && strcmp(ds_lp, "/dev/block/loop12") == 0);
+    assert(pabld_read_drain_state_for_part_at(dstate_f, "recovery", ds_st, sizeof(ds_st), ds_lp, sizeof(ds_lp)) == 0);
+    assert(strcmp(ds_st, "matches_device") == 0 && ds_lp[0] == '\0');
+    assert(pabld_read_drain_state_for_part_at(dstate_f, "dtbo", ds_st, sizeof(ds_st), ds_lp, sizeof(ds_lp)) == 0);
+    assert(strcmp(ds_st, "stale_fp") == 0 && ds_lp[0] == '\0');
+    assert(pabld_read_drain_state_for_part_at(dstate_f, "nonexistent", ds_st, sizeof(ds_st), ds_lp, sizeof(ds_lp)) != 0);
+
     rm_rf_simple(td);
     printf("test_pabld_baseline: ALL PASSED\n");
     return 0;

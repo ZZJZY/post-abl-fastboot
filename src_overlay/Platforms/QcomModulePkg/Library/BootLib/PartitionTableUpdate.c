@@ -1347,6 +1347,152 @@ PatchGpt (UINT8 *Gpt,
   return SUCCESS;
 }
 
+STATIC CONST EFI_GUID mPablInactiveTypeGuid = {
+  0x77036cd4, 0x03d5, 0x42bb, { 0x8e, 0xd1, 0x37, 0xe5, 0xa8, 0x8b, 0xaa, 0x34 }
+};
+
+STATIC VOID
+GptEntryNameToAscii (CONST UINT8 *Entry, CHAR8 *Out, UINTN OutSz)
+{
+  UINTN Idx;
+  UINTN Pos = 0;
+
+  if ((Entry == NULL) || (Out == NULL) || (OutSz == 0)) {
+    return;
+  }
+  for (Idx = 0; (Idx < 36U) && ((Pos + 1U) < OutSz); Idx++) {
+    UINT16 Ch = (UINT16)Entry[56U + (Idx * 2U)] |
+                ((UINT16)Entry[56U + (Idx * 2U) + 1U] << 8);
+    if (Ch == 0U) {
+      break;
+    }
+    Out[Pos++] = (Ch < 0x80U) ? (CHAR8)Ch : '?';
+  }
+  Out[Pos] = '\0';
+}
+
+STATIC EFI_STATUS
+ValidateGptAbBootability (CONST UINT8 *Entries,
+                          UINT32 MaxPtCnt,
+                          UINT32 PartEntrySz,
+                          BOOLEAN EraseLun,
+                          CHAR8 *ErrMsg OPTIONAL,
+                          UINTN ErrMsgSize)
+{
+  CONST UINT8 *BootA = NULL;
+  CONST UINT8 *BootB = NULL;
+  CONST UINT8 *TargetEntry = NULL;
+  UINT32 i;
+  UINT64 AbMask;
+  UINT64 AttrA;
+  UINT64 AttrB;
+  UINT64 AbA;
+  UINT64 AbB;
+  UINT64 PrioA;
+  UINT64 PrioB;
+  UINT64 RetryA;
+  UINT64 RetryB;
+  BOOLEAN ActiveA;
+  BOOLEAN ActiveB;
+  BOOLEAN OkA;
+  BOOLEAN OkB;
+  BOOLEAN UnbootA;
+  BOOLEAN UnbootB;
+  BOOLEAN BootableA;
+  BOOLEAN BootableB;
+
+  if ((Entries == NULL) || (MaxPtCnt == 0) ||
+      (PartEntrySz < PARTITION_ENTRY_SIZE)) {
+    return EFI_SUCCESS;
+  }
+
+  for (i = 0; i < MaxPtCnt; i++) {
+    CONST UINT8 *Entry = Entries + ((UINTN)i * PartEntrySz);
+    CHAR8 Name[40];
+
+    if (IsGptEntryUnused (Entry)) {
+      continue;
+    }
+
+    GptEntryNameToAscii (Entry, Name, sizeof (Name));
+    if (AsciiStrCmp (Name, "boot_a") == 0) {
+      BootA = Entry;
+    } else if (AsciiStrCmp (Name, "boot_b") == 0) {
+      BootB = Entry;
+    }
+  }
+
+  if ((BootA == NULL) || (BootB == NULL) || EraseLun) {
+    return EFI_SUCCESS;
+  }
+
+  AbMask = (0xFFULL << PART_ATT_PRIORITY_BIT);
+  AttrA = GET_LLWORD_FROM_BYTE (BootA + ATTRIBUTE_FLAG_OFFSET);
+  AttrB = GET_LLWORD_FROM_BYTE (BootB + ATTRIBUTE_FLAG_OFFSET);
+  AbA = AttrA & AbMask;
+  AbB = AttrB & AbMask;
+
+  if ((AbA == 0ULL) && (AbB == 0ULL)) {
+    DEBUG ((EFI_D_ERROR,
+            "WriteGpt: refusing factory GPT with zeroed A/B boot attrs\n"));
+    SetGptErrMsg (ErrMsg, ErrMsgSize,
+                  "Refusing factory GPT with zeroed A/B boot attrs; run gpt_tool.py --slot <a|b> --fastboot-both");
+    return EFI_VOLUME_CORRUPTED;
+  }
+
+  PrioA = (AttrA & PART_ATT_PRIORITY_VAL) >> PART_ATT_PRIORITY_BIT;
+  PrioB = (AttrB & PART_ATT_PRIORITY_VAL) >> PART_ATT_PRIORITY_BIT;
+  RetryA = (AttrA & PART_ATT_MAX_RETRY_COUNT_VAL) >> PART_ATT_MAX_RETRY_CNT_BIT;
+  RetryB = (AttrB & PART_ATT_MAX_RETRY_COUNT_VAL) >> PART_ATT_MAX_RETRY_CNT_BIT;
+  ActiveA = (AttrA & PART_ATT_ACTIVE_VAL) != 0ULL;
+  ActiveB = (AttrB & PART_ATT_ACTIVE_VAL) != 0ULL;
+  OkA = (AttrA & PART_ATT_SUCCESSFUL_VAL) != 0ULL;
+  OkB = (AttrB & PART_ATT_SUCCESSFUL_VAL) != 0ULL;
+  UnbootA = (AttrA & PART_ATT_UNBOOTABLE_VAL) != 0ULL;
+  UnbootB = (AttrB & PART_ATT_UNBOOTABLE_VAL) != 0ULL;
+  BootableA = (!UnbootA) && (PrioA > 0ULL) && (OkA || (RetryA > 0ULL));
+  BootableB = (!UnbootB) && (PrioB > 0ULL) && (OkB || (RetryB > 0ULL));
+
+  if ((!BootableA) && (!BootableB)) {
+    DEBUG ((EFI_D_ERROR,
+            "WriteGpt: refusing GPT with no bootable A/B slot (a=0x%lx b=0x%lx)\n",
+            AttrA, AttrB));
+    SetGptErrMsg (ErrMsg, ErrMsgSize,
+                  "Refusing GPT with no bootable A/B slot");
+    return EFI_VOLUME_CORRUPTED;
+  }
+
+  if (ActiveA && ActiveB) {
+    DEBUG ((EFI_D_ERROR,
+            "WriteGpt: refusing GPT with both boot_a and boot_b active\n"));
+    SetGptErrMsg (ErrMsg, ErrMsgSize,
+                  "Refusing GPT with both boot_a and boot_b marked active");
+    return EFI_VOLUME_CORRUPTED;
+  }
+
+  if (ActiveA && BootableA) {
+    TargetEntry = BootA;
+  } else if (ActiveB && BootableB) {
+    TargetEntry = BootB;
+  } else if (BootableA && BootableB) {
+    TargetEntry = (PrioA >= PrioB) ? BootA : BootB;
+  } else if (BootableA) {
+    TargetEntry = BootA;
+  } else {
+    TargetEntry = BootB;
+  }
+
+  if (CompareMem (TargetEntry, &mPablInactiveTypeGuid, sizeof (EFI_GUID)) == 0) {
+    DEBUG ((EFI_D_ERROR,
+            "WriteGpt: refusing GPT where active boot slot has INACTIVE TypeGUID\n"));
+    SetGptErrMsg (ErrMsg, ErrMsgSize,
+                  "Refusing GPT: active boot slot has INACTIVE TypeGUID");
+    return EFI_VOLUME_CORRUPTED;
+  }
+
+  return EFI_SUCCESS;
+}
+
 STATIC EFI_STATUS
 WriteGpt (INT32 Lun,
           UINT32 Sz,
@@ -1660,6 +1806,16 @@ WriteGpt (INT32 Lun,
     DEBUG ((EFI_D_ERROR, "Failed to patch GPT\n"));
     SetGptErrMsg (ErrMsg, ErrMsgSize, "GPT patch or bounds/overlap check failed");
     Status = EFI_VOLUME_CORRUPTED;
+    goto Exit;
+  }
+
+  Status = ValidateGptAbBootability (WorkBuf + (2 * BlkSz),
+                                     PrimaryHeaderData.MaxPtCnt,
+                                     PrimaryHeaderData.PartEntrySz,
+                                     EraseLun,
+                                     ErrMsg,
+                                     ErrMsgSize);
+  if (EFI_ERROR (Status)) {
     goto Exit;
   }
 
@@ -2679,35 +2835,12 @@ typedef struct {
   CHAR8  NextName[40];
 } PABL_GPT_GAP_INFO;
 
-STATIC CONST EFI_GUID mPablInactiveTypeGuid = {
-  0x77036cd4, 0x03d5, 0x42bb, { 0x8e, 0xd1, 0x37, 0xe5, 0xa8, 0x8b, 0xaa, 0x34 }
-};
 STATIC CONST EFI_GUID mPablPvmfwATypeGuid = {
   0xf26e5b94, 0x3eec, 0x489e, { 0xbd, 0xda, 0x0f, 0xfe, 0x33, 0xab, 0x82, 0xa8 }
 };
 STATIC CONST EFI_GUID mPablPvmfwBTypeGuid = {
   0x6e5554c2, 0xeaf7, 0x4e75, { 0xbf, 0x14, 0xba, 0x2e, 0x3c, 0xc1, 0x3d, 0x3c }
 };
-
-STATIC VOID
-GptEntryNameToAscii (CONST UINT8 *Entry, CHAR8 *Out, UINTN OutSz)
-{
-  UINTN Idx;
-  UINTN Pos = 0;
-
-  if ((Entry == NULL) || (Out == NULL) || (OutSz == 0)) {
-    return;
-  }
-  for (Idx = 0; (Idx < 36U) && ((Pos + 1U) < OutSz); Idx++) {
-    UINT16 Ch = (UINT16)Entry[56U + (Idx * 2U)] |
-                ((UINT16)Entry[56U + (Idx * 2U) + 1U] << 8);
-    if (Ch == 0U) {
-      break;
-    }
-    Out[Pos++] = (Ch < 0x80U) ? (CHAR8)Ch : '?';
-  }
-  Out[Pos] = '\0';
-}
 
 STATIC VOID
 SetGptEntryAsciiName (UINT8 *Entry, CONST CHAR8 *AsciiName)

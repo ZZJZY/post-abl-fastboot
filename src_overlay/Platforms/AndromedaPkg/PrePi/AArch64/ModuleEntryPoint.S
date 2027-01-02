@@ -78,8 +78,24 @@ _SetupPrimaryCoreStack:
   ldr x0, =FixedPcdGet32(PcdPrePiStackBase)     /* Stack base arg0 */
   ldr x1, =FixedPcdGet32(PcdPrePiStackSize)     /* Stack size arg1 */
 
-  /* Zero Init stack */
+  /* Clean+invalidate any residual stock-ABL cache lines in the PrePi stack
+     before writing zeros with MMU/D-Cache off (prevents stale cache hits when
+     MemoryPeim() later enables MMU + D-Cache). */
   add x2, x0, x1         /* End of Stack */
+  mov x3, x0             /* Stack Base */
+  mrs x4, ctr_el0
+  ubfx x4, x4, #16, #4
+  mov x5, #4
+  lsl x4, x5, x4         /* D-cache line size in bytes */
+
+_FlushStackCache:
+  dc  civac, x3
+  add x3, x3, x4
+  cmp x3, x2
+  b.lo _FlushStackCache
+  dsb sy
+
+  /* Zero Init stack */
   mov x3, x0             /* Stack Base */
 
   mov v4.d[0], xzr
@@ -99,7 +115,10 @@ _ClearStack:
 _EnableCache:
   bl ASM_PFX(ArmDisableDataCache)
   bl ASM_PFX(ArmEnableInstructionCache)
-  bl ASM_PFX(ArmEnableDataCache)
+  /* Leave D-Cache disabled until MemoryPeim()/ArmConfigureMmu() enables MMU +
+     D-Cache together. Enabling D-Cache here causes CEntryPoint/ArmPlatformInitialize
+     to allocate PrePi stack lines under EL2 stage-2 before PrePi.c disables D-Cache
+     without flushing, resulting in stale stack/HOB reads after MMU enable. */
 
 _PrepareArguments:
   mov   x0, x10

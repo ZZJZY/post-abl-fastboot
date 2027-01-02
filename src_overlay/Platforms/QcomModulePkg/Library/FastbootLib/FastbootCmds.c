@@ -281,9 +281,6 @@ STATIC FASTBOOT_CMD *cmdlist;
 STATIC UINT32 IsAllowUnlock;
 STATIC BOOLEAN mAllowRpmbOperations = FALSE;
 STATIC CHAR8 TermsStatusVarStr[16] = "accepted";
-#ifdef ENABLE_UPDATE_PARTITIONS_CMDS
-STATIC CONST CHAR8 mEmergencyUnlockStageMagic[] = "emergencyunlockplz";
-#endif
 
 STATIC BOOLEAN
 IsRpmbOperationAllowed (VOID)
@@ -2230,6 +2227,57 @@ FastbootGptInfoCallback (IN CONST CHAR8 *Info)
   }
 }
 
+STATIC VOID
+SyncUfsBootLunAfterGptUpdate (INT32 FlashedLun)
+{
+  CHAR8 BootDeviceType[BOOT_DEV_NAME_SIZE_MAX];
+  BOOLEAN BootPtnUpdated = FALSE;
+  Slot CurSlot = {{0}};
+  UINT32 DesiredBootLun = 0;
+  UINT32 UfsBootLun = 0;
+  UINT32 OldBootLun = 0;
+  CHAR8 Msg[MAX_RSP_SIZE];
+
+  GetRootDeviceType (BootDeviceType, BOOT_DEV_NAME_SIZE_MAX);
+  if (AsciiStrnCmp (BootDeviceType, "UFS", AsciiStrLen ("UFS")) != 0) {
+    return;
+  }
+
+  IsBootPtnUpdated (FlashedLun, &BootPtnUpdated);
+  if (!BootPtnUpdated || !PartitionHasMultiSlot (L"boot")) {
+    return;
+  }
+
+  CurSlot = GetCurrentSlotSuffix ();
+  if (StrCmp (CurSlot.Suffix, L"_a") == 0) {
+    DesiredBootLun = 0x1;
+  } else if (StrCmp (CurSlot.Suffix, L"_b") == 0) {
+    DesiredBootLun = 0x2;
+  } else {
+    return;
+  }
+
+  if (EFI_ERROR (UfsGetSetBootLun (&UfsBootLun, TRUE))) {
+    return;
+  }
+
+  if (UfsBootLun != DesiredBootLun) {
+    OldBootLun = UfsBootLun;
+    UfsBootLun = DesiredBootLun;
+    if (!EFI_ERROR (UfsGetSetBootLun (&UfsBootLun, FALSE))) {
+      AsciiSPrint (Msg, sizeof (Msg),
+                   "PABL-FB: synced UFS Boot LUN %u -> %u (active slot %s)",
+                   OldBootLun, DesiredBootLun, CurSlot.Suffix);
+      FastbootGptInfoCallback (Msg);
+    }
+  } else {
+    AsciiSPrint (Msg, sizeof (Msg),
+                 "PABL-FB: UFS Boot LUN %u matches active slot %s",
+                 UfsBootLun, CurSlot.Suffix);
+    FastbootGptInfoCallback (Msg);
+  }
+}
+
 STATIC BOOLEAN
 IsDualSlotAbTarget (IN CONST CHAR16 *PartitionName,
                     OUT CHAR16 *SlotAName,
@@ -2413,16 +2461,65 @@ FlashPartitionTarget (IN CHAR16 *PartitionName,
   return EFI_SUCCESS;
 }
 
+/* PABL-FB relies on a specific stock ABL (NoAvbLoadReqImage). Plain flash/erase
+ * of abl* is skipped so stock flashing scripts can run unmodified; raw_abl*
+ * bypasses the protection and maps to the real abl target.
+ */
+STATIC BOOLEAN
+IsAblProtectedTargetAscii (IN CONST CHAR8 *Name)
+{
+  if (Name == NULL) {
+    return FALSE;
+  }
+
+  return (BOOLEAN)((AsciiStriCmp (Name, "abl") == 0) ||
+                   (AsciiStriCmp (Name, "abl_a") == 0) ||
+                   (AsciiStriCmp (Name, "abl_b") == 0) ||
+                   (AsciiStriCmp (Name, "abl_ab") == 0));
+}
+
+STATIC BOOLEAN
+ParseRawAblTargetAscii (
+  IN  CONST CHAR8 *Name,
+  OUT CHAR8       *Out,
+  IN  UINTN       OutSize
+  )
+{
+  CONST CHAR8 *RealName;
+
+  if ((Name == NULL) || (Out == NULL) || (OutSize == 0)) {
+    return FALSE;
+  }
+
+  if (AsciiStriCmp (Name, "raw_abl") == 0) {
+    RealName = "abl";
+  } else if (AsciiStriCmp (Name, "raw_abl_a") == 0) {
+    RealName = "abl_a";
+  } else if (AsciiStriCmp (Name, "raw_abl_b") == 0) {
+    RealName = "abl_b";
+  } else if (AsciiStriCmp (Name, "raw_abl_ab") == 0) {
+    RealName = "abl_ab";
+  } else {
+    return FALSE;
+  }
+
+  if (AsciiStrLen (RealName) + 1 > OutSize) {
+    return FALSE;
+  }
+  AsciiStrCpyS (Out, OutSize, RealName);
+  return TRUE;
+}
+
 /* Handle Flash Command */
 STATIC VOID
 CmdFlash (IN CONST CHAR8 *arg, IN VOID *data, IN UINT32 sz)
 {
   EFI_STATUS Status = EFI_SUCCESS;
   CHAR16 PartitionName[MAX_GPT_NAME_SIZE];
+  CHAR8 AblBypassName[MAX_GPT_NAME_SIZE];
   CHAR16 SlotNames[2][MAX_GPT_NAME_SIZE];
   CHAR16 *Token = NULL;
   LunSet = FALSE;
-  UINT32 UfsBootLun = 0;
   CHAR8 BootDeviceType[BOOT_DEV_NAME_SIZE_MAX];
   /* For partition info */
   EFI_BLOCK_IO_PROTOCOL *BlockIo = NULL;
@@ -2446,6 +2543,28 @@ CmdFlash (IN CONST CHAR8 *arg, IN VOID *data, IN UINT32 sz)
     return;
   }
   AsciiStrToUnicodeStrS (arg, PartitionName, MAX_GPT_NAME_SIZE);
+
+  if (IsAblProtectedTargetAscii (arg)) {
+    DEBUG ((EFI_D_WARN,
+            "PABL-FB: abl flash skipped (protected), target=%a\n", arg));
+    FastbootInfo ("INFO: abl flash skipped (protected), returning OKAY");
+    WaitForTransferComplete ();
+    FastbootOkay ("");
+    goto out;
+  }
+
+  if (ParseRawAblTargetAscii (arg, AblBypassName, sizeof (AblBypassName))) {
+    AsciiSPrint (FlashResultStr, sizeof (FlashResultStr),
+                 "INFO: raw_abl bypassing protection, writing real %a",
+                 AblBypassName);
+    DEBUG ((EFI_D_WARN,
+            "PABL-FB: raw_abl bypassing protection, writing real %a\n",
+            AblBypassName));
+    FastbootInfo (FlashResultStr);
+    WaitForTransferComplete ();
+    arg = AblBypassName;
+    AsciiStrToUnicodeStrS (arg, PartitionName, MAX_GPT_NAME_SIZE);
+  }
 
   DeclinedRestoreExempt = IsLicenseTermsDeclined () &&
                           IsDeclinedRestoreFlashTargetAscii (arg);
@@ -2746,14 +2865,8 @@ CmdFlash (IN CONST CHAR8 *arg, IN VOID *data, IN UINT32 sz)
   if ((!StrnCmp (PartitionName, L"partition", StrLen (L"partition"))) ||
        ((!StrnCmp (PartitionName, L"mibib", StrLen (L"mibib"))) &&
        (!AsciiStrnCmp (BootDeviceType, "NAND", AsciiStrLen ("NAND"))))) {
-    if (!AsciiStrnCmp (BootDeviceType, "UFS", AsciiStrLen ("UFS"))) {
-      UfsGetSetBootLun (&UfsBootLun, TRUE); /* True = Get */
-      if (UfsBootLun != 0x1) {
-        UfsBootLun = 0x1;
-        UfsGetSetBootLun (&UfsBootLun, FALSE); /* False = Set */
-      }
-    } else if (!AsciiStrnCmp (BootDeviceType, "EMMC", AsciiStrLen ("EMMC")) ||
-               !AsciiStrnCmp (BootDeviceType, "NVME", AsciiStrLen ("NVME"))) {
+    if (!AsciiStrnCmp (BootDeviceType, "EMMC", AsciiStrLen ("EMMC")) ||
+        !AsciiStrnCmp (BootDeviceType, "NVME", AsciiStrLen ("NVME"))) {
       Lun = NO_LUN;
       LunSet = FALSE;
     }
@@ -2797,8 +2910,10 @@ CmdFlash (IN CONST CHAR8 *arg, IN VOID *data, IN UINT32 sz)
       if (Status == EFI_SUCCESS) {
         Status = ReenumeratePartTable ();
         if (Status == EFI_SUCCESS) {
+          SyncUfsBootLunAfterGptUpdate (Lun);
           InvalidateSuperPartitionCache ();
           RefreshFastbootSuperInfo ();
+          RefreshTrailingBootVars ();
           FastbootOkay ("");
           goto out;
         }
@@ -2906,6 +3021,7 @@ CmdErase (IN CONST CHAR8 *arg, IN VOID *data, IN UINT32 sz)
   CHAR16 SlotSuffix[MAX_SLOT_SUFFIX_SZ];
   BOOLEAN MultiSlotBoot = PartitionHasMultiSlot (L"boot");
   CHAR16 PartitionName[MAX_GPT_NAME_SIZE];
+  CHAR8 AblBypassName[MAX_GPT_NAME_SIZE];
   CHAR8 EraseResultStr[MAX_RSP_SIZE] = "";
   VirtualAbMergeStatus SnapshotMergeStatus;
 
@@ -2917,6 +3033,27 @@ CmdErase (IN CONST CHAR8 *arg, IN VOID *data, IN UINT32 sz)
   }
   AsciiStrToUnicodeStrS (arg, PartitionName, MAX_GPT_NAME_SIZE);
 
+  if (IsAblProtectedTargetAscii (arg)) {
+    DEBUG ((EFI_D_WARN,
+            "PABL-FB: abl erase skipped (protected), target=%a\n", arg));
+    FastbootInfo ("INFO: abl erase skipped (protected), returning OKAY");
+    WaitForTransferComplete ();
+    FastbootOkay ("");
+    return;
+  }
+
+  if (ParseRawAblTargetAscii (arg, AblBypassName, sizeof (AblBypassName))) {
+    AsciiSPrint (EraseResultStr, sizeof (EraseResultStr),
+                 "INFO: raw_abl bypassing protection, erasing real %a",
+                 AblBypassName);
+    DEBUG ((EFI_D_WARN,
+            "PABL-FB: raw_abl bypassing protection, erasing real %a\n",
+            AblBypassName));
+    FastbootInfo (EraseResultStr);
+    WaitForTransferComplete ();
+    arg = AblBypassName;
+    AsciiStrToUnicodeStrS (arg, PartitionName, MAX_GPT_NAME_SIZE);
+  }
 
   if (!IsUnlockCritical () && IsCriticalPartition (PartitionName)) {
     FastbootFail ("Erase is not allowed for Critical Partitions\n");
@@ -7456,103 +7593,68 @@ Exit:
 }
 
 #ifdef ENABLE_UPDATE_PARTITIONS_CMDS
-STATIC EFI_STATUS
-PersistAllowUnlockValue (VOID)
-{
-  EFI_STATUS Status;
-  EFI_BLOCK_IO_PROTOCOL *BlockIo = NULL;
-  EFI_HANDLE *Handle = NULL;
-  UINT8 *Buffer;
-  UINTN BlockSize;
-
-  Status = PartitionGetInfo ((CHAR16 *)L"frp", &BlockIo, &Handle);
-  if ((Status != EFI_SUCCESS) || (BlockIo == NULL) || (BlockIo->Media == NULL))
-    return (Status != EFI_SUCCESS) ? Status : EFI_NOT_FOUND;
-
-  if (BlockIo->Media->ReadOnly)
-    return EFI_WRITE_PROTECTED;
-
-  BlockSize = BlockIo->Media->BlockSize;
-  if (BlockSize == 0)
-    return EFI_DEVICE_ERROR;
-
-  Buffer = AllocateZeroPool (BlockSize);
-  if (Buffer == NULL)
-    return EFI_OUT_OF_RESOURCES;
-
-  Status = BlockIo->ReadBlocks (BlockIo, BlockIo->Media->MediaId,
-                                BlockIo->Media->LastBlock, BlockSize, Buffer);
-  if (Status != EFI_SUCCESS)
-    goto Exit;
-
-  if (Buffer[BlockSize - 1] != 0x01) {
-    Buffer[BlockSize - 1] = 0x01;
-    Status = BlockIo->WriteBlocks (BlockIo, BlockIo->Media->MediaId,
-                                   BlockIo->Media->LastBlock, BlockSize, Buffer);
-    if (Status != EFI_SUCCESS)
-      goto Exit;
-
-    Status = BlockIo->FlushBlocks (BlockIo);
-    if (Status != EFI_SUCCESS)
-      goto Exit;
-  }
-
-  IsAllowUnlock = 1;
-
-Exit:
-  FreePool (Buffer);
-  return Status;
-}
-
-STATIC BOOLEAN
-IsEmergencyUnlockStageValid (VOID)
-{
-  UINTN TokenLen = sizeof (mEmergencyUnlockStageMagic) - 1;
-
-  if ((mUsbDataBuffer == NULL) || (mNumDataBytes != TokenLen))
-    return FALSE;
-
-  return (CompareMem (mUsbDataBuffer, mEmergencyUnlockStageMagic, TokenLen) == 0);
-}
-
 STATIC VOID
-CmdOemUnlockGo (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
+CmdOemToggleOemUnlock (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
 {
-  EFI_STATUS Status;
-  CHAR8 Response[MAX_RSP_SIZE];
-  CHAR8 Trimmed[MAX_RSP_SIZE];
+  CHAR8       ArgBuf[32];
+  CHAR8       Response[MAX_RSP_SIZE];
+  CONST CHAR8 *Ptr;
+  UINT32      CurAllow = 0U;
+  BOOLEAN     NewState;
+  EFI_STATUS  Status;
+
+  if ((Arg != NULL) && (Arg[0] != '\0') && (Arg[0] != ' ')) {
+    FastbootFail ("Unknown command");
+    return;
+  }
 
   if (!FixedPcdGetBool (PcdPablNoAvbSupported)) {
     FastbootFail ("RPMB unlock unsupported on non-NO_AVB device");
     return;
   }
 
-  OemArgTrim (Arg, Trimmed, sizeof (Trimmed));
-  if (Trimmed[0] != '\0') {
-    FastbootFail ("Usage: fastboot oem unlock-go");
+  Ptr = ((Arg != NULL) && (Arg[0] != '\0'))
+            ? OemArgTrim (Arg, ArgBuf, sizeof (ArgBuf))
+            : "";
+  if (*Ptr == '\0') {
+    Status = ReadAllowUnlockFlag (&CurAllow);
+    if (EFI_ERROR (Status)) {
+      AsciiSPrint (Response, sizeof (Response),
+                   "Failed to read FRP allow-unlock: %r", Status);
+      FastbootFail (Response);
+      return;
+    }
+
+    IsAllowUnlock = CurAllow;
+    FastbootOkay ((CurAllow != 0U) ? "oem-unlock: 1" : "oem-unlock: 0");
     return;
   }
 
-  if (IsUnlocked ()) {
-    FastbootFail ("Device already unlocked");
+  if (!AsciiStrCmp (Ptr, "1")) {
+    NewState = TRUE;
+  } else if (!AsciiStrCmp (Ptr, "0")) {
+    NewState = FALSE;
+  } else {
+    FastbootFail ("Usage: fastboot oem toggle-oem-unlock <0|1>");
     return;
   }
 
-  if (!IsEmergencyUnlockStageValid ()) {
-    FastbootFail ("Stage emergencyunlockplz first");
-    return;
-  }
-
-  Status = PersistAllowUnlockValue ();
-  if (Status != EFI_SUCCESS) {
+  Status = WriteAllowUnlockFlag (NewState);
+  if (EFI_ERROR (Status)) {
     AsciiSPrint (Response, sizeof (Response),
                  "Failed to persist FRP allow-unlock: %r", Status);
     FastbootFail (Response);
     return;
   }
 
-  DEBUG ((EFI_D_INFO, "FRP unlock permission persisted; entering standard unlock workflow\n"));
-  SetDeviceUnlock (UNLOCK, TRUE);
+  IsAllowUnlock = NewState ? 1U : 0U;
+  RefreshFastbootRpmbInfo ();
+  DEBUG ((EFI_D_WARN,
+          "[Fastboot] FRP OEM Unlock Switch: 0x%02x (%a)\n",
+          NewState ? 0x01U : 0x00U,
+          NewState ? "Allow" : "Dismiss"));
+  FastbootOkay (NewState ? "oem-unlock: 1 (persistent)"
+                         : "oem-unlock: 0 (persistent)");
 }
 #endif
 
@@ -7625,7 +7727,7 @@ FastbootCommandSetup (IN VOID *Base, IN UINT64 Size)
       {"oem set-gpu-preemption", CmdOemSetGpuPreemptionValue},
       {"oem device-info", CmdOemDevinfo},
 #ifdef ENABLE_UPDATE_PARTITIONS_CMDS
-      {"oem unlock-go", CmdOemUnlockGo},
+      {"oem toggle-oem-unlock", CmdOemToggleOemUnlock},
 #endif
       {"oem reboot-post-abl", CmdOemRebootPostAbl},
       {"oem reboot-edl", CmdOemRebootEdl},

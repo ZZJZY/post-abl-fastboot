@@ -62,7 +62,7 @@
 
 ## 3. 新机型适配与工程开发规范
 
-新增高通机型适配请先通读 [高通平台新设备适配完整指南](docs/adaptation/new-device-guide.md) 及对应厂商速查文档（[联想](docs/adaptation/lenovo.md)、[小米](docs/adaptation/xiaomi.md)、[一加](docs/adaptation/oneplus.md)），并遵守以下仓库工程约束：
+新增高通机型适配请先通读 [高通平台新设备适配完整指南](docs/adaptation/new-device-guide.md) 及对应厂商速查文档（[联想](docs/adaptation/lenovo.md)、[小米](docs/adaptation/xiaomi.md)），并遵守以下仓库工程约束：
 
 1. **纯 LF 换行符**：所有文本文件（`.c`、`.h`、`.cpp`、`.inc`、`.dsc`、`.fdf`、`.dec`、`.inf`、`.py`、`.sh`、`.md`、`.json`、`.html`、`.js`、`.svg` 等）必须保持纯 LF（`\n`）换行，严禁引入 CRLF（`\r\n`）。
 2. **原创源码文件头标识**：本项目原创的新增源码文件如需标注许可头，请使用 `SPDX-License-Identifier: LicenseRef-PABL-FB-NonCommercial`（切勿误贴 `BSD-2-Clause-Patent` 或 `MIT`）。

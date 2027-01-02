@@ -4,6 +4,9 @@
 
 本文档面向需要在高通 SM8750（`PakalaPkg`）及其他高通平台上适配 PABL-FB（Post-ABL Fastboot）与 `android_ota` 桥接模块的新机型开发者，按真实移植顺序说明从原厂固件解包、内存映射对齐、Post-ABL DXE 二进制补丁逆向、厂商库接入、声明式档案创建、NO_AVB 分区表重命名布局到编译校验与安全试机的完整流程。
 
+> [!IMPORTANT]
+> 不支持 OPPO/OnePlus/realme 设备，它们的 NO_AVB 路径依旧引用 VBData 结构体，造成空指针解引用，整机会直接崩溃，然后由看门狗重启。
+
 > [!CAUTION]
 > **未经对目标版本原厂固件逆向验证前，严禁跨版本或跨机型直接套用 `SPMIDxe`、`PmicDxe`、`EXFG` 或 `QcomChargerDxeLA` 的二进制补丁偏移；错误的 PMIC / SPMI 寄存器写入或失控的充电/温控行为可能导致供电异常甚至永久损坏设备硬件。**
 >
@@ -17,6 +20,7 @@
 - `xbl_config.elf`（或 `xbl_config_a.img`）：内含 UEFI FDT 配置节点（`/soc/memorymap`、`/soc/registermap`、`/sw/uefi/int_param`、`/sw/uefi/str_param`）。
 - `boot.img`、`init_boot.img`、`vendor_boot.img`、`dtbo.img`：用于核对 Android Boot Image 版本（v3 或 v4）、`pagesize`、内核/ramdisk 分布、一阶段 `init` 挂载逻辑以及内核设备树 `/reserved-memory` 保留区。
 - `gpt_main4.bin` / `rawprogram4.xml`（以及 `rawprogram0.xml`~`rawprogram5.xml`）：用于核对 UFS 各 LUN 的分区表结构、`misc`/`logfs` 位置，以及 `vbmeta_a`/`pvmfw_a`/`pvmfw_b` 在 LUN4 上的精确 LBA 区间。
+- `abl.elf`（或 `abl.img`）：可使用一键脚本 `python scripts/check_abl_noavb.py <abl_or_rom>` 拆出 `LinuxLoader.efi` 并检索 UTF-16LE `L"vbmeta_a"` / `L"vbmeta"` 快速初筛是否保留 `NO_AVB`（搜不到即可直接判定不支持；搜到仅为必要不充分条件，OnePlus 全系列、OPPO / realme 及 Lenovo TB710FU 仍受 `VBData` 空指针问题影响，详见 [平台适配与底层补丁](../platform-adaptation.md)）。
 
 仓库提供 `scripts/unpack_and_extract.py` 作为 `parse_fvs()` 与 `parse_fdt_nodes()` 的参考实现，可从 `uefi.elf` 解包全部 outer/inner FV 中的 FFS 模块、PE32 驱动、DEPEX、RawFiles 与 `xbl_config.elf` 设备树参数。
 

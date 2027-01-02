@@ -57,7 +57,7 @@ BDS 阶段移除多余启动项，直接引导 `LinuxLoader.efi`。图形化 Fas
 | --- | --- |
 | `Reset Rollback` | 校验 `devinfo-source == rpmb` 后清零 `rollback_index[0..31]`，完成后返回菜单不重启 |
 | `Toggle Region` | 仅在启用 `PcdOemLenovoHasRpmbRegion` 的设备上显示，确认后在 `PRC` / `ROW` 间切换并刷新显示 |
-| `OEM Unlock: Off / On` | 就地翻转 `frp` 分区末字节 LSB，与 `fastboot flashing get_unlock_ability` 实时同步 |
+| `OEM Unlock: Off / On` | 就地翻转 `frp` 分区末字节 LSB，与 `fastboot oem toggle-oem-unlock <0|1>` 及 `fastboot flashing get_unlock_ability` 实时同步 |
 | `Unlock / Lock BL`、`Unlock / Lock Critical` | 按当前锁态动态显示；解锁需 `devinfo-source == rpmb` 且 `frp` 允许，确认后按 AOSP 逻辑写入并重启进入 Recovery 擦除数据 |
 
 ## 重启机制：`PM_PON_SOFT_SPARE` 与 EDL

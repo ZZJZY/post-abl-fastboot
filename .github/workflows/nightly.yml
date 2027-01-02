@@ -1,0 +1,164 @@
+name: Nightly Selective Build & Pre-release
+
+on:
+  schedule:
+    # 16:00 UTC == 00:00 UTC+8 (Asia/Shanghai)
+    - cron: "0 16 * * *"
+  workflow_dispatch:
+    inputs:
+      force_build_all:
+        description: "Force building all configured devices and OTA module regardless of git diff"
+        type: boolean
+        required: false
+        default: false
+      dry_run:
+        description: "Only evaluate and summarize what Nightly would build without running builds or publishing"
+        type: boolean
+        required: false
+        default: false
+      base_sha:
+        description: "Optional Git commit SHA override for diff baseline (blank = refs/tags/nightly)"
+        type: string
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    name: Analyze Nightly Changes
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      devices_csv: ${{ steps.plan.outputs.devices_csv }}
+      has_firmware_targets: ${{ steps.plan.outputs.has_firmware_targets }}
+      build_ota: ${{ steps.plan.outputs.build_ota }}
+      should_publish: ${{ steps.plan.outputs.should_publish }}
+      reason: ${{ steps.plan.outputs.reason }}
+      base_sha: ${{ steps.plan.outputs.base_sha }}
+      head_sha: ${{ steps.plan.outputs.head_sha }}
+      build_date: ${{ steps.plan.outputs.build_date }}
+      build_timestamp: ${{ steps.plan.outputs.build_timestamp }}
+      version_name: ${{ steps.plan.outputs.version_name }}
+
+    steps:
+      - name: Checkout repository with full history & tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve Nightly selective build plan
+        id: plan
+        env:
+          ALWAYS_BUILD_ALL: ${{ vars.NIGHTLY_ALWAYS_BUILD_ALL }}
+          FORCE_BUILD_ALL: ${{ inputs.force_build_all }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          BASE_SHA_INPUT: ${{ inputs.base_sha }}
+          HAS_SEED_TOKEN: ${{ secrets.FW_SEED_GH_TOKEN != '' }}
+          SEED_REPO_VAR: ${{ vars.FW_SEED_REPO }}
+          SEED_TAG_VAR: ${{ vars.FW_SEED_TAG }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          python3 scripts/ci_plan.py nightly \
+            --head-sha "${GITHUB_SHA}" \
+            --base-sha "${BASE_SHA_INPUT}" \
+            --nightly-tag "nightly" \
+            --always-build-all "${ALWAYS_BUILD_ALL:-false}" \
+            --force-build-all "${FORCE_BUILD_ALL:-false}" \
+            --dry-run "${DRY_RUN:-false}" \
+            --has-seed-token "${HAS_SEED_TOKEN}" \
+            --seed-repo "${SEED_REPO_VAR}" \
+            --seed-tag "${SEED_TAG_VAR}" \
+            --repo-owner "${REPO_OWNER}"
+
+  firmware:
+    name: Nightly Firmware Builds
+    needs: [plan]
+    if: needs.plan.outputs.has_firmware_targets == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-firmware.yml
+    with:
+      devices: ${{ needs.plan.outputs.devices_csv }}
+      strict_seeds: false
+      artifact_prefix: pabl-fb-nightly
+      retention_days: 14
+      build_date: ${{ needs.plan.outputs.build_date }}
+      build_timestamp: ${{ needs.plan.outputs.build_timestamp }}
+    secrets: inherit
+
+  ota-module:
+    name: Nightly OTA Bridge Module
+    needs: [plan]
+    if: needs.plan.outputs.build_ota == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/build-ota.yml
+    with:
+      artifact_name: pabl-ota-nightly-${{ github.sha }}
+      retention_days: 14
+
+  publish-nightly:
+    name: Update Rolling Nightly Pre-release
+    needs: [plan, firmware, ota-module]
+    if: >-
+      always() &&
+      !cancelled() &&
+      needs.plan.result == 'success' &&
+      needs.plan.outputs.should_publish == 'true' &&
+      (needs.firmware.result == 'success' || needs.firmware.result == 'skipped') &&
+      (needs.ota-module.result == 'success' || needs.ota-module.result == 'skipped')
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository with full tags
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download verified Nightly device artifacts
+        if: needs.plan.outputs.has_firmware_targets == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: pabl-fb-nightly-*-${{ github.sha }}
+          path: staged_devices
+
+      - name: Download Nightly OTA module artifact
+        if: needs.plan.outputs.build_ota == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: pabl-ota-nightly-${{ github.sha }}
+          path: staged_ota
+
+      - name: Publish rolling Nightly Pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          CMD=(
+            python3 scripts/ci_nightly_publish.py
+            --repo "${GITHUB_REPOSITORY}"
+            --sha "${GITHUB_SHA}"
+            --tag "nightly"
+            --build-date "${{ needs.plan.outputs.build_date }}"
+            --build-timestamp "${{ needs.plan.outputs.build_timestamp }}"
+            --version-name "${{ needs.plan.outputs.version_name }}"
+            --reason "${{ needs.plan.outputs.reason }}"
+            --base-sha "${{ needs.plan.outputs.base_sha }}"
+          )
+          if [ -d staged_devices ]; then
+            CMD+=(--staged-devices-dir staged_devices)
+          fi
+          if [ -d staged_ota ]; then
+            CMD+=(--staged-ota-dir staged_ota)
+          fi
+          "${CMD[@]}"

@@ -39,6 +39,7 @@ extern "C" {
 #define PABL_LIB64_HOOK_FILE        "/dev/pabl_ota/lib64_layer/libpabl_ue_hook.so"
 #define PABL_SYS_UE_PATH            "/system/bin/update_engine"
 #define PABL_LOOPS_STATE_PATH       "/dev/pabl_ota/loops.state"
+#define PABL_DRAIN_STATE_PATH       "/dev/pabl_ota/drain_shadows.state"
 #define PABL_PID_PATH               "/dev/pabl_ota/pabld.pid"
 #define PABL_ARCH_VER_PATH          "/dev/pabl_ota/arch_ver"
 #define PABL_UE_PREF_BOOT_ID_PATH   "/data/misc/update_engine/prefs/update-completed-on-boot-id"

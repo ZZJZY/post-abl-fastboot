@@ -548,7 +548,7 @@
     <b data-i18n="sec4.pinTitle">Partitions to Keep After OTA:</b>
     <div style="margin-top:4px;">
       <label><input type="checkbox" id="cfg_pin_abl" checked> <code>abl</code> <span id="cfg_preset_abl" class="tagline"></span></label><br>
-      <label><input type="checkbox" id="cfg_pin_xbl" checked> <code>xbl</code> <span id="cfg_preset_xbl" class="tagline"></span></label><br>
+      <label><input type="checkbox" id="cfg_pin_xbl"> <code>xbl</code> <span id="cfg_preset_xbl" class="tagline"></span></label><br>
       <label><input type="checkbox" id="cfg_pin_recovery"> <code>recovery</code> <span id="cfg_preset_recovery" class="tagline"></span></label>
     </div>
     <div style="margin-top:4px;">
@@ -556,7 +556,7 @@
       <input id="cfg_pinned_extra" type="text" style="width:100%;" placeholder="vendor_boot,dtbo">
     </div>
     <div style="margin-top:4px;font-size:11px;color:#555;" data-i18n="sec4.pinHint">
-      Default: abl, xbl. Selected partitions are kept after system updates while clean stock copies are provided during OTA verification.
+      Default: abl. Selected partitions are kept after system updates while clean stock copies are provided during OTA verification.
     </div>
     <div class="table-wrap" style="margin-top:6px;">
       <table id="cfg_pinned_tbl" style="margin-bottom:0;">
@@ -2134,6 +2134,15 @@ function populateConfigInputs(cfg) {
   document.getElementById("cfg_ksud_kmi").value = cfg.ksud_kmi || "auto";
 }
 
+function drainStatusMeta(d) {
+  var st = d && d.state ? String(d.state) : "";
+  if (st === "active") return { text: t("sec4.drainActive"), cls: "ok" };
+  if (st === "ready") return { text: t("sec4.drainReady"), cls: "warn" };
+  if (st === "matches_device") return { text: t("sec4.drainMatches"), cls: "tagline" };
+  if (st === "stale_fp") return { text: t("sec4.drainStaleFp"), cls: "err" };
+  return { text: t("sec4.drainInvalid"), cls: "warn" };
+}
+
 function renderConfigStatus() {
   renderKsuBanner();
   var presets = ["abl", "xbl", "recovery"];
@@ -2152,7 +2161,10 @@ function renderConfigStatus() {
   if (tbody) {
     tbody.textContent = "";
     var details = (gConfig && Array.isArray(gConfig.pinned_details)) ? gConfig.pinned_details : [];
-    if (details.length === 0) {
+    var drains = (gConfig && Array.isArray(gConfig.drain_shadows))
+      ? gConfig.drain_shadows.filter(function(x) { return x && x.state !== "plugin_managed"; })
+      : [];
+    if (details.length === 0 && drains.length === 0) {
       var tr0 = document.createElement("tr");
       var td0 = document.createElement("td");
       td0.colSpan = 4;
@@ -2179,6 +2191,27 @@ function renderConfigStatus() {
         tr.appendChild(tdStk);
         tr.appendChild(tdDev);
         tbody.appendChild(tr);
+      }
+      for (var dri = 0; dri < drains.length; dri++) {
+        var dr = drains[dri];
+        var dm = drainStatusMeta(dr);
+        var trd = document.createElement("tr");
+        var tdDName = document.createElement("td");
+        tdDName.textContent = dr.name || "-";
+        var tdDPin = document.createElement("td");
+        tdDPin.className = dm.cls;
+        tdDPin.textContent = dm.text;
+        var tdDStk = document.createElement("td");
+        tdDStk.className = dr.stock_clean ? "ok" : (dr.fp_mismatch ? "err" : "warn");
+        tdDStk.textContent = dr.stock_reason || (dr.stock_ok ? t("val.yes") : t("sec4.statusMissing"));
+        var tdDDev = document.createElement("td");
+        tdDDev.className = dr.part_exists ? "ok" : "err";
+        tdDDev.textContent = dr.part_exists ? t("sec4.partPresent") : t("sec4.partAbsent");
+        trd.appendChild(tdDName);
+        trd.appendChild(tdDPin);
+        trd.appendChild(tdDStk);
+        trd.appendChild(tdDDev);
+        tbody.appendChild(trd);
       }
     }
   }
