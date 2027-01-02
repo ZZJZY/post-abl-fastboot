@@ -1,0 +1,104 @@
+name: 新机型适配 / 基线迁移请求 (Device Adaptation Request)
+description: 提交新机型适配请求、已有设备基线固件迁移建议或真机测试认领 / Request new device adaptation, baseline firmware migration, or volunteer hardware testing
+title: "[DEVICE] <厂商与机型代号 / Vendor & Device Codename> (<SoC>)"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 提交前必读 / Important Notice Before Submitting
+
+        1. **不支持 OPPO / OnePlus / realme 设备**：这些厂商的 NO_AVB 路径仍引用 `VBData` 结构体，会导致空指针解引用崩溃并由看门狗重启，此类请求将被直接关闭。
+           **OPPO / OnePlus / realme devices are NOT supported** due to a null-pointer dereference in `VBData` along their NO_AVB path. Requests for these brands will be closed directly.
+        2. **无法在无真机条件下盲适配**：底层 DXE 补丁、电量计/温控安全边界与 `boot` 分区持久启动均依赖真机调试验证（仅 `fastboot boot` 不算完成适配）。若维护者手中无对应真机且提交者无法协助测试或发起 PR，本 Issue 仅作需求记录，不保证排期。
+           **No blind porting without physical hardware**: DXE patching, battery/thermal safety, and persistent `boot`-partition verification require on-device testing. If neither maintainers nor volunteers have the device, this issue serves as a tracking record with no ETA.
+        3. **欢迎贡献 PR**：持有真机的开发者可直接查阅 [新设备适配完整指南](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/adaptation/new-device-guide.md) 与 [CONTRIBUTING.md](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/CONTRIBUTING.md) 并通过设备适配 PR 模板提交贡献。
+           **PRs welcome**: Hardware owners are encouraged to read the [New Device Adaptation Guide](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/adaptation/new-device-guide.md) and [CONTRIBUTING.md](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/CONTRIBUTING.md).
+        4. **合规红线**：请勿在本 Issue 中上传原厂闭源二进制文件（`.efi`、`uefi.elf` 等）或个人设备隐私标识（`GSN`/`PSN`/`IMEI`）。
+           **Compliance**: Do NOT upload proprietary stock binaries (`.efi`, `uefi.elf`, etc.) or personal device identifiers (`GSN`/`PSN`/`IMEI`).
+  - type: checkboxes
+    id: check
+    attributes:
+      label: 须知确认 / Pre-Submission Checklist
+      description: |
+        请确认已经遵守所有必选项，否则 Issue 可能被直接关闭。
+        Make sure all required items are checked; otherwise, the issue may be closed directly.
+      options:
+        - label: |
+            I confirm this device is NOT an OPPO / OnePlus / realme device |
+            我确认目标设备不是 OPPO / OnePlus / realme 机型
+          required: true
+        - label: |
+            I checked Adaptation Status and Issues to confirm this device/baseline is not already supported or requested |
+            我已查阅 [支持设备列表](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/adaptation/adaptation-status.md) 与 [Issue 列表](https://github.com/WASDDestroy/post-abl-fastboot/issues)，确认尚未支持或重复提交
+          required: true
+        - label: |
+            I understand that maintainers cannot blindly port devices without physical hardware, and formal support requires persistent boot-partition testing |
+            我理解维护者无法在无真机情况下盲适配，且正式适配必须经过刷入 `boot` 分区持久启动验证
+          required: true
+  - type: dropdown
+    id: request_type
+    attributes:
+      label: 请求类型 / Request Type
+      options:
+        - 新机型适配请求 (New Device Adaptation Request)
+        - 已有设备锁定基线固件迁移 (Existing Device Baseline Firmware Migration)
+        - 我持有真机，计划自行适配并提交 PR / 协助测试 (I own the device and plan to port / help test)
+    validations:
+      required: true
+  - type: dropdown
+    id: soc
+    attributes:
+      label: 高通平台 SoC / Qualcomm SoC
+      options:
+        - SM8750 (Snapdragon 8 Elite)
+        - SM8735 (Snapdragon 8s Gen 4)
+        - SM8550 (Snapdragon 8 Gen 2)
+        - SM8475 (Snapdragon 8+ Gen 1)
+        - 其他高通骁龙平台（请在下方注明具体型号） / Other Qualcomm Snapdragon SoC (specify below)
+    validations:
+      required: true
+  - type: input
+    id: device_info
+    attributes:
+      label: 厂商、零售名称、型号与代号 / Vendor, Retail Name, Model & Codename
+      description: |
+        例如：`Xiaomi 15 (24129PN74C, CN) / dada` 或 `Lenovo Legion Y700 (TB321FU)`。如存在不同地区 SKU、Wi-Fi/蜂窝变体或多供应商屏幕面板，请一并注明。
+        Example: `Xiaomi 15 (24129PN74C, CN) / dada`. Mention regional SKUs, Wi-Fi/cellular variants, or display panel variants if known.
+    validations:
+      required: true
+  - type: input
+    id: firmware_version
+    attributes:
+      label: 目标原厂系统与固件版本 / Target Stock OS & Firmware Version
+      description: |
+        本项目采用单一原厂固件基线锁定机制，请填写希望作为基线的官方完整版本号（例如 `3.0.310.0.WMCCNXM` / `ZUXOS x.x.xx.xxx`）。
+        This project locks a single stock firmware baseline per device. Provide the exact official firmware version string.
+    validations:
+      required: true
+  - type: textarea
+    id: firmware_source
+    attributes:
+      label: 官方固件下载链接或获取方式 / Official Firmware Link or Source
+      description: |
+        请提供官方卡刷包 / 线刷包的下载页或直链（请勿直接上传闭源二进制附件）。
+        Provide official recovery/fastboot ROM download page or direct URLs (do NOT upload proprietary binaries here).
+    validations:
+      required: true
+  - type: dropdown
+    id: hardware_availability
+    attributes:
+      label: 真机持有与测试意愿 / Hardware Availability & Testing Willingness
+      options:
+        - 我持有已解锁 Bootloader 的真机，可配合刷机、导出 logfs / 900E 日志并协助测试 / I own an unlocked device and can test & collect logs
+        - 我持有真机，并计划参照文档自行适配提交 PR / I own the device and plan to port & submit a PR
+        - 仅提交适配请求，暂无法参与实机调试或开发 / Request only; cannot participate in on-device testing or development
+    validations:
+      required: true
+  - type: textarea
+    id: additional_details
+    attributes:
+      label: 硬件信息与补充说明 / Hardware Notes & Additional Information
+      description: |
+        可补充：是否支持官方解锁 Bootloader、屏幕分辨率与挖孔情况、是否已知支持 NO_AVB、`abl`/`xbl` 是否存在 ARB 防回滚限制、`Project-Aloha/mu_aloha_platforms` 是否已有对应设备参考配置等。
+        Optional: Bootloader unlockability, display resolution/cutout, known NO_AVB status, `abl`/`xbl` ARB restrictions, or existing upstream `mu_aloha_platforms` references.

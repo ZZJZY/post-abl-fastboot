@@ -1,0 +1,49 @@
+name: 问题咨询与支持 (Support)
+description: 提交有关 PABL-FB 刷入、使用、OTA 配置或排障的疑问 / Submit questions about flashing, usage, OTA setup, or troubleshooting
+title: "[SUPPORT] <简短描述您的问题 / Short description of the issue>"
+labels: ["question"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ### 自查声明与指南 / Self-Check Declaration & Guides
+        在提交问题咨询之前，请确保您已经查阅了以下文档，许多常见的刷入与使用疑问都可以直接找到答案：
+        Before submitting a question, please check the following documents first, as most common flashing and usage questions are already covered:
+
+        1. [README](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/README.md) 与 [快速开始指南 / Quick Start Guide](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/quick-start.md)
+        2. [支持设备与适配状态 / Supported Devices & Adaptation Status](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/adaptation/adaptation-status.md)
+        3. [重启方式矩阵 / Reboot Matrix](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/reboot-matrix.md) 与 [Fastboot 扩展命令 / Fastboot Commands](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/fastboot-commands.md)
+        4. [Android OTA Bridge 文档](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/android_ota/android-ota-bridge.md) 与 [日志持久化与排障 / Logging & Troubleshooting](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/logging-and-troubleshooting.md)
+        5. [Issue 列表 / Issue List](https://github.com/WASDDestroy/post-abl-fastboot/issues) 与 [Releases 说明 / Release Notes](https://github.com/WASDDestroy/post-abl-fastboot/releases)
+
+        注意：请勿贴出个人设备隐私标识（真实 `GSN`、`PSN`、`IMEI`、序列号、MAC）或原厂闭源二进制文件；本项目遵循非商业个人使用许可，不提供付费代刷或商业支持。
+        Note: Never post personal device identifiers (`GSN`, `PSN`, `IMEI`, serial numbers, MAC) or proprietary stock binaries. This project is licensed for non-commercial personal use only.
+  - type: input
+    id: device_and_os
+    attributes:
+      label: 设备型号、代号与系统版本 / Device Model, Codename & OS Version
+      description: |
+        例如：`sm8750/lenovo-tb522 (TB522FU), ZUXOS x.x.xx.xxx` 或 `sm8550/xiaomi-fuxi (Xiaomi 13), HyperOS 3.0.310.0.WMCCNXM`。
+        Example: `sm8550/xiaomi-fuxi (Xiaomi 13), HyperOS 3.0.310.0.WMCCNXM`.
+    validations:
+      required: true
+  - type: input
+    id: pabl_version
+    attributes:
+      label: PABL-FB 固件与/或 OTA 模块版本 / PABL-FB Firmware & OTA Module Version
+    validations:
+      required: true
+  - type: textarea
+    id: question_description
+    attributes:
+      label: 问题详细描述 / Detailed Description of the Question
+      description: |
+        请说明您的目标、已经参考的文档步骤、尝试过的操作与当前结果。
+        Describe your goal, which guide steps you followed, what you have tried, and the current result.
+    validations:
+      required: true
+  - type: textarea
+    id: additional_info
+    attributes:
+      label: 其它补充信息 / 脱敏日志或截图 / Additional Info / Redacted Logs or Screenshots
+      placeholder: 拖拽图片或补充说明... (Drag & drop images or add descriptions...)

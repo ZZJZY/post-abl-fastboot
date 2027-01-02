@@ -1,0 +1,34 @@
+name: 其它反馈 (Other)
+description: 提交文档纠错、翻译改进、维护建议或其它讨论 / Submit documentation fixes, translation improvements, or other discussions
+title: "[OTHER] <简短描述您的反馈主题 / Short description of the topic>"
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提示：本类别用于不适用缺陷反馈、新功能建议、新机型适配请求与问题咨询的其它内容，例如文档纠错、多语言翻译改进、维护性建议或一般性讨论。
+        本模板不会自动打标签，维护者会根据内容为 Issue 添加合适的标签（如 `documentation`、`help wanted` 等）。
+        Tip: Use this category for content that does not fit bug reports, feature requests, device adaptation requests, or support questions, such as documentation fixes, translation improvements, maintenance suggestions, or general discussion.
+        This template does not apply a label automatically; maintainers will add appropriate labels (e.g. `documentation`, `help wanted`) based on the content.
+
+        隐私与合规提醒：请勿上传个人设备隐私标识（`GSN`/`PSN`/`IMEI`/序列号/MAC）或原厂闭源二进制文件。
+        Privacy & Compliance: Do not attach personal device identifiers (`GSN`/`PSN`/`IMEI`/serial/MAC) or proprietary stock binaries.
+  - type: input
+    id: topic
+    attributes:
+      label: 反馈主题 / Feedback Topic
+    validations:
+      required: true
+  - type: textarea
+    id: content
+    attributes:
+      label: 详细内容说明 / Detailed Description
+      description: |
+        请提供足够的信息以便我们理解并处理您的反馈，不要只留一句概括。
+        Provide enough information for us to understand and handle your feedback. Do not leave only a one-line summary.
+    validations:
+      required: true
+  - type: textarea
+    id: attachments
+    attributes:
+      label: 相关附件或截图 / Relevant Attachments or Screenshots
+      placeholder: 拖拽附件至此处上传... (Drag & drop attachments here to upload...)
