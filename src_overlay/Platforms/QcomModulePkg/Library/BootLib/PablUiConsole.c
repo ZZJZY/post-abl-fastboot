@@ -1371,7 +1371,7 @@ RenderDeclinedRestorePageCanvas (
     SelectedIndex = 0U;
   }
   if ((TargetsCsv == NULL) || (TargetsCsv[0] == '\0')) {
-    TargetsCsv = "raw_boot,abl,xbl,partition:4";
+    TargetsCsv = "raw_boot,raw_abl,xbl,partition:4";
   }
 
   Status = PablCanvasBeginFrame (FALSE, &Ctx);

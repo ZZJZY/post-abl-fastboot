@@ -128,6 +128,13 @@
     {
       "category": "flash",
       "registered_cmds": [],
+      "usage": "flash/erase raw_abl[_a|_b|_ab] [abl.img]",
+      "desc": "Write/erase real abl (plain abl* is protected no-op)",
+      "declined_allowed": true
+    },
+    {
+      "category": "flash",
+      "registered_cmds": [],
       "usage": "flash <part>_ab <img_file>",
       "desc": "Flash both _a and _b slots after pre-validation"
     },

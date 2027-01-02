@@ -315,7 +315,7 @@ IsDeclinedRestoreFlashTargetAscii (IN CONST CHAR8 *Target)
 
   Csv = (CONST CHAR8 *)FixedPcdGetPtr (PcdPablDeclinedRestoreTargets);
   if ((Csv == NULL) || (Csv[0] == '\0')) {
-    Csv = "raw_boot,abl,xbl,partition:4";
+    Csv = "raw_boot,raw_abl,xbl,partition:4";
   }
 
   Cursor = Csv;
@@ -2554,6 +2554,9 @@ CmdFlash (IN CONST CHAR8 *arg, IN VOID *data, IN UINT32 sz)
     goto out;
   }
 
+  DeclinedRestoreExempt = IsLicenseTermsDeclined () &&
+                          IsDeclinedRestoreFlashTargetAscii (arg);
+
   if (ParseRawAblTargetAscii (arg, AblBypassName, sizeof (AblBypassName))) {
     AsciiSPrint (FlashResultStr, sizeof (FlashResultStr),
                  "INFO: raw_abl bypassing protection, writing real %a",
@@ -2566,9 +2569,6 @@ CmdFlash (IN CONST CHAR8 *arg, IN VOID *data, IN UINT32 sz)
     arg = AblBypassName;
     AsciiStrToUnicodeStrS (arg, PartitionName, MAX_GPT_NAME_SIZE);
   }
-
-  DeclinedRestoreExempt = IsLicenseTermsDeclined () &&
-                          IsDeclinedRestoreFlashTargetAscii (arg);
 
   if (!DeclinedRestoreExempt && !IsUnlockCritical () &&
       IsCriticalPartition (PartitionName)) {

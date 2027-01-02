@@ -211,7 +211,7 @@ fastboot oem allow-rpmb-operations     # 查询当前状态
 受限模式下允许的 USB Fastboot 命令：
 
 - 只读 `getvar:*`、`download:<size>`、`reboot`、`reboot-bootloader`、`reboot-recovery`、`oem reboot-post-abl`、`oem reboot-edl`、`oem poweroff`、`oem help [keyword]`。
-- 白名单恢复原厂 `flash:` 目标（默认 `raw_boot`、`abl`、`xbl`、`partition:4`，其中非 `partition:*` 目标支持 `_a` / `_b` / `_ab` 槽位后缀），并免除 `unlock_critical` 门控；其余命令（含 `erase:`、`fetch:`、`boot`、`continue`、`partition-erase:4` 等）均会被拒绝。
+- 白名单恢复原厂 `flash:` 目标（默认 `raw_boot`、`raw_abl`、`xbl`、`partition:4`，其中非 `partition:*` 目标支持 `_a` / `_b` / `_ab` 槽位后缀），并免除 `unlock_critical` 门控；其余命令（含 `erase:`、`fetch:`、`boot`、`continue`、`partition-erase:4` 等）均会被拒绝（刷入 `abl*` 同样会被拒绝，须显式使用 `raw_abl*`）。
 
 > [!WARNING]
-> 在已锁定的设备上恢复原厂时，请先刷入原厂 `partition:4`（及曾改动过的原厂 `abl` / `xbl`），最后再刷入 `raw_boot` 后重启。**切勿在尚未恢复 `partition:4`（`vbmeta_a`）的情况下先刷入原厂 `raw_boot` 并重启，否则可能因缺失 `vbmeta_a` 而无法启动**。
+> 在已锁定的设备上恢复原厂时，请先刷入原厂 `partition:4`（及曾改动过的原厂 `raw_abl` / `xbl`，勿用会被保护跳过的 `abl`），最后再刷入 `raw_boot` 后重启。**切勿在尚未恢复 `partition:4`（`vbmeta_a`）的情况下先刷入原厂 `raw_boot` 并重启，否则可能因缺失 `vbmeta_a` 而无法启动**。

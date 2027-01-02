@@ -140,7 +140,7 @@ fastboot reboot
 
   ![首次启动 PABL-FB 主菜单](assets/pabl_first_boot.png)
 
-- 如不同意条款：可直接选中「不同意条款，进入恢复原厂模式」并按电源键，进入仅限恢复原厂的受限环境（自动免除 `partition:4`、`abl`、`xbl` 与 `raw_boot` 的关键分区门控，方便立刻刷回原厂，也可随时选择重读条款或关机）。
+- 如不同意条款：可直接选中「不同意条款，进入恢复原厂模式」并按电源键，进入仅限恢复原厂的受限环境（自动免除 `partition:4`、`raw_abl`、`xbl` 与 `raw_boot` 的关键分区门控，方便立刻刷回原厂，也可随时选择重读条款或关机）。
 
 ## 7. 刷入尾随内核
 
@@ -252,7 +252,7 @@ Android FBE 用户数据加密密钥由硬件 KeyMint 结合启动阶段传入�
 如需卸载 PABL-FB 并完整还原至原厂引导链，请重启进入 PABL-FB（或首次未同意条款时的「仅限恢复原厂模式」），利用第 3 步备份的原厂镜像重新执行刷入流程。
 
 > [!CAUTION]
-> **恢复顺序至关重要（尤其是已锁定设备）：必须先刷回原厂 `partition:4`（恢复 `vbmeta_a`）以及曾替换过的原厂 `abl` / `xbl`，最后再刷入原厂 `raw_boot` 并重启。切勿先刷入 `raw_boot` 并重启，否则设备会在 `vbmeta_a` 尚未恢复的情况下失去 PABL-FB，导致无法启动。**
+> **恢复顺序至关重要（尤其是已锁定设备）：必须先刷回原厂 `partition:4`（恢复 `vbmeta_a`）以及曾替换过的原厂 `raw_abl` / `xbl`（请勿刷入会被保护跳过的 `abl`），最后再刷入原厂 `raw_boot` 并重启。切勿先刷入 `raw_boot` 并重启，否则设备会在 `vbmeta_a` 尚未恢复的情况下失去 PABL-FB，导致无法启动。**
 
 如果此前通过 `dump_lun4_gpt.py` 或 EDL 备份的是原厂单端 `gpt_main4.bin`，或手头只有线刷包内的原始双端 `gpt_both4.bin`，请先用 `gpt_tool.py` 生成带合法 A/B 属性位的标准双端恢复镜像（PABL-FB 也支持在解锁 `unlock_critical` 后直接刷入单端 `gpt_main4.bin`）：
 
@@ -264,13 +264,14 @@ python scripts/gpt_tool.py patch <backup_gpt_main4_or_both4.bin> --mode restore 
 > [!CAUTION]
 > **严禁直接刷入线刷包内 `boot_a`/`boot_b` 属性位全零的原始 `gpt_both4.bin` 后直接重启，否则 XBL/ABL 会判定无任何可启动槽位并黑屏。PABL-FB 现已在 `flash partition:<LUN>` 写入前自动拦截零属性或无有效可启动槽位的 GPT，并在写入成功后按新 GPT 的活动槽位自动同步 UFS Boot LUN。**
 
-连接电脑并确认目标槽位无误后，在 PABL-FB 中按顺序刷回原厂分区（注意恢复完整物理 `boot` 分区时必须使用 `raw_boot`，不要使用重定向至尾随区的 `boot`）：
+连接电脑并确认目标槽位无误后，在 PABL-FB 中按顺序刷回原厂分区（注意恢复物理 `abl` 与完整物理 `boot` 分区时必须分别使用 `raw_abl` 与 `raw_boot`，不要使用默认保护跳过的 `abl` 或重定向至尾随区的 `boot`）：
 
 ```shell
-# 若在正常 PABL-FB 菜单下刷写 partition:4 / abl / xbl，须先确保已解锁关键分区（unlock_critical）；
+# 若在正常 PABL-FB 菜单下刷写 partition:4 / raw_abl / xbl，须先确保已解锁关键分区（unlock_critical）；
 # 若处于“仅限恢复原厂模式”，上述四个恢复目标已自动豁免关键分区门控
 fastboot flash partition:4 <backup_gpt_4_both.bin>
-fastboot flash abl <backup_abl.img>
+# 必须使用 raw_abl 绕过 ABL 保护（直接刷 abl 会被跳过并返回 OKAY）
+fastboot flash raw_abl <backup_abl.img>
 # （可选）仅在此前替换过 XBL 时执行
 fastboot flash xbl <backup_xbl.img>
 # 最后刷回原厂完整 boot.img（务必使用 raw_boot 覆盖整个物理 boot 分区）

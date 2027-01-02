@@ -415,7 +415,7 @@ def render_header(
             '    SendFastbootInfoLine ("Terms declined: stock restore commands only.");',
             "    RestoreTargets = (CONST CHAR8 *)FixedPcdGetPtr (PcdPablDeclinedRestoreTargets);",
             '    if ((RestoreTargets == NULL) || (RestoreTargets[0] == \'\\0\')) {',
-            '      RestoreTargets = "raw_boot,abl,xbl,partition:4";',
+            '      RestoreTargets = "raw_boot,raw_abl,xbl,partition:4";',
             "    }",
             '    PablHelpEmitWrappedField ("Allowed flash: ", RestoreTargets);',
             "    for (Idx = 0U; Idx < ARRAY_SIZE (mPablFastbootHelpTable); Idx++) {",

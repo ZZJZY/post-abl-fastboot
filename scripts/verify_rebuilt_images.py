@@ -811,6 +811,11 @@ def verify_universal_core(
         b"Terms declined: target not in stock restore list\x00",
         b"Stock restore mode: unlock_critical bypassed\x00",
         b"Meta image not allowed in stock restore mode\x00",
+        b"INFO: abl flash skipped (protected), returning OKAY\x00",
+        b"INFO: raw_abl bypassing protection, writing real %a\x00",
+        b"flash/erase raw_abl[_a|_b|_ab] [abl.img]\x00",
+        b"stock raw_abl/xbl if modified; abl is skipped",
+        "原厂 raw_abl/xbl，勿用会被跳过的 abl".encode("utf-8"),
         b"\nLicense Not Accepted - Stock Restore Mode\n\x00",
         "\n未同意许可条款 - 仅限恢复原厂模式\n".encode("utf-8") + b"\x00",
         b"Agree and continue (wait %us)\x00",
@@ -951,7 +956,7 @@ def verify_universal_core(
         if m_sup:
             expected_super_csv = m_sup.group(1)
     core_ll_strings.append(expected_super_csv.encode("ascii") + b"\x00")
-    expected_restore_csv = "raw_boot,abl,xbl,partition:4"
+    expected_restore_csv = "raw_boot,raw_abl,xbl,partition:4"
     if pcd_inc.is_file():
         m_rst = re.search(
             r'PcdPablDeclinedRestoreTargets\s*\|\s*"([^"]+)"',

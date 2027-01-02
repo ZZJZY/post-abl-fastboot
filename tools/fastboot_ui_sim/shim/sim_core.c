@@ -719,7 +719,7 @@ CONST VOID *SimGetPcdPtr_PcdPablSuperRequiredPartitions (VOID) {
              : "odm,product,system,system_ext,vendor,vendor_dlkm";
 }
 CONST VOID *SimGetPcdPtr_PcdPablDeclinedRestoreTargets (VOID) {
-  return "raw_boot,abl,xbl,partition:4";
+  return "raw_boot,raw_abl,xbl,partition:4";
 }
 BOOLEAN SimGetPcdBool_PcdOemLenovoHasOemOwnInfo (VOID) { return gCfg.HasOemOwnInfo; }
 BOOLEAN SimGetPcdBool_PcdOemLenovoHasRpmbRegion (VOID) { return gCfg.HasRpmbRegion; }

@@ -726,8 +726,8 @@
     "zh": "允许刷入目标 (已免关键分区门控): %a (支持 _a/_b/_ab 后缀)\n"
   },
   "STR_DECLINED_ORDER_WARN": {
-    "en": "Restore order (GREEN/LOCKED): Flash partition:4 (and stock abl/xbl if modified) first, then flash raw_boot last before rebooting. Flashing raw_boot first removes PABL-FB while vbmeta_a is still missing.\n",
-    "zh": "恢复顺序说明 (GREEN/已锁定设备): 请先刷入 partition:4 (及原厂 abl/xbl)，最后再刷入 raw_boot 后重启。若先刷 raw_boot 并重启，将失去 PABL-FB 而 vbmeta_a 尚未恢复，可能导致无法开机。\n"
+    "en": "Restore order (GREEN/LOCKED): Flash partition:4 (and stock raw_abl/xbl if modified; abl is skipped) first, then flash raw_boot last before rebooting. Flashing raw_boot first removes PABL-FB while vbmeta_a is still missing.\n",
+    "zh": "恢复顺序说明 (GREEN/已锁定设备): 请先刷入 partition:4 (及原厂 raw_abl/xbl，勿用会被跳过的 abl)，最后再刷入 raw_boot 后重启。若先刷 raw_boot 并重启，将失去 PABL-FB 而 vbmeta_a 尚未恢复，可能导致无法开机。\n"
   },
   "STR_DECLINED_VOLATILE_NOTE": {
     "en": "This choice is temporary. You can review the terms again at any time or after rebooting.\n\n",
