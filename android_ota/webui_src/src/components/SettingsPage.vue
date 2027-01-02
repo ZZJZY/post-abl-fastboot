@@ -117,6 +117,13 @@ function onBootSplashPick(idx) {
   }
 }
 
+function onScreenLogToggle(val) {
+  const target = !!val;
+  if (target !== !!props.snap.screenLogDisplay) {
+    props.bridge.setScreenLogDisplay(target);
+  }
+}
+
 function presetSummary(name) {
   const avail = props.snap.config && props.snap.config.available_presets;
   if (!avail || typeof avail[name] !== "boolean") return "";
@@ -326,6 +333,14 @@ function toneSummaryColor(cls) {
         :items="bootSplashItems"
         :disabled="snap.bootSplashBusy"
         @update:model-value="onBootSplashPick"
+      />
+      <MiuixDivider />
+      <MiuixSwitchPreference
+        :title="t('earlyLog.label')"
+        :summary="t('earlyLog.desc')"
+        :model-value="snap.screenLogDisplay"
+        :disabled="snap.screenLogBusy"
+        @update:model-value="onScreenLogToggle"
       />
     </MiuixCard>
 

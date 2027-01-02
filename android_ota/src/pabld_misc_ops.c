@@ -219,6 +219,42 @@ int pabld_set_misc_boot_splash_path(const char *misc_override, uint8_t mode,
     return rc;
 }
 
+int pabld_set_misc_screen_log_path(const char *misc_override, int enabled,
+                                   pabl_misc_cfg_t *out_cfg,
+                                   char *err, size_t err_sz)
+{
+    char path[PATH_MAX];
+    if (pabld_resolve_misc_target(misc_override, path, sizeof(path)) != 0) {
+        if (err && err_sz) snprintf(err, err_sz, "cannot resolve misc partition");
+        return -1;
+    }
+    struct stat st;
+    int is_blk = (stat(path, &st) == 0 && S_ISBLK(st.st_mode));
+    int had_fro = 0, old_fro = 0, old_blkro = 0;
+    if (is_blk) {
+        pabld_prepare_block_rw(path, &had_fro, &old_fro, &old_blkro);
+    }
+    int fd = open(path, O_RDWR | O_CLOEXEC);
+    if (fd < 0) {
+        if (is_blk) pabld_restore_block_ro(path, had_fro, old_fro, old_blkro);
+        if (err && err_sz) snprintf(err, err_sz, "open %s R/W failed: %s", path, strerror(errno));
+        return -1;
+    }
+    uint64_t sz = 0;
+    if (pabld_get_fd_byte_size(fd, &sz) != 0 || sz < PABL_CFG_MISC_OFFSET + PABL_CFG_MISC_BLOCK_SIZE) {
+        close(fd);
+        if (is_blk) pabld_restore_block_ro(path, had_fro, old_fro, old_blkro);
+        if (err && err_sz) snprintf(err, err_sz, "%s too small for misc+0x1000", path);
+        return -1;
+    }
+    int rc = pabl_set_screen_log_fd(fd, enabled, out_cfg, err, err_sz);
+    close(fd);
+    if (is_blk) {
+        pabld_restore_block_ro(path, had_fro, old_fro, old_blkro);
+    }
+    return rc;
+}
+
 static int pabld_is_avb2_passthrough_runtime(void)
 {
     char tmp[PATH_MAX];
@@ -1453,6 +1489,7 @@ int pabld_emit_update_hint_json_body(const char *misc_override, int slot)
     const char *primary_os_str = "unavailable";
     uint32_t oneshot_action = 0U;
     uint8_t boot_splash_mode = PABL_BOOT_SPLASH_EXECUTING;
+    int screen_log_display = 1;
     int no_avb_orange_mode = 0;
     int boot_splash_supported = !pabld_is_avb2_passthrough_runtime();
     if (cfg_io_rc == 0) {
@@ -1466,6 +1503,7 @@ int pabld_emit_update_hint_json_body(const char *misc_override, int slot)
             boot_splash_mode = (misc_cfg.boot_splash_mode < PABL_BOOT_SPLASH_MAX)
                                    ? misc_cfg.boot_splash_mode
                                    : PABL_BOOT_SPLASH_EXECUTING;
+            screen_log_display = (misc_cfg.disable_screen_log == 0U) ? 1 : 0;
             no_avb_orange_mode = (misc_cfg.no_avb_orange_mode != 0U) ? 1 : 0;
         }
     }
@@ -1492,6 +1530,7 @@ int pabld_emit_update_hint_json_body(const char *misc_override, int slot)
     printf("\"boot_splash_mode\":%u,", (unsigned)boot_splash_mode);
     printf("\"boot_splash_name\":"); pabld_print_json_escaped(pabl_boot_splash_name(boot_splash_mode)); printf(",");
     printf("\"boot_splash_supported\":%s,", boot_splash_supported ? "true" : "false");
+    printf("\"screen_log_display\":%s,", screen_log_display ? "true" : "false");
     printf("\"no_avb_orange_mode\":%s,", no_avb_orange_mode ? "true" : "false");
     printf("\"running_pabl_code\":%u,", run_pabl_code);
     printf("\"running_pabl_name\":"); pabld_print_json_escaped(run_pabl_name); printf(",");
@@ -1561,6 +1600,7 @@ int pabld_cmd_update_hint_get(int argc, char **argv)
     const char *primary_os_str = "unavailable";
     uint32_t oneshot_action = 0U;
     uint8_t boot_splash_mode = PABL_BOOT_SPLASH_EXECUTING;
+    int screen_log_display = 1;
     if (cfg_io_rc == 0) {
         if (cfg_state == PABL_CFG_STATE_EMPTY) {
             primary_os_str = "Post-ABL Fastboot (default)";
@@ -1572,6 +1612,7 @@ int pabld_cmd_update_hint_get(int argc, char **argv)
             boot_splash_mode = (misc_cfg.boot_splash_mode < PABL_BOOT_SPLASH_MAX)
                                    ? misc_cfg.boot_splash_mode
                                    : PABL_BOOT_SPLASH_EXECUTING;
+            screen_log_display = (misc_cfg.disable_screen_log == 0U) ? 1 : 0;
         }
     }
 
@@ -1582,6 +1623,7 @@ int pabld_cmd_update_hint_get(int argc, char **argv)
     printf("Boot Prompt       : %s (%u)%s\n",
            pabl_boot_splash_name(boot_splash_mode), (unsigned)boot_splash_mode,
            pabld_is_avb2_passthrough_runtime() ? " [unsupported: AVB2 passthrough]" : "");
+    printf("Early Screen Log  : %s\n", screen_log_display ? "on (1)" : "off (0)");
     printf("Device Profile    : %s (model=%s, device_id=%s)\n",
            cfg->effective_device_key, cfg->device_model, cfg->device_id);
     printf("Manifest URL      : %s\n", cfg->update_manifest_url);
@@ -1865,6 +1907,61 @@ int pabld_cmd_boot_splash_set(int argc, char **argv)
     printf("OK: boot_splash_mode=%s (%u)\n",
            pabl_boot_splash_name(cfg.boot_splash_mode),
            (unsigned)cfg.boot_splash_mode);
+    return 0;
+}
+
+int pabld_cmd_screen_log_set(int argc, char **argv)
+{
+    int has_val = 0;
+    int enabled = 1;
+    const char *misc_override = NULL;
+
+    for (int i = 2; i < argc; i++) {
+        if (strcmp(argv[i], "--misc-file") == 0 && i + 1 < argc) {
+            misc_override = argv[++i];
+        } else if (!has_val) {
+            const char *v = argv[i];
+            if (strcmp(v, "1") == 0 ||
+                strcasecmp(v, "on") == 0 ||
+                strcasecmp(v, "true") == 0 ||
+                strcasecmp(v, "yes") == 0) {
+                enabled = 1;
+                has_val = 1;
+            } else if (strcmp(v, "0") == 0 ||
+                       strcasecmp(v, "off") == 0 ||
+                       strcasecmp(v, "false") == 0 ||
+                       strcasecmp(v, "no") == 0) {
+                enabled = 0;
+                has_val = 1;
+            } else {
+                fprintf(stderr, "Usage: %s screen-log-set <0|1|off|on> [--misc-file <path>]\n", argv[0]);
+                return 1;
+            }
+        } else {
+            fprintf(stderr, "Usage: %s screen-log-set <0|1|off|on> [--misc-file <path>]\n", argv[0]);
+            return 1;
+        }
+    }
+
+    if (!has_val) {
+        fprintf(stderr, "Usage: %s screen-log-set <0|1|off|on> [--misc-file <path>]\n", argv[0]);
+        return 1;
+    }
+
+    pabl_misc_cfg_t cfg;
+    char err[256] = {0};
+    if (pabld_set_misc_screen_log_path(misc_override, enabled, &cfg, err, sizeof(err)) != 0) {
+        fprintf(stderr, "screen-log-set failed: %s\n", err);
+        return 1;
+    }
+
+    int effective = (cfg.disable_screen_log == 0U) ? 1 : 0;
+    if (!misc_override) {
+        pabld_log_msg("INFO", "Updated misc+0x1000 screen_log_display=%d (disable_screen_log=%u)",
+                      effective, (unsigned)cfg.disable_screen_log);
+    }
+    printf("OK: screen_log_display=%d (disable_screen_log=%u)\n",
+           effective, (unsigned)cfg.disable_screen_log);
     return 0;
 }
 

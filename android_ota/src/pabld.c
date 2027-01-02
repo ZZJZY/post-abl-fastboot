@@ -28,7 +28,7 @@ static void print_usage(const char *prog)
             "init-baseline ...|restore-init-boot [--force] [--no-reload]|"
             "config-get [--json]|config-set ...|config-set-url <url>|locale [--config-file <path>]|webui-init [--json] [--include-status]|"
             "update-hint-get|update-hint-set|update-hint-dismiss|update-hint-clear|"
-            "sync-rtc-anchor [--force]|boot-splash-set <executing|state-warn|none|0|1|2>|reboot-pabl [--no-reboot] [--force]|reboot-system [--no-reboot]|"
+            "sync-rtc-anchor [--force]|boot-splash-set <executing|state-warn|none|0|1|2>|screen-log-set <0|1|off|on>|reboot-pabl [--no-reboot] [--force]|reboot-system [--no-reboot]|"
             "list-dir [--json] [--all] [path]|stage-b64 ...|flash-pabl <img_path>|"
             "fetch-url <url> ...|scan-arb ...|plugins ...|report ...|heartbeat ...|shadow-add ...|"
             "ak3-probe (--block <dev>|--slot active|a|b)|ak3-dump-boot ...|ak3-flash-boot ...|flash-ak3 <zip> ...|"
@@ -176,6 +176,8 @@ int main(int argc, char **argv)
         return pabld_cmd_sync_rtc_anchor(argc, argv);
     if (strcmp(sub, "boot-splash-set") == 0)
         return pabld_cmd_boot_splash_set(argc, argv);
+    if (strcmp(sub, "screen-log-set") == 0)
+        return pabld_cmd_screen_log_set(argc, argv);
     if (strcmp(sub, "reboot-pabl") == 0)
         return pabld_cmd_reboot_pabl(argc, argv);
     if (strcmp(sub, "reboot-system") == 0)

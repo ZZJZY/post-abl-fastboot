@@ -1032,7 +1032,25 @@ PablUiInitSettingsPage (IN OUT FASTBOOT_MENU_PAGE *Page)
                  FALSE);
   }
 
-  /* 7. Color Mode (Auto (RTC) -> Dark -> Light) */
+  /* 7. Early Screen Log (On / Off; equivalent to oem toggle-log-display <0|1>) */
+  {
+    BOOLEAN      LogOn = IsScreenLogDisplayEnabled ();
+    CONST CHAR8 *LogBadge = LogOn ? PablStr (STR_GUI_BADGE_ON)
+                                  : PablStr (STR_GUI_BADGE_OFF);
+
+    AsciiSPrint (DescBuf, sizeof (DescBuf),
+                 PablStr (STR_GUI_DESC_SET_SCREEN_LOG_FMT), LogBadge);
+    AddPageTile (Page, &Count,
+                 PablStr (STR_GUI_SET_SCREEN_LOG),
+                 LogBadge,
+                 DescBuf,
+                 PABL_ICON_DOC,
+                 LogOn ? PABL_ACCENT_START : PABL_ACCENT_MUTED,
+                 TOGGLE_SCREEN_LOG,
+                 FALSE);
+  }
+
+  /* 8. Color Mode (Auto (RTC) -> Dark -> Light) */
   {
     UINT8        ColorMode = GetColorModeConfig ();
     CONST CHAR8 *ColorBadge;

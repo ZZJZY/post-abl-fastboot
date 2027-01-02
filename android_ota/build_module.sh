@@ -2097,8 +2097,8 @@ assert html.index('id="console_panel_home"') < html.index('id="btn_reload_info"'
     "Console Home tab must contain device/version status controls"
 assert html.index('id="console_panel_update"') < html.index('id="manifest_url"') < html.index('id="flash_pre"') < html.index('id="console_panel_settings"'), \
     "Console Update tab must contain check-updates and update PABL-FB sections"
-assert html.index('id="console_panel_settings"') < html.index('id="cfg_boot_splash"') < html.index('id="btn_save_policy"') < html.index('id="vbh_card"') < html.index('id="console_panel_plugins"'), \
-    "Console Settings tab must contain boot prompt, OTA policy/import, and VBHash repair sections"
+assert html.index('id="console_panel_settings"') < html.index('id="cfg_boot_splash"') < html.index('id="cfg_screen_log"') < html.index('id="btn_save_policy"') < html.index('id="vbh_card"') < html.index('id="console_panel_plugins"'), \
+    "Console Settings tab must contain boot prompt, early screen log, OTA policy/import, and VBHash repair sections"
 assert html.index('id="console_panel_plugins"') < html.index('id="plugins_list"') < html.index('id="plugin_install_pre"') < html.index('id="console_panel_diag"'), \
     "Console Plugins tab must contain plugin management and installer sections"
 assert html.index('id="console_panel_diag"') < html.index('id="status_pre"'), \

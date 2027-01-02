@@ -4297,6 +4297,10 @@ STATIC VOID UpdateGetVarVariable (VOID)
                IsChargingScreenEnable ());
   AsciiSPrint (OffModeCharge, sizeof (OffModeCharge), "%d",
                IsChargingScreenEnable ());
+  AsciiStrCpyS (LogDisplayStr, sizeof (LogDisplayStr),
+                IsScreenLogDisplayEnabled () ? "yes" : "no");
+  RefreshBootSplashVar ();
+  RefreshColorModeVar ();
   RefreshVbModeVars ();
   RefreshTrailingBootVars ();
   RefreshTermsStatusVar ();
@@ -6218,6 +6222,7 @@ CmdOemToggleLogDisplay (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
   }
 
   AsciiStrCpyS (LogDisplayStr, sizeof (LogDisplayStr), NewState ? "yes" : "no");
+  RefreshFastbootMenuLanguage ();
   FastbootOkay (NewState ? "log-display: 1 (persistent)"
                          : "log-display: 0 (persistent)");
 }

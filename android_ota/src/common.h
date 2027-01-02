@@ -217,6 +217,7 @@ typedef struct __attribute__((packed)) {
 
 #ifndef __cplusplus
 _Static_assert(sizeof(pabl_misc_cfg_t) == 32, "pabl_misc_cfg_t must be 32 bytes");
+_Static_assert(offsetof(pabl_misc_cfg_t, disable_screen_log) == 8, "pabl_misc_cfg_t disable_screen_log offset must be 8");
 _Static_assert(offsetof(pabl_misc_cfg_t, ui_profile) == 15, "pabl_misc_cfg_t ui_profile offset must be 15");
 _Static_assert(offsetof(pabl_misc_cfg_t, color_mode) == 16, "pabl_misc_cfg_t color_mode offset must be 16");
 _Static_assert(offsetof(pabl_misc_cfg_t, boot_splash_mode) == 17, "pabl_misc_cfg_t boot_splash_mode offset must be 17");
@@ -400,6 +401,8 @@ int pabl_arm_oneshot_pabl_fd(int fd, pabl_misc_cfg_t *out_cfg,
                              char *err, size_t err_sz);
 int pabl_set_boot_splash_fd(int fd, uint8_t mode, pabl_misc_cfg_t *out_cfg,
                             char *err, size_t err_sz);
+int pabl_set_screen_log_fd(int fd, int enabled, pabl_misc_cfg_t *out_cfg,
+                           char *err, size_t err_sz);
 int pabl_prop_requests_pabl_reboot(const char *prop_name, const char *prop_val);
 int pabl_extract_kmsg_powerctl(const char *kmsg_record, char *out_val, size_t out_sz);
 int pabl_powerctl_is_shutdown_cmd(const char *val);

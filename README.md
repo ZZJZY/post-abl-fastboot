@@ -115,6 +115,7 @@ python3 scripts/verify_rebuilt_images.py --device-spec sm8750/lenovo-tb522
 - [日志持久化与排障](docs/logging-and-troubleshooting.md)：保留内存窗口、`logfs` 目录布局、接力刷盘时机与日志导出方式。
 - [构建、校验、目录结构与刷入指南](docs/build-and-flashing.md)：仓库结构、WSL2 编译校验流程、多设备发布打包与多种刷入方式详解。
 - [固件种子包维护与发布指南](docs/seed-maintenance.md)：最小未打补丁种子包的卡刷包直链解析、流式提取、本地发布与 CI 拉取配置。
+- [GUI 与 Fastboot CLI 功能差异清单](TODO.MD)：`oem help` 命令与 PABL-FB GUI 可查看/可改动能力的对比与待补齐项追踪。
 
 ## 参与贡献
 
