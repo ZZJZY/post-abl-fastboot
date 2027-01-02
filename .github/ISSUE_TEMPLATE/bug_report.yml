@@ -6,8 +6,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        注意：本项目不支持 OPPO / OnePlus / realme 设备（其 NO_AVB 路径引用 `VBData` 会导致空指针崩溃重启），亦不接受来源不明的第三方魔改固件或官改移植包导致的问题反馈。
-        Note: OPPO / OnePlus / realme devices are not supported (their NO_AVB path triggers a null-pointer dereference in `VBData`). Reports from unofficial third-party modified builds or ported ROMs are not accepted.
+        注意：本项目不支持 OPPO / OnePlus / realme 设备（其 NO_AVB 路径引用 `VBData` 会导致空指针崩溃重启），亦不接受来源不明的第三方魔改固件、官改移植包，或仅通过 `fastboot boot` 临时内存引导复现的固件缺陷反馈（正式固件仅支持刷入 `boot` 分区后的持久启动，`fastboot boot` 仅作开发调试用途）。
+        Note: OPPO / OnePlus / realme devices are not supported (their NO_AVB path triggers a null-pointer dereference in `VBData`). Reports from unofficial modified builds, ported ROMs, or firmware bugs reproduced only via temporary `fastboot boot` are not accepted (formal firmware requires persistent installation to the `boot` partition).
 
         隐私与合规提醒：请勿在本 Issue 或附件中泄露个人设备隐私标识（真实 `GSN`、`PSN`、`IMEI`、序列号、MAC 地址），亦严禁上传任何原厂闭源二进制文件（如 `.efi`、`uefi.elf` 等）。
         Privacy & Compliance: Never include personal device identifiers (`GSN`, `PSN`, `IMEI`, serial numbers, MAC addresses) or upload proprietary stock binaries (`.efi`, `uefi.elf`, etc.).
@@ -31,6 +31,10 @@ body:
         - label: |
             I confirm my device is listed in Adaptation Status and is NOT an unsupported vendor (OPPO / OnePlus / realme) |
             我确认设备位于 [支持设备列表](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/adaptation/adaptation-status.md) 中，且非 OPPO / OnePlus / realme 等不支持厂商
+          required: true
+        - label: |
+            For UEFI/firmware issues, PABL-FB is persistently flashed to the `boot` partition (NOT temporarily loaded via `fastboot boot`; check directly if this issue only affects Android OTA Bridge or host scripts) |
+            若涉及 UEFI 固件问题，我已将 PABL-FB 刷入 `boot` 分区持久启动，而非仅通过 `fastboot boot` 临时引导（仅涉及 Android OTA Bridge 或宿主机脚本可直接勾选）
           required: true
         - label: |
             I confirmed that no personal device identifiers (GSN/PSN/IMEI/serial/MAC) or proprietary stock binaries are included |
@@ -71,16 +75,6 @@ body:
         - 日志持久化与转储（logfs / ramoops / 900E） / Logging & Diagnostics
         - 源码构建、DXE 提取与校验脚本（build.sh / extract_dxe.py / verify） / Build & Scripts
         - 其他 (Other)
-    validations:
-      required: true
-  - type: dropdown
-    id: boot_method
-    attributes:
-      label: 固件加载方式 / How is PABL-FB loaded?
-      options:
-        - 已刷入 boot 分区持久启动 (Flashed to boot partition / fastboot flash pabl_fb)
-        - 仅通过 fastboot boot 从内存临时引导 (Temporary fastboot boot)
-        - 不适用 — 仅涉及 Android OTA Bridge 或宿主机脚本 (N/A — Android OTA Bridge or host scripts only)
     validations:
       required: true
   - type: textarea

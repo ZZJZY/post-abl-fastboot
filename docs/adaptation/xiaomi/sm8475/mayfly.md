@@ -71,12 +71,14 @@ bash scripts/build.sh --target sm8475/xiaomi-mayfly --clean
 ```
 
 ```powershell
-fastboot boot output/target/product/sm8475/xiaomi-mayfly/nosb_debug/images/uefi_mayfly_nosb_v4.img
+python scripts\verify_rebuilt_images.py --device-spec sm8475/xiaomi-mayfly
 ```
+
+正式使用与安装请按 [快速开始指南](../../../quick-start.md) 将固件刷入活动槽 `boot` 分区（`fastboot flash boot` / `fastboot flash pabl_fb`）并刷入尾随内核，`fastboot boot` 仅用于早期开发调试。
 
 已实机验证（HyperOS `OS3.0.3.0.VLTCNXM`）：
 
-- 真机 `fastboot boot` 引导进入 PABL-FB 菜单，画面显示与按键交互正常。
+- 真机进入 PABL-FB 菜单，画面显示与按键交互正常（早期点亮经 `fastboot boot` 调试，并已验证 AVB2 透传尾随引导进入 Android）。
 - `PcdPablSuperRequiredPartitions`（无 `system_dlkm`）下 `super` 健康检查与 `fastboot oem super-partition-state` 正常通过。
 - 非 NO_AVB 模式下 `RPMB Operations >`、`Secure Boot`、`Device State` 已隐藏，全部 RPMB 读写与查询命令已禁用。
 - PM8350B QBG 实时电池电压显示与 `fastboot getvar battery-voltage` 正常工作。

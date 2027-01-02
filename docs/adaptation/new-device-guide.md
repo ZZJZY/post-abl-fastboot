@@ -163,6 +163,7 @@ wsl -d Ubuntu-22.04 -e bash scripts/build.sh --target <soc>/<vendor>-<codename>,
 python scripts\verify_rebuilt_images.py --device-spec <soc>/<vendor>-<codename>
 ```
 
-4. 非破坏性真机试机流程：
+4. 真机试机与持久启动验收流程：
    - 试机前必须先通过 `adb`（root）或高通 9008 模式完整备份 `boot_a`/`boot_b`、`init_boot_a`/`init_boot_b`、`vendor_boot_a`/`vendor_boot_b`、`dtbo_a`/`dtbo_b`、`vbmeta_a`/`vbmeta_b`、`vbmeta_system_a`/`vbmeta_system_b`、`gpt_main4`、`persist`、`modemst1`、`modemst2`、`fsg`、`fsc` 与 `devinfo`。
-   - 在已解锁 Bootloader 的设备进入原厂 Fastboot 后，优先通过 `fastboot boot output/target/product/<soc>/<device>/nosb_debug/images/<output_image_name>` 从内存引导测试 PABL-FB 界面、面板显示（无灰屏/花屏）、按键检测、USB Fastboot 枚举、`EXFG`/电量读取以及热重启进入 Android/UEFI ESP，确认稳定后再考虑写入 `boot` 分区并部署 `pabl_ota_bridge.zip`。
+   - 早期开发调试阶段，可在已解锁 Bootloader 的原厂 Fastboot 下使用 `fastboot boot output/target/product/<soc>/<device>/nosb_debug/images/<output_image_name>` 做非破坏性点亮排查（界面、面板显示、按键、USB Fastboot 枚举、`EXFG`/电量读取等）。
+   - `fastboot boot` 仅用于开发阶段临时调试，正式固件不接受将其作为加载方式；确认基础功能无误后，必须将镜像刷入 `boot` 分区（如 `fastboot flash boot` 或 `fastboot flash pabl_fb`）完成持久启动、尾随内核往返引导及（如适用）`pabl_ota_bridge.zip` 验证，方可作为正式适配结果提交 PR（详见 [CONTRIBUTING.md](../../CONTRIBUTING.md)）。

@@ -52,7 +52,7 @@ HyperOS 4 一阶段 `/init`（或 KSU-LKM 下的 `/init.real`）在 `android::fs
 ## 试机验证与分区备份建议
 
 1. 备份关键原厂分区：在任何刷写操作前，先通过 `adb`（root）或 9008 模式完整备份 `boot_a`/`boot_b`、`init_boot_a`/`init_boot_b`、`vendor_boot_a`/`vendor_boot_b`、`dtbo_a`/`dtbo_b`、`vbmeta_a`/`vbmeta_b`、`vbmeta_system_a`/`vbmeta_system_b`、`gpt_main4`、`persist`、`modemst1`、`modemst2`、`fsg`、`fsc` 与 `devinfo`。
-2. 优先非破坏性内存引导：在已解锁 Bootloader 的设备上进入原厂 Fastboot 后，优先使用 `fastboot boot output/target/product/<soc>/<device>/nosb_debug/images/<output_image_name>` 从内存试启动 PABL-FB。
+2. 早期非破坏性调试与正式刷入验证：开发初期可在已解锁 Bootloader 的原厂 Fastboot 下使用 `fastboot boot output/target/product/<soc>/<device>/nosb_debug/images/<output_image_name>` 做临时点亮排查；正式使用与适配验收必须将镜像刷入 `boot` 分区（如 `fastboot flash boot` 或 `fastboot flash pabl_fb`）并验证持久启动，不接受仅通过 `fastboot boot` 引导作为正式加载方式。
 3. Android OTA Bridge（`android_ota`）：使用 `scripts/gpt_tool.py`（`noavb-rename`）生成零空洞更名 LUN4 分区表（`xbmeta_a` / `qvmfw_a` / `qvmfw_b`）后，`pabld` 会零配置自动发现更名分区并在 `update_engine` 私有命名空间内动态符号链接回原名；同时针对 HyperOS 4 的 `update_engine_lazy` 懒加载服务架构自动保持私有命名空间钩子常驻。
 
 ## 通用构建与校验入口
