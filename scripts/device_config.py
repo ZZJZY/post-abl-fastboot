@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import re
 import shlex
 import sys
@@ -42,7 +41,7 @@ def parse_int(val: int | str) -> int:
     raise ValueError(f"Expected int or numeric string, got {val!r}")
 
 
-def list_device_specs(*, include_analysis: bool = False, include_experimental: bool = False) -> list[str]:
+def list_device_specs() -> list[str]:
     if not DEVICES_DIR.is_dir():
         return []
     specs: list[str] = []
@@ -50,13 +49,6 @@ def list_device_specs(*, include_analysis: bool = False, include_experimental: b
         if not soc_dir.is_dir():
             continue
         for cfg_path in sorted(soc_dir.glob("*.json"), key=lambda p: p.name):
-            cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
-            # Keep extraction-only profiles out of build matrices and release jobs.
-            if not include_analysis and cfg.get("analysis_only"):
-                continue
-            # Keep experimental profiles out of default matrices.
-            if not include_experimental and cfg.get("experimental"):
-                continue
             specs.append(f"{soc_dir.name}/{cfg_path.stem}")
     return specs
 
@@ -120,37 +112,7 @@ def build_bootimg_device_cmdline(cfg: dict) -> str:
     return cmdline
 
 
-def hook_path(cfg: dict, key: str) -> Path | None:
-    name = cfg.get("build_policy", {}).get(key)
-    if not name:
-        return None
-    root = ROOT / "scripts" / "devices" / cfg["device"]
-    path = (root / name).resolve()
-    if Path(name).is_absolute() or not path.is_relative_to(root) or not path.is_file():
-        raise ValueError(f"Invalid {key}: {name}")
-    return path
-
-
-def check_build(cfg: dict, clean: int, count: int) -> None:
-    policy = cfg.get("build_policy", {})
-    if cfg.get("analysis_only"):
-        raise ValueError("Extraction-only profile")
-    if policy.get("exclusive") and count != 1:
-        raise ValueError("This device must be the only target")
-    if policy.get("require_clean") and not clean:
-        raise ValueError("This device requires --clean")
-    allowed = policy.get("variants")
-    if allowed:
-        flavor = os.getenv("BUILD_FLAVOR") or "nosb"
-        target = os.getenv("BUILD_TARGET") or "DEBUG"
-        variant = f"{flavor}_{target.lower()}"
-        if variant not in allowed or (os.getenv("BUILD_VARIANT") or variant) != variant:
-            raise ValueError(f"Allowed build variants: {allowed}")
-
-
 def emit_shell_env(cfg: dict) -> str:
-    if cfg.get("analysis_only"):
-        raise ValueError(f"{cfg['soc']}/{cfg['device']} is for offline extraction only. Build disabled.")
     bootshim = cfg["bootshim"]
     bootimg = cfg["bootimg"]
     release = cfg["release"]
@@ -161,8 +123,6 @@ def emit_shell_env(cfg: dict) -> str:
     bootimg_cmdline = build_bootimg_device_cmdline(cfg)
 
     env_map = {
-        "CFG_PRECHECK": str(hook_path(cfg, "precheck") or ""),
-        "CFG_ALLOW_UPDATE": "1" if cfg.get("build_policy", {}).get("allow_update_json", True) else "0",
         "CFG_SOC": cfg["soc"],
         "CFG_SILICON": cfg["silicon"],
         "CFG_DEVICE": cfg["device"],
@@ -198,15 +158,12 @@ def emit_shell_env(cfg: dict) -> str:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Inspect or export device build profiles.")
     parser.add_argument("--list", action="store_true", help="List available <soc>/<device> profiles")
-    parser.add_argument("--include-experimental", action="store_true", help="Include experimental local-only profiles in --list")
     parser.add_argument("--device", default="", help="Device spec '<soc>/<device>'")
     parser.add_argument("--shell-env", action="store_true", help="Print shell-eval-safe CFG_* assignments")
-    parser.add_argument("--check-build", type=int, choices=(0, 1), metavar="CLEAN")
-    parser.add_argument("--target-count", type=int, default=1)
     args = parser.parse_args(argv)
 
     if args.list:
-        for spec in list_device_specs(include_experimental=args.include_experimental):
+        for spec in list_device_specs():
             print(spec)
         return 0
 
@@ -214,18 +171,8 @@ def main(argv: list[str] | None = None) -> int:
         parser.error("Provide --list or --device <soc>/<device>")
 
     cfg = load_device_spec(args.device)
-    if args.check_build is not None:
-        try:
-            check_build(cfg, args.check_build, args.target_count)
-        except ValueError as exc:
-            parser.error(f"{args.device}: {exc}")
-        if not args.shell_env:
-            return 0
     if args.shell_env:
-        try:
-            print(emit_shell_env(cfg))
-        except ValueError as exc:
-            parser.error(str(exc))
+        print(emit_shell_env(cfg))
     else:
         print(json.dumps(cfg, indent=2))
     return 0

@@ -13,7 +13,6 @@ DRY_RUN=0
 QUIET=0
 ERROR_POLICY="fail-fast"
 LIST_TARGETS=0
-LIST_FLAGS=()
 LOCK_STATUS_ONLY=0
 LOCK_NO_WAIT=0
 LOCK_TIMEOUT="${PABL_BUILD_LOCK_TIMEOUT:-}"
@@ -49,8 +48,7 @@ Options:
                          failed targets report their log file location)
   --fail-fast            Stop immediately when any target fails (default)
   --ignore-errors        Continue building remaining targets on failure, then exit 1 if any failed
-  --list-targets         List default targets and exit
-  --include-experimental Include experimental profiles in --list-targets
+  --list-targets         List all available targets and exit
   --lock-status          Query global build lock status and exit (0=unlocked, 75=locked)
   --no-wait              Fail immediately (exit 75) if another build holds the lock
   --lock-timeout <sec>   Wait at most <sec> seconds in queue for the build lock
@@ -214,10 +212,6 @@ while [ "$#" -gt 0 ]; do
             RAW_TARGET_ARGS+=("${1#--target=}")
             shift
             ;;
-        --include-experimental)
-            LIST_FLAGS+=(--include-experimental)
-            shift
-            ;;
         --list-targets)
             LIST_TARGETS=1
             shift
@@ -318,17 +312,13 @@ if [ "${LOCK_STATUS_ONLY}" -eq 1 ]; then
     exit $?
 fi
 
-if [ "${#LIST_FLAGS[@]}" -gt 0 ] && [ "${LIST_TARGETS}" -eq 0 ]; then
-    echo "ERROR: --include-experimental requires --list-targets" >&2
-    exit 2
-fi
 AVAILABLE_DEVICES=()
 while IFS= read -r dev; do
     dev="$(trim_ws "${dev}")"
     if [ -n "${dev}" ]; then
         AVAILABLE_DEVICES+=("${dev}")
     fi
-done < <(python3 "${SCRIPT_DIR}/device_config.py" --list "${LIST_FLAGS[@]}")
+done < <(python3 "${SCRIPT_DIR}/device_config.py" --list)
 
 if [ "${LIST_TARGETS}" -eq 1 ]; then
     if [ "${#AVAILABLE_DEVICES[@]}" -gt 0 ]; then
@@ -379,9 +369,12 @@ if [ "${NON_EMPTY_TARGET_ARG_SEEN}" -eq 0 ] || [ "${#PARSED_TOKENS[@]}" -eq 0 ];
 fi
 
 declare -A DEVICE_MAP=()
-while IFS= read -r dev; do
-    DEVICE_MAP["$dev"]=1
-done < <(python3 "${SCRIPT_DIR}/device_config.py" --list --include-experimental)
+if [ "${#AVAILABLE_DEVICES[@]}" -gt 0 ]; then
+    for dev in "${AVAILABLE_DEVICES[@]}"; do
+        DEVICE_MAP["${dev}"]=1
+    done
+fi
+
 HAS_ALL=0
 HAS_ALL_DEVICES=0
 HAS_OTA=0
@@ -412,8 +405,6 @@ for tok in "${PARSED_TOKENS[@]}"; do
             ;;
         *)
             if [ -n "${DEVICE_MAP[${tok}]+x}" ]; then
-                python3 "${SCRIPT_DIR}/device_config.py" --device "$tok" \
-                    --check-build "$CLEAN_BUILD" --target-count "${#PARSED_TOKENS[@]}"
                 HAS_SPECIFIC_DEVICE=1
                 if [ -z "${REQUESTED_DEVICE_SEEN[${tok}]+x}" ]; then
                     REQUESTED_DEVICES+=("${tok}")

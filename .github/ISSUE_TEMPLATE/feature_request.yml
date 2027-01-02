@@ -9,8 +9,8 @@ body:
         提示：如果您希望申请适配新机型或更新已有设备的锁定固件基线，请改用「新机型适配 / 基线迁移请求 (Device Adaptation Request)」模板，勿提交在此处。
         Tip: If you are requesting new device support or a baseline firmware migration, please use the "Device Adaptation Request" template instead.
 
-        注意：本项目底层固件与工具链需遵循分级安全门控、单一原厂固件基线提取及非商业个人使用许可边界，建议在描述中说明交互方式与安全性考量。
-        Note: Features must respect tiered Fastboot write gating, deterministic single-baseline extraction, and the non-commercial personal-use license. Please explain expected behavior and safety considerations.
+        注意：本项目底层固件与工具链需遵循分级安全门控、单一原厂固件基线提取及非商业个人使用许可边界，且构建/校验工具链保持通用声明式设计（不引入按设备的构建/校验钩子或 `experimental` / `analysis_only` 隔离旁路），建议在描述中说明交互方式与安全性考量。
+        Note: Features must respect tiered Fastboot write gating, deterministic single-baseline extraction, and the non-commercial personal-use license. Build/verify tooling stays general and declarative (no per-device hooks or `experimental` / `analysis_only` bypass flags). Please explain expected behavior and safety considerations.
   - type: dropdown
     id: feature_aspect
     attributes:

@@ -24,8 +24,6 @@ python3 scripts/verify_rebuilt_images.py --device-spec "$spec"
 
 设备使用 SM8550 `KailuaPkg` 的公共平台代码与 `Device/xiaomi-fuxi/` 覆盖层。配置声明 7 个驱动、14 处固定补丁，并锁定原厂固件、补丁后驱动和镜像的 SHA-256。`ProjectInfoDxe` 被排除。ACPI 与 Linux DTB 使用开源占位桩，本地提取的闭源驱动不进入 Git。
 
-`scripts/devices/xiaomi-fuxi/verify.py` 作为设备验证钩子，核对补丁表、排除项、驱动哈希、锁状态交接和 HOB 相关标记。`scripts/verify_rebuilt_images.py` 会在设备构建策略允许时调用该钩子。
-
 设备使用上游只读 `DeviceInfoInit` 逻辑，不写回 `devinfo`。默认关闭早期屏幕日志。SPSS KeyMint 共享路径通过 `PcdOemXiaomiSkipSpssShare` 控制，当前 fuxi 配置启用跳过路径。
 
 ## 已知限制

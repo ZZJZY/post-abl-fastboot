@@ -1,14 +1,4 @@
 {
-  "analysis_only": false,
-  "experimental": true,
-  "build_policy": {
-    "exclusive": true,
-    "require_clean": true,
-    "variants": ["nosb_debug"],
-    "allow_update_json": false,
-    "precheck": "hardware.py",
-    "verify_hook": "verify.py"
-  },
   "soc": "sm8735",
   "silicon": "Sm8750",
   "device": "xiaomi-yupei",
@@ -83,16 +73,6 @@
       "QcomWDogDxe": "a050df86d73994c3e1fae340f226aa67aa0d7f1a325d544bad5e3723e572e378",
       "EXFG": "4830ca87f7abb3d2173079efd6f15500feaa5bbea70a2bf6fd6d7cc9779a1d28",
       "ButtonsDxe": "cbd96b02b833d2eae682afe6d4b15cb4055025f0f6634c923b01a69808575441"
-    },
-    "source_dxe_sha256": {
-      "SPMIDxe": "83252a2abc31226e8872e4fca9cef807466313aa68e3c8674d5f623b75d383de",
-      "UFSDxe": "31d6864464f2b8c429a4f1f6dedd7ee3b440e4030a6c3977cd80600fe4207d51",
-      "UsbConfigDxe": "8f70686b0fafd486103059b255af2801f9ba701a3c1ea26a68ecccf6fc38e246",
-      "ClockDxe": "00a4bd0c2875340e9bc25a98d75d2fead3cfdc90c48585895c25a2bca6efde11",
-      "PmicDxe": "b52d4903f4c8cbfdb0bc66aad1b8ba7a2f0b412007005c878726c4191f53d399",
-      "QcomWDogDxe": "65c6068e23c99a515e23e5c3222345d53327911091af106f6f9de1a3e6ae900c",
-      "EXFG": "2876467e5e5cd5d65c9653f933f355fefc474e061252c395706c294cd12ca643",
-      "ButtonsDxe": "15d7956e08a8d1d9e5c6a0e2fa9a50ff8e2fd18e09b4d3da6cdf0c91a51f2dc6"
     }
   },
   "verify": {
@@ -408,6 +388,6 @@
   },
   "release": {
     "include_gpt_tool": false,
-    "generate_update_json": false
+    "generate_update_json": true
   }
 }

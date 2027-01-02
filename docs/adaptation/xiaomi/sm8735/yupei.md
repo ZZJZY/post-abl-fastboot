@@ -2,7 +2,7 @@
 
 [返回小米适配情况](../status.md) | [小米厂商通用参考](../../xiaomi.md) | [新设备适配完整指南](../../new-device-guide.md) | [平台适配与底层补丁](../../../platform-adaptation.md) | [返回 README](../../../../README.md)
 
-`sm8735/xiaomi-yupei` 只支持从原厂 `OS4.0.12.0.XPZCNXM` 提取驱动。本地构建产出 `nosb_debug`，需显式指定该设备目标并执行干净构建。`--list-targets --include-experimental` 可列出此档案，但 `all_devices`、`all` 与 CI 均不包含它。
+`sm8735/xiaomi-yupei` 是 Xiaomi Pad 8（`yupei` / SM8735P）的声明式适配档案，锁定原厂 `OS4.0.12.0.XPZCNXM` 作为唯一固件基线，纳入默认构建、`all_devices` 与 CI 矩阵。
 
 ## 从原厂固件构建
 
@@ -19,12 +19,6 @@ python3 scripts/verify_rebuilt_images.py --device-spec "$spec"
 ```
 
 输出位于 `output/target/product/sm8735/xiaomi-yupei/nosb_debug/images/uefi_yupei_nosb_v4.img`。检查最后一行是否为 `ALL VERIFICATION CHECKS PASSED.`。保留本地 `extracted/sm8735/xiaomi-yupei/` 供再次构建与镜像比对，勿提交缓存或固件。
-
-## 构建策略与设备钩子
-
-设备 JSON 的 `build_policy` 要求独占、干净构建，限 `nosb_debug`。显式目标无需额外开关，不能同时指定其他设备或 `ota_module`。即使设置 `GENERATE_UPDATE_JSON=1` 也禁止生成更新清单。
-
-[hardware.py](../../../../scripts/devices/xiaomi-yupei/hardware.py) 对同步到 WSL 的设备目录执行预检查。[verify.py](../../../../scripts/devices/xiaomi-yupei/verify.py) 检查原厂版本、BootShim、镜像布局、中间 DTB、电源标记及固件卷中的驱动 GUID，再逐项核对驱动与资源。
 
 ## 电压显示与电池门禁
 
@@ -43,7 +37,7 @@ python3 scripts/verify_rebuilt_images.py --device-spec "$spec"
 
 ## 复核驱动配方
 
-设备[配置文件](../../../../config/devices/sm8735/xiaomi-yupei.json)中，`firmware_extract.source_dxe_sha256` 和 `patched_dxe_sha256` 分别锁定八个驱动的输入与输出，`verify.dxe_binary_patches` 以内联 `asm` 与 `asm_file`（含 `symbols`、`rva_0x<hex>` 与 `orig` 原指令核对）直接声明全部 25 处补丁。`extract_dxe.py` 在写入前核对原厂驱动摘要与各补丁点原始字节，经 LLVM 按目标 PE `RVA` 批量汇编链接后应用补丁，并检查边界、PE 重定位冲突和输出摘要；`.extract_stamp.json` 同时纳入所引用 `.S` 文件摘要。所有驱动在提取阶段定稿，编译前核对暂存目录，编译后再对照镜像内的 PE、DEPEX 和资源。
+设备[配置文件](../../../../config/devices/sm8735/xiaomi-yupei.json)中，`firmware_extract.uefi_elf_sha256` 和 `patched_dxe_sha256` 分别锁定原厂输入与八个修改驱动的输出，`verify.dxe_binary_patches` 以内联 `asm` 与 `asm_file`（含 `symbols`、`rva_0x<hex>` 与 `orig` 原指令核对）直接声明全部 25 处补丁。`extract_dxe.py` 在写入前核对原厂输入摘要与各补丁点原始字节，经 LLVM 按目标 PE `RVA` 批量汇编链接后应用补丁，并检查边界、PE 重定位冲突和输出摘要；`.extract_stamp.json` 同时纳入所引用 `.S` 文件摘要。构建后统一由 `verify_rebuilt_images.py` 核对最终镜像内的补丁字节、驱动摘要、GUID 与资源。
 
 | 驱动 | 补丁数 | 实际变化字节 | PE 文件偏移 |
 | --- | ---: | ---: | --- |
@@ -57,8 +51,6 @@ python3 scripts/verify_rebuilt_images.py --device-spec "$spec"
 | `ButtonsDxe` | 3 | 11 | `0x03FB8`、`0x04024`、`0x04060` |
 
 共 25 处、462 个变化字节。补丁内可能包含原值相同的字节，变化数按逐字节比对统计。`PmicDxe` 保留原厂 VBATT 读取逻辑，五个调用点转到 `0x35D00` 的 212 字节 [VADC 适配器](../../../../scripts/devices/xiaomi-yupei/asm/vadc_request.S)。该适配器仅允许指定 ADC 请求与转换完成确认，普通写入路径仍受限制。`UFSDxe` 的两个回调使用 [UFS 地址检查](../../../../scripts/devices/xiaomi-yupei/asm/ufs_handoff.S)。`EXFG` 的[读取检查](../../../../scripts/devices/xiaomi-yupei/asm/exfg_read.S)要求返回两字节数据。
-
-配置中的 25 处 ASM 补丁由 `scripts/devices/xiaomi-yupei/hardware.py` 在构建前与镜像校验阶段统一经 `extract_dxe.py` 汇编还原，核对 `PLAN_SHA` 配方摘要、提取缓存摘要以及镜像内的 PE、DEPEX 与 RawFiles。
 
 ### 原厂输入与资源
 

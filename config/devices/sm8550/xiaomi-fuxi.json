@@ -9,9 +9,6 @@
     "Xiaomi 13",
     "xiaomi-fuxi"
   ],
-  "build_policy": {
-    "verify_hook": "verify.py"
-  },
   "package": "KailuaPkg",
   "platform_build_script": "Platforms/KailuaPkg/PlatformBuildNoSb.py",
   "fd_filename": "SM8550_EFI.fd",

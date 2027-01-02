@@ -77,10 +77,7 @@ output/
 
 统一构建入口 `scripts/build.sh` 为本地开发与自动化构建的唯一调度入口，通过逗号分隔的 `--target <t1,t2,...>` 串行调度具体目标，底层分别调用 `scripts/build_device.sh --device <soc>/<device>`（设备固件）与 `android_ota/build_module.sh`（OTA 模块）：
 
-- 支持的目标：具体设备 `<soc>/<device>`、`ota_module`、`all_devices`（默认设备集合）与 `all`（默认设备集合 + `ota_module`）。未传入目标或目标列表为空时仅显示帮助信息，不会自动触发全量构建。
-- `analysis_only` 档案只供提取。`experimental` 档案需显式指定目标，默认列表、全量展开和 CI 矩阵均排除它们。用 `bash scripts/build.sh --list-targets --include-experimental` 查看实验档案。`--dry-run` 只解析计划，不占用构建锁。
-- 可选的 `build_policy` 由设备 JSON 定义。`exclusive` 要求单独构建，`require_clean` 禁止增量，`variants` 限定构建和验证允许的变体。`allow_update_json: false` 优先于环境变量。未设置策略的设备沿用默认行为。
-- `precheck` 和 `verify_hook` 相对于 `scripts/devices/<device>/` 解析。前者接收 `--check-tree <暂存目录>`，后者的 `verify(cfg, boot, outer, inner, ll_pe, extract_profile)` 返回附加校验结果。`firmware_extract.source_dxe_sha256` 用于在应用配方前核对原厂驱动摘要。
+- 支持的目标：具体设备 `<soc>/<device>`、`ota_module`、`all_devices`（全部已配置设备）与 `all`（全部已配置设备 + `ota_module`）。未传入目标或目标列表为空时仅显示帮助信息，不会自动触发全量构建。
 - 冲突校验与执行顺序：`all` 与任意其他目标同时出现或 `all_devices` 与具体设备同时出现时直接返回退出码 1 并提示冲突；实际构建始终先串行构建设备固件，最后构建 `ota_module`（`ota_module` 固定执行全量干净构建）。
 - 全局互斥锁与状态查询：`scripts/build.sh` 为全部构建目标统一接管基于内核 `flock` 的全局互斥锁（默认锁文件位于 WSL2 ext4 的 `$WORK_DIR/.pabl_build.lock`，可通过 `PABL_BUILD_LOCK_FILE` 覆盖），防止多个操作者或 AI Agent 并发改写 `$WORK_DIR`、`src_overlay/` 自动生成文件与中间产物；底层 `scripts/build_device.sh` 与 `android_ota/build_module.sh` 不单独加锁，因此本地构建应统一通过 `scripts/build.sh` 触发（透传 `BUILD_TARGET`、`BUILD_FLAVOR`、`BUILD_VARIANT`、`GENERATE_UPDATE_JSON`、`EXPORT_PATCH`、`PABL_BUILD_CALLER` 等环境变量），发起构建前建议先运行 `bash scripts/build.sh --lock-status` 检查锁状态（退出码 `0` 表示空闲、`75` 表示被占用并打印持锁者 PID、当前目标、启动时间与日志路径）。
 - 锁冲突策略：默认采用阻塞排队等待（直到前序构建完成或异常退出由内核自动释放锁）；传入 `--no-wait` 时遇锁立即以退出码 `75` 返回，传入 `--lock-timeout <秒>`（别名 `--timeout <秒>`，亦可通过 `PABL_BUILD_LOCK_TIMEOUT` 指定，`0` 等效于 `--no-wait`）时最多排队等待指定秒数，超时后以退出码 `75` 退出。`--help`、`--list-targets`、`--dry-run` 与 `--lock-status` 均为只读操作，不会阻塞或抢占锁。

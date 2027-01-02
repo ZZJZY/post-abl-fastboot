@@ -103,8 +103,6 @@ def load_all_devices(repo_root: Path | None = None) -> dict[str, dict[str, Any]]
         for cfg_path in sorted(soc_dir.glob("*.json"), key=lambda p: p.name):
             spec = f"{soc_dir.name}/{cfg_path.stem}"
             data = json.loads(cfg_path.read_text(encoding="utf-8"))
-            if data.get("experimental") or data.get("analysis_only"):
-                continue
             data["_config_path"] = str(cfg_path)
             result[spec] = data
     return result

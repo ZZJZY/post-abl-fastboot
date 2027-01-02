@@ -38,8 +38,8 @@ For device adaptation, baseline migration, or device maintenance PRs, switch to 
 ### 3.1 工程红线与离线校验 / Engineering Invariants & Automated Checks
 - [ ] 所有新增/修改文本文件均为纯 LF（`\n`）换行，未手改构建期自动生成头文件（`NoAvbPreInitBlob.h`、`FastbootVersionInfo.h`、`NoAvbStockVbh.h`、`FastbootOemHelpGen.h` 等）。
       *All text files use pure LF line endings and no generated headers were hand-edited.*
-- [ ] 遵守关键工程不变量：`DeviceInfoInit` 保持只读、新增 Fastboot 写操作遵循分级安全门控、公共层不硬编码具体设备名。
-      *Core invariants preserved (`DeviceInfoInit` read-only, tiered Fastboot write gating, no device-specific hardcoding in common layers).*
+- [ ] 遵守关键工程不变量：`DeviceInfoInit` 保持只读、新增 Fastboot 写操作遵循分级安全门控、公共层不硬编码具体设备名，且未引入伪防御性的按设备构建/校验钩子、宿主机文件断言测试或 `experimental` / `analysis_only` 隔离开关。
+      *Core invariants preserved (`DeviceInfoInit` read-only, tiered Fastboot write gating, no device-specific hardcoding, and no pseudo-defensive per-device build/verify hooks, host file-assertion tests, or `experimental` / `analysis_only` bypass flags).*
 - [ ] （若改动 UEFI 固件或构建/校验脚本）已运行 `bash scripts/build.sh --target <soc>/<device>` 与 `python3 scripts/verify_rebuilt_images.py --device-spec <soc>/<device>`，确认输出 `ALL VERIFICATION CHECKS PASSED.`。
       *If UEFI firmware or build/verify scripts changed: `build.sh` and `verify_rebuilt_images.py` passed.*
 - [ ] （若改动 `android_ota/` 或 WebUI）已运行 `bash scripts/build.sh --target ota_module`，确认所有主机单测、WebUI i18n 1:1 键校验、防回流检查、`shQuote()` 安全转义与零 `system/` 检查全部通过。

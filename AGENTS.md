@@ -103,7 +103,8 @@
 
 ### 2.4 测试、汇编与实现细节边界
 
-- 本项目的问题绝大多数只在实机上暴露，宿主机测试拦不住。不要为适配或功能堆砌宿主机测试（断言文件内容、目录结构、字符串存在性的尤甚）；验收证据是实机验证记录与构建产物校验（`verify_rebuilt_images.py` 及设备 `verify.py`）。确需保留的校验应查产物本身，而不是复述实现。
+- 本项目的问题绝大多数只在实机上暴露，宿主机测试拦不住。不要为适配或功能堆砌宿主机测试（断言文件内容、目录结构、字符串存在性的尤甚）；验收证据是实机验证记录与统一构建产物校验（`scripts/verify_rebuilt_images.py`）。确需保留的校验应查产物本身，而不是复述实现。
+- **禁止向构建/校验系统添加伪防御性钩子与推卸维护责任的隔离配置**：不得在 `device_config.py`、`build.sh`、`build_device.sh`、`ci_plan.py`、`verify_rebuilt_images.py` 或设备 JSON 中引入 `experimental`、`analysis_only`、`build_policy`（如 `exclusive`、`require_clean`、`variants`、`allow_update_json`）或按设备挂载的构建前/构建后 Python 钩子（如 `precheck`、`verify_hook`、`hardware.py`、`verify.py`）。逆向分析、离线试错与单机调试均应在维护者本地完成；合入主干的设备档案必须作为常规目标纳入默认构建、`all_devices` 与 CI，共用 `verify_rebuilt_images.py` 的声明式校验。
 - 汇编只允许用于注入原厂二进制的补丁载荷，且必须放在设备目录下、注明原厂版本与偏移；能用 C 写的逻辑一律用 C，不得用汇编实现常规逻辑。
 - 设备专属代码、脚本与实现细节随设备档案走（设备覆盖层、`scripts/devices/<device>/`），不得进入公共库、公共脚本或通用文档；公共层只保留真正通用的机制，且不出现具体设备名。
 

@@ -73,11 +73,7 @@ set +u
 source "${WORK_DIR}/venv/bin/activate"
 set -u
 
-DEVICE_ENV="$(python3 "${SCRIPT_DIR}/device_config.py" --device "$DEVICE_SPEC" --check-build "$CLEAN_BUILD" --shell-env)"
-eval "$DEVICE_ENV"
-if [ "$CFG_ALLOW_UPDATE" = 0 ]; then
-    export GENERATE_UPDATE_JSON=0
-fi
+eval "$(python3 "${SCRIPT_DIR}/device_config.py" --device "${DEVICE_SPEC}" --shell-env)"
 
 BUILD_SOC="${CFG_SOC}"
 TARGET_DEVICE="${CFG_DEVICE}"
@@ -371,10 +367,6 @@ if [ -d "${LOCAL_EXTRACTED_DIR}" ]; then
         rm -f "Platforms/${CFG_PACKAGE}/Device/${TARGET_DEVICE}/.extract_stamp.json" \
               "Platforms/${CFG_PACKAGE}/Device/${TARGET_DEVICE}/extraction_report.json"
     fi
-fi
-
-if [ -n "$CFG_PRECHECK" ]; then
-    python3 "$CFG_PRECHECK" --check-tree "Platforms/$CFG_PACKAGE/Device/$TARGET_DEVICE"
 fi
 
 # Install build-time generated headers directly into the WSL2 workspace so they never dirty src_overlay/.

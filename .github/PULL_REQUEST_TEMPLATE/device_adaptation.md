@@ -24,7 +24,7 @@ For general core/platform/OTA/script/doc changes, switch to general.md (append &
 | PR 类型 / PR Type | <!-- 保留其一 / Keep one --> 新机型适配 (New Device) / 基线迁移 (Baseline Migration) / 现有设备修复或维护 (Device Fix or Maintenance) |
 | 硅片 / 代号 (`<soc>/<device>`) / Silicon & Codename | <!-- 例 / e.g. sm8550/xiaomi-fuxi --> |
 | 机型名称、零售型号与变体 / Model, SKU(s) & Variants | <!-- 例 / e.g. Xiaomi 13 (2211133C, CN)；如存在多地区 SKU、Wi-Fi/蜂窝差异或多供应商屏幕面板，请注明本次实测变体与面板 --> |
-| 设备适配状况 / Adaptation Status | <!-- 保留其一 / Keep one --> ✅ 完整支持 (Full) / ⌛️ 验证中或实验性 (Experimental / WIP)<!-- 若为实验性，说明 build_policy 是否排除在 all_devices 与 update.json 之外 --> |
+| 设备接入方式 / Profile Scope | 正式设备档案（直接纳入默认构建、`all_devices` 与 CI；不接受 `experimental` / `analysis_only` 旁路，未完成适配请保持 Draft PR 或留在本机分支） / Standard CI-included profile (no `experimental` / `analysis_only` bypass; keep unfinished work local or as a Draft PR) |
 | 锁定适配基线版本 / Locked Baseline OS Version | <!-- 例 / e.g. 3.0.310.0.WMCCNXM（与设备 JSON firmware_extract.baseline_version 一致） --> |
 | 基线固件获取来源 / Baseline Firmware Source | <!-- 官方卡刷包/线刷包直链、下载页或是否可由 scripts/resolve_xiaomirom.py 解析；如为工厂包/内测包请说明，便于维护者制作 CI 种子包与复现构建 --> |
 | 实测可用的 `abl`/`xbl` 对应系统版本 / Tested Working `abl`/`xbl` OS Version | <!-- 例 / e.g. 3.0.2.0.WMCCNXM（可与基线不同；若不同请说明是否存在降级前提或 ARB 防回滚风险） --> |
@@ -59,8 +59,10 @@ For general core/platform/OTA/script/doc changes, switch to general.md (append &
       *`scripts/extract_dxe.py` passed input hash, `.reloc` overlap, and patched DXE SHA-256 checks.*
 - [ ] 已通过统一入口执行干净构建：`bash scripts/build.sh --target <soc>/<device> --clean` 成功。
       *Clean build passed via `bash scripts/build.sh --target <soc>/<device> --clean`.*
-- [ ] 已运行 `python3 scripts/verify_rebuilt_images.py --device-spec <soc>/<device>`（含设备钩子 `verify.py`，如有），确认输出 `ALL VERIFICATION CHECKS PASSED.`。
-      *`verify_rebuilt_images.py` (and device `verify.py` hook if present) printed `ALL VERIFICATION CHECKS PASSED.`*
+- [ ] 已运行 `python3 scripts/verify_rebuilt_images.py --device-spec <soc>/<device>`，确认输出 `ALL VERIFICATION CHECKS PASSED.`。
+      *`verify_rebuilt_images.py` printed `ALL VERIFICATION CHECKS PASSED.`*
+- [ ] 未向构建/校验系统添加 `experimental`、`analysis_only`、`build_policy` 隔离配置、按设备挂载的构建前/构建后 Python 钩子（`precheck` / `verify_hook` / `verify.py` 等）或断言文件结构的宿主机测试；所有离线分析与试错已在维护者本地完成。
+      *No `experimental`, `analysis_only`, `build_policy` exclusions, per-device pre/post build/verify Python hooks, or host-side file-assertion tests were added; exploratory analysis was done locally.*
 - [ ] （如涉及 `android_ota/` 或 WebUI）已运行 `bash scripts/build.sh --target ota_module`，所有单测、WebUI i18n 1:1 校验、防回流检查与零 `system/` 检查全部通过（未涉及可直接勾选）。
       *If `android_ota/` or WebUI was modified, `build.sh --target ota_module` passed all tests and gates (check directly if N/A).*
 - [ ] 所有新增/修改文本文件均为纯 LF（`\n`）换行，未手改自动生成头文件，且满足安全不变量（`DeviceInfoInit` 保持只读、公共层无设备硬编码）。

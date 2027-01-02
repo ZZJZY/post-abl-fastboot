@@ -14,7 +14,6 @@ import io
 import json
 import lzma
 import re
-import runpy
 import struct
 import sys
 import tempfile
@@ -1244,7 +1243,7 @@ def verify_oem_capabilities(img_path: Path, cfg: dict, ll_pe: bytes) -> None:
         )
 
 
-def inspect_target_image(img_path: Path, cfg: dict, extract_profile: dict) -> dict:
+def inspect_target_image(img_path: Path, cfg: dict) -> dict:
     boot = parse_bootimg(img_path)
     expected_hv = device_config.parse_int(cfg["bootimg"]["header_version"])
     assert boot["header_version"] == expected_hv, (
@@ -1328,11 +1327,6 @@ def inspect_target_image(img_path: Path, cfg: dict, extract_profile: dict) -> di
     ram_pe = get_pe("RamPartitionDxe")
     smbios_pe = get_pe("SmBiosTableDxe")
     ll_pe = get_pe("LinuxLoader")
-    hook = device_config.hook_path(cfg, "verify_hook")
-    extra = {}
-    if hook:
-        verify = runpy.run_path(str(hook))["verify"]
-        extra = verify(cfg, boot, outer, inner, ll_pe, extract_profile)
     pei_pe = get_pei_pe()
     cpudxe_pe = get_pe_by_guid("b8d9777e-d72a-451f-9bdb-bafb52a68415")
     dxe_pe = get_pe("DxeCore")
@@ -1469,7 +1463,6 @@ def inspect_target_image(img_path: Path, cfg: dict, extract_profile: dict) -> di
     )
 
     return {
-        **extra,
         "file": str(img_path),
         "total_size": boot["total_size"],
         "sha256": boot["sha256"],
@@ -2157,9 +2150,6 @@ def verify_declarative_extract_profile(cfg: dict, product_out: Path) -> dict:
 def verify_single_device(cfg: dict, out_root: Path, variant: str) -> dict:
     soc = cfg["soc"]
     device = cfg["device"]
-    variants = cfg.get("build_policy", {}).get("variants")
-    if variants and variant not in variants:
-        raise ValueError(f"{device}: allowed variants: {variants}")
     product_out = out_root / "target" / "product" / soc / device / variant
     img_name = cfg["bootimg"]["output_image_name"]
     fd_name = cfg["bootimg"]["intermediate_fd_name"]
@@ -2167,8 +2157,7 @@ def verify_single_device(cfg: dict, out_root: Path, variant: str) -> dict:
     img_path = product_out / "images" / img_name
     assert img_path.is_file(), f"Missing built boot image: {img_path}"
 
-    extract_profile_res = verify_declarative_extract_profile(cfg, product_out)
-    img_res = inspect_target_image(img_path, cfg, extract_profile_res)
+    img_res = inspect_target_image(img_path, cfg)
 
     fd_path = product_out / "intermediates" / fd_name
     assert fd_path.is_file(), f"Missing intermediate FD: {fd_path}"
@@ -2176,6 +2165,7 @@ def verify_single_device(cfg: dict, out_root: Path, variant: str) -> dict:
     fd_sha = sha256_bytes(fd_bytes)
     assert fd_sha == img_res["fd_sha256"], f"{fd_name} does not match {img_name} FD payload"
     noavb_vbh_res = verify_noavb_vbh(img_path, cfg, fd_bytes)
+    extract_profile_res = verify_declarative_extract_profile(cfg, product_out)
 
     vcfg = cfg["verify"]
     report = {
