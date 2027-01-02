@@ -136,3 +136,26 @@ python3 scripts/verify_rebuilt_images.py --device-spec sm8750/lenovo-tb522
 
 - 本仓库已不再跟踪任何特定机型的闭源 DXE 二进制或原厂固件提取物，所需组件统一由 `scripts/` 下的自动化脚本从用户本地持有的同名版本原厂固件包中提取并应用补丁；
 - 上述原厂组件归高通及对应设备厂商所有，明确排除在本项目许可授权范围之外（详见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)）。新机型适配 PR 必须提供提取脚本、设备配置与对应原厂固件版本，不接受直接提交闭源二进制。
+
+<!-- device-matrix:begin -->
+## 支持设备与适配状态
+
+| 设备档案 | 机型与代号 | SoC 平台 | 状态 |
+| --- | --- | --- | --- |
+| `sm8750/lenovo-tb522` | Lenovo Legion Tab Y900 13"（TB522FU / mojito） | SM8750 | ✅ |
+| `sm8750/xiaomi-annibale` | Redmi K90（annibale / P11） | SM8750 | ✅ |
+| `sm8750/xiaomi-warsaw` | Redmi K90 Ultra（warsaw / M332BF） | SM8750 | ✅ |
+| `sm8750/xiaomi-dada` | Xiaomi 15（dada / O3） | SM8750 | ✅ |
+| `sm8750/xiaomi-haotian` | Xiaomi 15 Pro（haotian / O2） | SM8750 | ✅ |
+| `sm8750/xiaomi-xuanyuan` | Xiaomi 15 Ultra（xuanyuan / O1，25010PN30C / 25019PNF3C） | SM8750 | ✅ |
+| `sm8750/xiaomi-bixi` | Xiaomi MIX Flip 2（bixi / O8，2505APX7BC / 2505APX7BG） | SM8750 | ✅ |
+| `sm8750/xiaomi-piano` | Xiaomi Pad 8 Pro（piano / 25091RP04C） | SM8750 | ✅ |
+| `sm8735/xiaomi-onyx` | Redmi Turbo 4 Pro（onyx / 25053RT47C） | SM8735 | ✅ |
+| `sm8735/xiaomi-yupei` | Xiaomi Pad 8（yupei / 25097RP43C） | SM8735P | ✅ |
+| `sm8550/xiaomi-vermeer` | Redmi K70（vermeer / 23113RKC6C） | SM8550 | ✅ |
+| `sm8550/xiaomi-fuxi` | Xiaomi 13（fuxi / 2211133C） | SM8550 | ✅ |
+| `sm8550/xiaomi-nuwa` | Xiaomi 13 Pro（nuwa / M2，2210132C / 2210132G） | SM8550 | ✅ |
+| `sm8475/xiaomi-mayfly` | Xiaomi 12S（mayfly / L3S，非 NO_AVB / AVB2 透传参考实现） | SM8475 | ✅ |
+
+✅：完整支持；⌛️：验证中 / 实验性；❌：不支持
+<!-- device-matrix:end -->
