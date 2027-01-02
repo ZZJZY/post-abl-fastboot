@@ -35,6 +35,7 @@
 #include <Library/TrailingBoot.h>
 #include <Library/UefiBootServicesTableLib.h>
 #include <Library/UefiRuntimeServicesTableLib.h>
+#include <Library/PablBoardPowerLib.h>
 #include <Protocol/EFIChargerEx.h>
 #include <Protocol/EFIVerifiedBoot.h>
 #include <Uefi.h>
@@ -59,6 +60,19 @@ PablUiFormatBatteryInfo (
   }
   AsciiSPrint (Msg, MsgSize, "%a", PablStr (STR_BATT_UNAVAIL));
   *FgColor = BGR_YELLOW;
+
+  PABL_POWER_STATE State = PablBoardFormatPower (Msg, MsgSize);
+  if (State != PablPowerUseDefault) {
+    if (State == PablPowerReady) {
+      *FgColor = BGR_GREEN;
+    } else if (State == PablPowerLow || State == PablPowerDenied) {
+      *FgColor = BGR_RED;
+    }
+    if (OutIsLowWarn != NULL) {
+      *OutIsLowWarn = (State == PablPowerLow);
+    }
+    return;
+  }
 
   Status = gBS->LocateProtocol (&gChargerExProtocolGuid, NULL,
                                 (VOID **)&ChgDetectProtocol);

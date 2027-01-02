@@ -105,6 +105,46 @@ void pabld_emit_config_json_body(const char *cfg_path, int cfg_exists, int slot)
     static const char *const presets[] = { "abl", "xbl", "recovery", "vendor_boot", "dtbo" };
     const size_t num_presets = sizeof(presets) / sizeof(presets[0]);
 
+    pabld_drain_shadow_info_t drains[MAX_PINNED_PARTS];
+    size_t drain_cnt = 0;
+    if (slot == 0 || slot == 1) {
+        const char *pinned_names[MAX_PINNED_PARTS];
+        size_t pinned_cnt = (cfg->pinned_count < MAX_PINNED_PARTS) ? cfg->pinned_count : MAX_PINNED_PARTS;
+        for (size_t i = 0; i < pinned_cnt; i++) {
+            pinned_names[i] = cfg->pinned[i].part_base;
+        }
+        char live_fp[256] = {0};
+        pabld_get_build_fingerprint(live_fp, sizeof(live_fp));
+        drain_cnt = pabld_scan_unpinned_stock_slot_at(
+            PABL_STOCK_DIR, PABL_PINNED_DIR, slot,
+            pinned_names, pinned_cnt, live_fp, 1,
+            drains, MAX_PINNED_PARTS);
+        for (size_t i = 0; i < drain_cnt; i++) {
+            drains[i].part_exists = pabld_part_exists_on_device(drains[i].part_base, slot);
+            char rt_state[32] = {0}, rt_loop[96] = {0};
+            if (pabld_read_drain_state_for_part_at(PABL_DRAIN_STATE_PATH, drains[i].part_base,
+                                                   rt_state, sizeof(rt_state),
+                                                   rt_loop, sizeof(rt_loop)) == 0) {
+                if (strcmp(rt_state, PABL_DRAIN_STATE_ACTIVE) == 0) {
+                    drains[i].shadow_active = 1;
+                    snprintf(drains[i].state, sizeof(drains[i].state), "%s", PABL_DRAIN_STATE_ACTIVE);
+                } else if (strcmp(rt_state, PABL_DRAIN_STATE_MATCHES_DEVICE) == 0) {
+                    drains[i].matches_device = 1;
+                    snprintf(drains[i].state, sizeof(drains[i].state), "%s", PABL_DRAIN_STATE_MATCHES_DEVICE);
+                } else if (strcmp(rt_state, PABL_DRAIN_STATE_PLUGIN_MANAGED) == 0) {
+                    snprintf(drains[i].state, sizeof(drains[i].state), "%s", PABL_DRAIN_STATE_PLUGIN_MANAGED);
+                } else if (strcmp(rt_state, PABL_DRAIN_STATE_STALE_FP) == 0) {
+                    drains[i].fp_mismatch = 1;
+                    drains[i].stock_clean = 0;
+                    snprintf(drains[i].state, sizeof(drains[i].state), "%s", PABL_DRAIN_STATE_STALE_FP);
+                    snprintf(drains[i].reason, sizeof(drains[i].reason), "STALE (build fingerprint mismatch)");
+                } else if (strcmp(rt_state, PABL_DRAIN_STATE_INVALID) == 0) {
+                    snprintf(drains[i].state, sizeof(drains[i].state), "%s", PABL_DRAIN_STATE_INVALID);
+                }
+            }
+        }
+    }
+
     printf("{");
     printf("\"config_path\":"); pabld_print_json_escaped(cfg_path); printf(",");
     printf("\"config_exists\":%s,", cfg_exists ? "true" : "false");
@@ -154,6 +194,24 @@ void pabld_emit_config_json_body(const char *cfg_path, int cfg_exists, int slot)
         printf("\"stock_clean\":%s,", s_clean ? "true" : "false");
         printf("\"stock_reason\":"); pabld_print_json_escaped(s_reason); printf(",");
         printf("\"part_exists\":%s", exists ? "true" : "false");
+        printf("}");
+    }
+    printf("],");
+    printf("\"drain_shadows\":[");
+    for (size_t i = 0; i < drain_cnt; i++) {
+        const pabld_drain_shadow_info_t *dr = &drains[i];
+        if (i > 0) putchar(',');
+        printf("{");
+        printf("\"name\":"); pabld_print_json_escaped(dr->part_base); printf(",");
+        printf("\"state\":"); pabld_print_json_escaped(dr->state); printf(",");
+        printf("\"shadow_active\":%s,", dr->shadow_active ? "true" : "false");
+        printf("\"matches_device\":%s,", dr->matches_device ? "true" : "false");
+        printf("\"stock_ok\":%s,", dr->stock_ok ? "true" : "false");
+        printf("\"stock_clean\":%s,", dr->stock_clean ? "true" : "false");
+        printf("\"fp_mismatch\":%s,", dr->fp_mismatch ? "true" : "false");
+        printf("\"part_exists\":%s,", dr->part_exists ? "true" : "false");
+        printf("\"stock_sha256\":"); pabld_print_json_escaped(dr->stock_sha256); printf(",");
+        printf("\"stock_reason\":"); pabld_print_json_escaped(dr->reason);
         printf("}");
     }
     printf("],");
@@ -257,6 +315,34 @@ int pabld_cmd_config_get(int argc, char **argv)
         }
     }
     printf("\n");
+    if (slot == 0 || slot == 1) {
+        const char *pinned_names[MAX_PINNED_PARTS];
+        size_t pinned_cnt = (cfg->pinned_count < MAX_PINNED_PARTS) ? cfg->pinned_count : MAX_PINNED_PARTS;
+        for (size_t i = 0; i < pinned_cnt; i++) {
+            pinned_names[i] = cfg->pinned[i].part_base;
+        }
+        char live_fp[256] = {0};
+        pabld_get_build_fingerprint(live_fp, sizeof(live_fp));
+        pabld_drain_shadow_info_t drains[MAX_PINNED_PARTS];
+        size_t drain_cnt = pabld_scan_unpinned_stock_slot_at(
+            PABL_STOCK_DIR, PABL_PINNED_DIR, slot,
+            pinned_names, pinned_cnt, live_fp, 1,
+            drains, MAX_PINNED_PARTS);
+        if (drain_cnt > 0) {
+            printf("Unpinned Drain Shadows :");
+            for (size_t i = 0; i < drain_cnt; i++) {
+                char rt_state[32] = {0};
+                const char *st = drains[i].state;
+                if (pabld_read_drain_state_for_part_at(PABL_DRAIN_STATE_PATH, drains[i].part_base,
+                                                       rt_state, sizeof(rt_state), NULL, 0) == 0 &&
+                    rt_state[0]) {
+                    st = rt_state;
+                }
+                printf(" %s(%s)", drains[i].part_base, st);
+            }
+            printf("\n");
+        }
+    }
     printf("KSUD Restore init_boot : %d (RO shadow auto-export)\n", cfg->ksud_restore_init_boot ? 1 : 0);
     printf("KSUD Patch OTA         : %d (kmi=%s, detected=%s)\n",
            cfg->ksud_patch_ota ? 1 : 0, cfg->ksud_kmi,
@@ -858,6 +944,37 @@ static void emit_status_report(FILE *out)
             fprintf(out, "  stock/%s/init_boot : MISSING (will auto-archive on next OTA)\n",
                     pabld_slot_name(slot));
         }
+
+        const char *pinned_names[MAX_PINNED_PARTS];
+        size_t pinned_cnt = (cfg->pinned_count < MAX_PINNED_PARTS) ? cfg->pinned_count : MAX_PINNED_PARTS;
+        for (size_t i = 0; i < pinned_cnt; i++) {
+            pinned_names[i] = cfg->pinned[i].part_base;
+        }
+        pabld_drain_shadow_info_t drains[MAX_PINNED_PARTS];
+        size_t drain_cnt = pabld_scan_unpinned_stock_slot_at(
+            PABL_STOCK_DIR, PABL_PINNED_DIR, slot,
+            pinned_names, pinned_cnt, fp, 1,
+            drains, MAX_PINNED_PARTS);
+        if (drain_cnt > 0) {
+            fprintf(out, "Unpinned Drain    : %zu partition(s) (retires on next OTA)\n", drain_cnt);
+            for (size_t i = 0; i < drain_cnt; i++) {
+                char rt_state[32] = {0}, rt_loop[96] = {0};
+                const char *st = drains[i].state;
+                if (pabld_read_drain_state_for_part_at(PABL_DRAIN_STATE_PATH, drains[i].part_base,
+                                                       rt_state, sizeof(rt_state),
+                                                       rt_loop, sizeof(rt_loop)) == 0 &&
+                    rt_state[0]) {
+                    st = rt_state;
+                }
+                fprintf(out, "  drain/%-10s : %s%s%s (sha256=%.16s..., %s)\n",
+                        drains[i].part_base,
+                        st,
+                        rt_loop[0] ? " -> " : "",
+                        rt_loop[0] ? rt_loop : "",
+                        drains[i].stock_ok ? drains[i].stock_sha256 : "missing",
+                        drains[i].reason[0] ? drains[i].reason : "unknown");
+            }
+        }
     }
 
     int boot_ok = 0;
@@ -1113,7 +1230,7 @@ static void emit_status_report(FILE *out)
     if (slot >= 0 && !active_has_pabl) {
         fprintf(out, "Incr OTA Ready    : NOT READY (PABL-FB not installed on active slot)\n");
     } else if (!all_pinned_ok || !stock_clean || !boot_ok) {
-        fprintf(out, "Incr OTA Ready    : NOT READY (requires CLEAN stock abl/xbl + lossless boot; 1 Full OTA self-heals)\n");
+        fprintf(out, "Incr OTA Ready    : NOT READY (requires CLEAN stock pinned partitions + lossless boot; 1 Full OTA self-heals)\n");
     } else if (!alive) {
         fprintf(out, "Incr OTA Ready    : NOT READY (daemon offline)\n");
     } else if (!shadow_ready) {

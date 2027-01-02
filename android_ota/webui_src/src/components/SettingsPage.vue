@@ -110,6 +110,21 @@ const pinnedDetails = computed(() => {
   return cfg && Array.isArray(cfg.pinned_details) ? cfg.pinned_details : [];
 });
 
+const drainShadows = computed(() => {
+  const cfg = props.snap.config;
+  if (!cfg || !Array.isArray(cfg.drain_shadows)) return [];
+  return cfg.drain_shadows.filter((d) => d && d.state !== "plugin_managed");
+});
+
+function drainStatusMeta(d) {
+  const st = d && d.state ? String(d.state) : "";
+  if (st === "active") return { text: t("sec4.drainActive"), cls: "pabl-tone-ok" };
+  if (st === "ready") return { text: t("sec4.drainReady"), cls: "pabl-tone-warn" };
+  if (st === "matches_device") return { text: t("sec4.drainMatches"), cls: "pabl-tone-muted" };
+  if (st === "stale_fp") return { text: t("sec4.drainStaleFp"), cls: "pabl-tone-err" };
+  return { text: t("sec4.drainInvalid"), cls: "pabl-tone-warn" };
+}
+
 const ibStatus = computed(() => {
   const cfg = props.snap.config;
   if (!cfg) return { text: "-", cls: "" };
@@ -355,7 +370,7 @@ function toneSummaryColor(cls) {
               </tr>
             </thead>
             <tbody>
-              <tr v-if="!pinnedDetails.length">
+              <tr v-if="!pinnedDetails.length && !drainShadows.length">
                 <td colspan="4" class="pabl-tone-muted">{{ snap.config ? t("val.none") : "-" }}</td>
               </tr>
               <tr v-for="d in pinnedDetails" :key="d.name">
@@ -364,6 +379,18 @@ function toneSummaryColor(cls) {
                   {{ d.pinned_ok ? t("sec4.statusOkShort", { sha: (d.pinned_sha256 || "").slice(0, 12) }) : t("sec4.statusMissing") }}
                 </td>
                 <td :class="d.stock_clean ? 'pabl-tone-ok' : 'pabl-tone-warn'">
+                  {{ d.stock_reason || (d.stock_ok ? t("val.yes") : t("sec4.statusMissing")) }}
+                </td>
+                <td :class="d.part_exists ? 'pabl-tone-ok' : 'pabl-tone-err'">
+                  {{ d.part_exists ? t("sec4.partPresent") : t("sec4.partAbsent") }}
+                </td>
+              </tr>
+              <tr v-for="d in drainShadows" :key="'drain-' + d.name">
+                <td><span class="pabl-code">{{ d.name || "-" }}</span></td>
+                <td :class="drainStatusMeta(d).cls">
+                  {{ drainStatusMeta(d).text }}
+                </td>
+                <td :class="d.stock_clean ? 'pabl-tone-ok' : (d.fp_mismatch ? 'pabl-tone-err' : 'pabl-tone-warn')">
                   {{ d.stock_reason || (d.stock_ok ? t("val.yes") : t("sec4.statusMissing")) }}
                 </td>
                 <td :class="d.part_exists ? 'pabl-tone-ok' : 'pabl-tone-err'">

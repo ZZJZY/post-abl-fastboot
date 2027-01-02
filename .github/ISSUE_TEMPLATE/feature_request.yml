@@ -1,0 +1,58 @@
+name: 新功能建议 (Feature Request)
+description: 为 PABL-FB 固件、Android OTA Bridge 或工具链提交新功能改进建议 / Submit feature suggestions for PABL-FB, Android OTA Bridge, or tooling
+title: "[FEAT] <简短描述您的功能建议 / Short description of feature suggestion>"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        提示：如果您希望申请适配新机型或更新已有设备的锁定固件基线，请改用「新机型适配 / 基线迁移请求 (Device Adaptation Request)」模板，勿提交在此处。
+        Tip: If you are requesting new device support or a baseline firmware migration, please use the "Device Adaptation Request" template instead.
+
+        注意：本项目底层固件与工具链需遵循分级安全门控、单一原厂固件基线提取及非商业个人使用许可边界，且构建/校验工具链保持通用声明式设计（不引入按设备的构建/校验钩子或 `experimental` / `analysis_only` 隔离旁路），建议在描述中说明交互方式与安全性考量。
+        Note: Features must respect tiered Fastboot write gating, deterministic single-baseline extraction, and the non-commercial personal-use license. Build/verify tooling stays general and declarative (no per-device hooks or `experimental` / `analysis_only` bypass flags). Please explain expected behavior and safety considerations.
+  - type: dropdown
+    id: feature_aspect
+    attributes:
+      label: 功能所属模块 / Which component does the suggestion relate to?
+      options:
+        - Fastboot 菜单 UI / 主题 / 多语言 (Fastboot UI / Theme / i18n)
+        - USB Fastboot 扩展命令与安全门控 (Fastboot Commands & Safety Gating)
+        - 启动链路、NO_AVB、UEFI ESP 与重启矩阵 (Boot Chain, NO_AVB, UEFI ESP & Reboot Matrix)
+        - Android OTA Bridge（pabld / WebUI / AK3 刷写 / 插件架构） (Android OTA Bridge)
+        - 日志排障与 UI 模拟器（logfs / fastboot_ui_sim） (Diagnostics & UI Simulator)
+        - 构建、提取、校验与 CI 工具链 (Build, Extraction, Verification & CI)
+        - 文档与使用指引 (Documentation)
+        - 其他 (Other)
+    validations:
+      required: true
+  - type: textarea
+    id: feature_description
+    attributes:
+      label: 功能建议具体描述 / Detailed Description of Feature Suggestion
+      description: |
+        请说明期望的交互方式、命令格式、可配置项与默认行为。
+        Describe the expected interaction, CLI/command syntax, configurable options, and default behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: 使用场景与必要性 / Use Case and Motivation
+      description: |
+        请说明当前遇到的痛点，以及该功能为什么值得实现。
+        Describe the pain point you currently hit and why this feature is worth implementing.
+    validations:
+      required: true
+  - type: textarea
+    id: design_drafts
+    attributes:
+      label: 界面设计或方案草图 / UI Design or Technical Proposal
+      placeholder: 拖拽图片附件或粘贴方案说明... (Drag & drop mockups or paste proposal notes...)
+  - type: textarea
+    id: references
+    attributes:
+      label: 参考实现或相关资料 / Reference Implementations or Materials
+      description: |
+        如果其他开源项目（如 Project-Aloha、AOSP、KernelSU 等）已有类似实现，欢迎附上链接或说明（注意许可证兼容性，见 CONTRIBUTING.md）。
+        If other projects have similar implementations, feel free to attach links or notes (keep license compatibility in mind; see CONTRIBUTING.md).

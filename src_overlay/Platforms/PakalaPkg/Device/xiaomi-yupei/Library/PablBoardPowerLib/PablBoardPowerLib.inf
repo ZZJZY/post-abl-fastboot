@@ -1,0 +1,29 @@
+[Defines]
+  INF_VERSION   = 0x00010005
+  BASE_NAME     = PablBoardPowerLib
+  FILE_GUID     = d30054da-4368-470b-a83b-9578767d6944
+  MODULE_TYPE   = BASE
+  LIBRARY_CLASS = PablBoardPowerLib
+
+[Sources]
+  PablBoardPowerLib.c
+  PablBatteryCheck.h
+  YupeiVoltage.h
+  YupeiVoltage.c
+  YupeiBootVoltage.c
+  YupeiAdc.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  MdeModulePkg/MdeModulePkg.dec
+  QcomModulePkg/QcomModulePkg.dec
+
+[LibraryClasses]
+  BaseLib
+  DebugLib
+  PrintLib
+  UefiBootServicesTableLib
+  PablI18nLib
+
+[Protocols]
+  gChargerExProtocolGuid

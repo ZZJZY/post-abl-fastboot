@@ -361,9 +361,8 @@ def verify_universal_core(
     vcfg = cfg["verify"]
     sec_tok = (vcfg.get("sec_finder_token") or "PakalaSecFinder").encode("ascii")
     stage_token = ROOT / "emergencyunlockplz"
-    assert stage_token.is_file(), "Missing AOSP fastboot stage token helper file"
-    assert stage_token.read_bytes() == b"emergencyunlockplz", (
-        "emergencyunlockplz must contain exactly 18 ASCII bytes without a trailing newline"
+    assert not stage_token.exists(), (
+        "Legacy emergencyunlockplz stage token file must not exist"
     )
 
     assert sec_tok in pei_pe, f"{img_path.name}: PeiUniCore missing {sec_tok!r}"
@@ -407,6 +406,27 @@ def verify_universal_core(
         w_ok = has_arm64_movz_imm16(fb_pe, w) or has_le_u32(fb_pe, w)
         h_ok = has_arm64_movz_imm16(fb_pe, h) or has_le_u32(fb_pe, h)
         assert w_ok and h_ok, f"{img_path.name}: SimpleFbDxe does not encode {w}x{h}"
+
+    overlay_dir, _ = resolve_device_dirs(cfg)
+    pcd_inc = overlay_dir / "PcdsFixedAtBuild.dsc.inc"
+    skip_spss_keymint_share = False
+    if pcd_inc.is_file():
+        pcd_text = pcd_inc.read_text(encoding="utf-8", errors="ignore")
+        skip_spss_keymint_share = bool(
+            re.search(
+                r"PcdOemXiaomiSkipSpssShare\s*\|\s*(TRUE|1)\b",
+                pcd_text,
+                re.IGNORECASE,
+            )
+        )
+        m_ar = re.search(
+            r"PcdMipiAutoRefreshRegOffset\s*\|\s*([0-9A-Fa-fxX]+)",
+            pcd_text,
+        )
+        if m_ar and int(m_ar.group(1), 0) != 0:
+            assert b"SimpleFbDxe: MDSS AutoRefresh" in fb_pe, (
+                f"{img_path.name}: SimpleFbDxe missing MDSS AutoRefresh boost logic"
+            )
 
     for tok in vcfg.get("smbios_tokens") or []:
         assert tok.encode("ascii") in smbios_pe, (
@@ -605,7 +625,6 @@ def verify_universal_core(
         b"Battery Voltage - %u mV (Critical: %u mV, %a)\x00",
         b"LOW, use EDL or leave Stock Fastboot/PABL-FB mode immediately\x00",
         b"Battery Voltage - unavailable\x00",
-        b"Warning: unable to read charger flash status (%r), bypassing check\n",
         b"Trailing Boot - present (%a), OEM Key: match (%a)\x00",
         b"Trailing Boot - present (%a), OEM Key: mismatch (%a)\x00",
         b"Trailing Boot - present (%a), OEM Key: no-avb (%a)\x00",
@@ -633,7 +652,7 @@ def verify_universal_core(
         "fsg".encode("utf-16le") + b"\x00\x00",
         "mibib".encode("utf-16le") + b"\x00\x00",
         b"oem allow-rpmb-operations\x00",
-        b"oem unlock-go\x00",
+        b"oem toggle-oem-unlock\x00",
         b"oem rpmb-info\x00",
         b"oem clearindex\x00",
         b"oem toggle-log-display\x00",
@@ -852,10 +871,10 @@ def verify_universal_core(
             b"[Fastboot] Flashing Unlock is not allowed (FRP=%u, status=%r)\n",
             b"allow-rpmb-operations\x00",
             b"allow-rpmb-operations: 1 (volatile)\x00",
-            b"emergencyunlockplz\x00",
-            b"Usage: fastboot oem unlock-go\x00",
-            b"Device already unlocked\x00",
-            b"Stage emergencyunlockplz first\x00",
+            b"Usage: fastboot oem toggle-oem-unlock <0|1>\x00",
+            b"oem-unlock: 1 (persistent)\x00",
+            b"oem-unlock: 0 (persistent)\x00",
+            b"Failed to read FRP allow-unlock: %r\x00",
             b"Failed to persist FRP allow-unlock: %r\x00",
             b"Usage: fastboot oem rpmb-info [all]\x00",
             b"devinfo_source: %a\x00",
@@ -887,6 +906,15 @@ def verify_universal_core(
             "vbmeta_system_a".encode("utf-16le"),
             b"ShouldStripFirstStageAvb: %s exists but vbmeta_a absent (StockABL NO_AVB)",
         ])
+        if skip_spss_keymint_share:
+            core_ll_strings.append(
+                b"OemXiaomi: skipping unusable SPSS KeyMint share\n"
+            )
+        else:
+            core_ll_strings.append(
+                b"ShareKeyMintInfoWithSPU: ignoring stale SPSS protocol %p "
+                b"(not backed by loaded image)\n"
+            )
         if b"InjectMiProductMountEntries" in ll_pe:
             core_ll_strings.append(b"s1-only(oem-init)\x00")
     else:
@@ -905,6 +933,8 @@ def verify_universal_core(
             b"Cleared rollback indices: 0..31\x00",
             b"rollback-index:\x00",
             b"  Zero RPMB rollback_index[0..31] (needs RPMB gate)\x00",
+            b"Usage: fastboot oem toggle-oem-unlock <0|1>\x00",
+            b"Failed to persist FRP allow-unlock: %r\x00",
         ):
             assert rpmb_dead not in ll_pe, (
                 f"{img_path.name}: non-NO_AVB LinuxLoader unexpectedly compiled RPMB string {rpmb_dead!r}"
@@ -950,6 +980,8 @@ def verify_universal_core(
         assert safe_ok, (
             f"{img_path.name}: LinuxLoader does not encode PcdPablTopSafeAreaPx={expected_top_safe_area}"
         )
+    if vcfg.get("check_default_charger", True):
+        core_ll_strings.append(b"Warning: unable to read charger flash status (%r), bypassing check\n")
     if banner_model:
         core_ll_strings.append(banner_model.encode("ascii") + b"\x00")
     if abl_product:
@@ -977,6 +1009,10 @@ def verify_universal_core(
         b"Error in GPT header, GUID is not match!\n",
         b"oem allow-dangerous-commands\x00",
         b"allow-dangerous-commands\x00",
+        b"emergencyunlockplz\x00",
+        b"oem unlock-go\x00",
+        b"Usage: fastboot oem unlock-go\x00",
+        b"Stage emergencyunlockplz first\x00",
         b"Fetch is not allowed in Lock State\x00",
         b"Fastboot boot command is not available in locked device",
         b"ramoops.mem_address=0xf3000000",
@@ -1299,7 +1335,6 @@ def inspect_target_image(img_path: Path, cfg: dict) -> dict:
         img_path, cfg, pei_pe, fb_pe, ram_pe, smbios_pe, ll_pe, cpudxe_pe, dxe_pe
     )
     verify_oem_capabilities(img_path, cfg, ll_pe)
-
     vcfg = cfg["verify"]
     overlay_dir, dxe_ref_dir = resolve_device_dirs(cfg)
     dxe_catalog = extract_dxe.load_qcom_guid_catalog()
@@ -1382,13 +1417,17 @@ def inspect_target_image(img_path: Path, cfg: dict) -> dict:
             resolved_guid = disk_guid
         assert resolved_guid is not None, f"Cannot resolve {drv_name} FILE_GUID"
         drv_pe = get_pe_by_guid(resolved_guid)
-        for off_val, patch_hex in patches:
-            off = device_config.parse_int(off_val)
-            exp = bytes.fromhex(patch_hex)
+        pe_secs = extract_dxe.parse_pe_sections(drv_pe)
+        resolved_patches = extract_dxe.resolve_driver_patches(
+            cfg, drv_name, patches, pe_secs=pe_secs
+        )
+        for rp in resolved_patches:
+            off = rp.offset
+            exp = rp.patch_bytes
             got = drv_pe[off : off + len(exp)]
             assert got == exp, (
-                f"{img_path.name}: {drv_name}.efi patch mismatch @ 0x{off:x}: "
-                f"got {got.hex()}, expected {patch_hex}"
+                f"{img_path.name}: {drv_name}.efi patch mismatch @ 0x{off:x} ({rp.source_label}): "
+                f"got {got.hex()}, expected {exp.hex()}"
             )
         if drv_name in patched_sha_map:
             exp_pe_sha = patched_sha_map[drv_name].lower()
@@ -1865,6 +1904,70 @@ def verify_gpt4_templates() -> dict:
             assert stop_idx is not None and stop_idx > 0
             assert fb_main.entries[stop_idx - 1].name == "last_parti"
 
+        # 6. Zero-attribute factory GPT -> --mode restore --both --fastboot-both populates valid A/B attrs
+        out_dir_restore_fb = tmp_dir / "restore_fastboot_both"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = gpt_tool.main(
+                [
+                    "patch",
+                    str(factory_path),
+                    "--mode",
+                    "restore",
+                    "--both",
+                    "--fastboot-both",
+                    "--out-dir",
+                    str(out_dir_restore_fb),
+                ]
+            )
+        assert rc == 0
+        for fname, exp_slot in (
+            ("Stock_Fastboot_GPT_both4_A.bin", "a"),
+            ("Stock_Fastboot_GPT_both4_B.bin", "b"),
+        ):
+            rfb_path = out_dir_restore_fb / fname
+            assert rfb_path.is_file(), f"Missing {fname}"
+            rfb_raw = rfb_path.read_bytes()
+            assert len(rfb_raw) == 45056, f"{fname} size {len(rfb_raw)} != 45056"
+            pair = gpt_tool.parse_gpt_both_bytes(rfb_raw)
+            assert pair is not None
+            v_rfb = gpt_tool.verify_gpt_both(
+                pair[0], pair[1], expect_layout="stock", expect_slot=exp_slot
+            )
+            assert v_rfb["ok"], f"{fname} verify failed: {v_rfb['errors']}"
+            assert v_rfb["active_slot_source"] == "attributes", f"{fname} kept zeroed attrs: {v_rfb}"
+
+        # 7. Zero-attribute factory gpt_both direct input -> default --slot keep populates A/B attrs
+        factory_both_path = tmp_dir / "Stock_GPT_both4_original.bin"
+        factory_both_bytes = gpt_tool.build_fastboot_both_bytes(factory)
+        factory_both_path.write_bytes(factory_both_bytes)
+        fb_pair_in = gpt_tool.parse_gpt_both_bytes(factory_both_bytes)
+        assert fb_pair_in is not None
+        v_in = gpt_tool.verify_gpt_both(fb_pair_in[0], fb_pair_in[1], expect_layout="stock")
+        assert any("black-screen" in w for w in v_in["warnings"]), f"Missing zero-attr warning: {v_in['warnings']}"
+        out_dir_both_in = tmp_dir / "restore_from_both_in"
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = gpt_tool.main(
+                [
+                    "patch",
+                    str(factory_both_path),
+                    "--mode",
+                    "restore",
+                    "--fastboot-both",
+                    "--out-dir",
+                    str(out_dir_both_in),
+                ]
+            )
+        assert rc == 0
+        kept_fb_path = out_dir_both_in / "Stock_GPT_both4_original.stock_fastboot_both.bin"
+        assert kept_fb_path.is_file(), f"Missing {kept_fb_path}"
+        kept_pair = gpt_tool.parse_gpt_both_bytes(kept_fb_path.read_bytes())
+        assert kept_pair is not None
+        v_kept = gpt_tool.verify_gpt_both(
+            kept_pair[0], kept_pair[1], expect_layout="stock", expect_slot="a"
+        )
+        assert v_kept["ok"], f"kept restore verify failed: {v_kept['errors']}"
+        assert v_kept["active_slot_source"] == "attributes", f"kept restore kept zeroed attrs: {v_kept}"
+
         results["gpt_tool_rename_self_test"] = "passed"
     return results
 
@@ -2007,6 +2110,7 @@ def verify_declarative_extract_profile(cfg: dict, product_out: Path) -> dict:
         f"{cfg['_config_path']}: dxe_binary_patches keys ({sorted(patch_keys)}) != "
         f"patched_dxe_sha256 keys ({sorted(sha_keys)})"
     )
+    extract_dxe.validate_device_patch_table(cfg)
 
     overlay_dev_dir = ROOT / "src_overlay" / "Platforms" / cfg["package"] / "Device" / cfg["device"]
     assert not (overlay_dev_dir / "Binaries").exists(), (

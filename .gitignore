@@ -31,6 +31,13 @@
 /src_overlay/Platforms/PakalaPkg/Device/xiaomi-haotian/DeviceTreeBlob/Android/android-haotian.dtb
 /src_overlay/Platforms/PakalaPkg/Device/xiaomi-warsaw/Binaries/
 /src_overlay/Platforms/PakalaPkg/Device/xiaomi-warsaw/DeviceTreeBlob/Android/android-warsaw.dtb
+/src_overlay/Platforms/KailuaPkg/Device/xiaomi-vermeer/Binaries/
+/src_overlay/Platforms/KailuaPkg/Device/xiaomi-vermeer/DeviceTreeBlob/Android/linux-vermeer.dtb
+/src_overlay/Platforms/KailuaPkg/Device/xiaomi-vermeer/DeviceTreeBlob/Android/android-vermeer.dtb
+/src_overlay/Platforms/KailuaPkg/Device/xiaomi-fuxi/Binaries/
+/src_overlay/Platforms/KailuaPkg/Device/xiaomi-fuxi/DeviceTreeBlob/Android/android-fuxi.dtb
+/src_overlay/Platforms/KailuaPkg/Device/xiaomi-nuwa/Binaries/
+/src_overlay/Platforms/KailuaPkg/Device/xiaomi-nuwa/DeviceTreeBlob/Android/android-nuwa.dtb
 /src_overlay/Platforms/WaipioPkg/Device/xiaomi-mayfly/Binaries/
 /src_overlay/Platforms/WaipioPkg/Device/xiaomi-mayfly/DeviceTreeBlob/Android/android-mayfly.dtb
 

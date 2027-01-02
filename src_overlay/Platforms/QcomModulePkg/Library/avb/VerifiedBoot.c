@@ -2032,11 +2032,12 @@ FindMiscBlockIoForNoAvb (
   OUT EFI_BLOCK_IO_PROTOCOL **OutBlockIo
   )
 {
-  EFI_HANDLE *Handles = NULL;
-  UINTN      HandleCount = 0;
-  UINTN      Index;
-  EFI_STATUS Status;
-  BOOLEAN    Found = FALSE;
+  EFI_HANDLE            *Handles = NULL;
+  UINTN                 HandleCount = 0;
+  UINTN                 Index;
+  EFI_STATUS            Status;
+  EFI_BLOCK_IO_PROTOCOL *MatchedBlockIo = NULL;
+  UINTN                 MatchCount = 0;
 
   if ((OutBlockIo == NULL) || (gBS == NULL) ||
       (gBS->LocateHandleBuffer == NULL) || (gBS->HandleProtocol == NULL)) {
@@ -2067,14 +2068,27 @@ FindMiscBlockIoForNoAvb (
     Status = gBS->HandleProtocol (Handles[Index], &gEfiBlockIoProtocolGuid,
                                   (VOID **)&BlockIo);
     if (!EFI_ERROR (Status) && (BlockIo != NULL) && (BlockIo->Media != NULL) &&
+        !BlockIo->Media->RemovableMedia &&
+        (BlockIo->Media->BlockSize != 0U) &&
         (BlockIo->ReadBlocks != NULL)) {
-      *OutBlockIo = BlockIo;
-      Found = TRUE;
-      break;
+      MatchedBlockIo = BlockIo;
+      MatchCount++;
+      if (MatchCount > 1) {
+        break;
+      }
     }
   }
   FreePool (Handles);
-  return Found ? EFI_SUCCESS : EFI_NOT_FOUND;
+  if (MatchCount > 1) {
+    DEBUG ((EFI_D_ERROR,
+            "FindMiscBlockIoForNoAvb: multiple non-removable misc partitions found\n"));
+    return EFI_LOAD_ERROR;
+  }
+  if ((MatchCount == 0) || (MatchedBlockIo == NULL)) {
+    return EFI_NOT_FOUND;
+  }
+  *OutBlockIo = MatchedBlockIo;
+  return EFI_SUCCESS;
 }
 
 typedef enum {

@@ -4,7 +4,7 @@
 
 # Post-ABL Fastboot (PABL-FB) — Redmi Turbo 4 Pro (onyx) 适配分支
 
-本仓库的 `onyx-support` 分支基于上游 [WASDDestroy/post-abl-fastboot](https://github.com/WASDDestroy/post-abl-fastboot) `main`（`58086af`，`v3.1.0` 之后，含零空洞更名分区 Fastboot 兼容、用户协议审阅与持久化颜色模式、全机型 120px 顶部安全区、Xiaomi 15 Ultra 与 Xiaomi Pad 8 Pro 适配等更新），沿用其声明式设备档案体系，为 Redmi Turbo 4 Pro（`onyx`）提供 `sm8735/xiaomi-onyx` 设备档案与覆盖层，可直接构建并刷入 NO_AVB PABL-FB 镜像。上游通用功能（Breed 双色磁贴 Fastboot 菜单、扩展命令、尾随内核、OTA Bridge、重启矩阵等）与底层机制文档在本分支同样适用。
+本仓库的 `onyx-support` 分支基于上游 [WASDDestroy/post-abl-fastboot](https://github.com/WASDDestroy/post-abl-fastboot) `main`（`e3be42b`，`v3.1.0` 之后，含零空洞更名分区 Fastboot 兼容、用户协议审阅与持久化颜色模式、全机型 120px 顶部安全区、misc I/O 加固、Super VAB/dm-snapshot COW 识别、Xiaomi 15 Ultra / Xiaomi 13 Pro / Redmi K70 / Xiaomi MIX Flip 2 / Redmi Turbo 4 Pro 等适配等更新），沿用其声明式设备档案体系，为 Redmi Turbo 4 Pro（`onyx`）提供 `sm8735/xiaomi-onyx` 设备档案与覆盖层，可直接构建并刷入 NO_AVB PABL-FB 镜像。上游通用功能（Breed 双色磁贴 Fastboot 菜单、扩展命令、尾随内核、OTA Bridge、重启矩阵等）与底层机制文档在本分支同样适用。
 
 > [!CAUTION]
 > 本分支为个人适配分支，尚未经过完整测试。刷机存在变砖、数据丢失、硬件损坏等风险，因使用本分支代码或镜像造成的一切直接或间接后果均由使用者自行承担，作者不承担任何责任，请仅在自行备份并确认可恢复的前提下用于个人设备。
@@ -17,7 +17,7 @@
 | --- | --- |
 | 机型 / 代号 / 型号 | Redmi Turbo 4 Pro / `onyx` / `25053RT47C` |
 | SoC / 设备配置 | SM8735 / `sm8735/xiaomi-onyx`（`PakalaPkg`） |
-| 上游基线版本 | PABL-FB `v3.1.0` 主线（`58086af`） |
+| 上游基线版本 | PABL-FB `v3.1.0` 主线（`e3be42b`） |
 | 原厂固件基线 | HyperOS 4 `OS4.0.4.0.XOLCNXM`（Android 17） |
 | 显示 | 1280x2772，原厂面板配置 `Panel_O10U_42_02_0a` / `Panel_O10U_36_02_0b` |
 | NO_AVB 旧版 abl | 取自 HyperOS 3 `OS3.0.11.0.WOLCNXM`（Android 16，bootloader `3.0.306.0`），仅需刷入 `abl` |
@@ -76,7 +76,7 @@ HyperOS 4.0.100.2 移植包（基于 `OS4.0.4.0.XOLCNXM`，槽位 A）运行、K
 1. 从 GitHub Actions 下载：打开 [GitHub Actions](https://github.com/ZZJZY/post-abl-fastboot/actions)，选择 `Sync Upstream & Build Devices` 最近一次成功运行（也可以在页面右侧 `Run workflow` 手动触发，或等待每两小时自动同步上游并构建），在该次运行的 Artifacts 区域下载：
    - `pabl-fb-onyx-<commit>`：onyx 镜像包，解压后包含 `PABL-FB_ONYX_<日期>.img`（即 `uefi_onyx_nosb_v4.img`）、中间产物压缩包与 `SHA256SUMS.txt` 等；
    - `pabl-ota-bridge-<commit>`：配套 `pabl_ota_bridge.zip` 模块。
-   自动工作流的构建产物默认保留 7 天，过期后重新触发工作流即可再次生成；上游通用工作流 `Build PABL-FB Multi-Device & OTA Bridge` 也可手动运行，产物名称为 `pabl-fb-sm8735-xiaomi-onyx-<sha>` 与 `pabl-ota-module-<sha>`（保留 30 天）。
+   自动工作流的构建产物默认保留 7 天，过期后重新触发工作流即可再次生成；上游通用工作流 `Build PABL-FB Firmware`（`build-firmware.yml`）与 `Build Android OTA Bridge Module`（`build-ota.yml`）也可手动运行，产物名称为 `pabl-fb-sm8735-xiaomi-onyx-<sha>` 与对应 OTA 模块 artifact（保留 30 天）。
 2. 自行编译：按照下一节的步骤在本地 WSL2 环境提取、构建并校验。
 
 ## 构建与校验
@@ -173,7 +173,7 @@ bash android_ota/build_module.sh
 ## 文档导航
 
 - [onyx 适配说明](docs/adaptation/xiaomi-onyx.md)：设备档案、DXE 补丁、内存映射、固件哈希、验证记录与实机照片。
-- [小米设备适配速查](docs/adaptation/xiaomi.md)：通用小米设备适配要点（haotian / dada / warsaw / annibale / onyx / mayfly）。
+- [小米设备适配速查](docs/adaptation/xiaomi.md)：通用小米设备适配要点（厂商扩展、HyperOS 4 一阶段补丁、顶部安全区与 HWFence 隔离），各机型档案见 [小米设备适配情况](docs/adaptation/xiaomi/status.md)（含 onyx 的 `docs/adaptation/xiaomi/sm8735/onyx.md`）。
 - [新设备适配完整指南](docs/adaptation/new-device-guide.md)：解包、内存映射、DXE 补丁逆向与声明式建档全流程。
 - [启动流程、菜单与分区状态管理](docs/boot-and-partition-management.md)：BDS 启动链路、`misc` 持久化标志、VerifiedBoot 状态与 A/B 槽位保护。
 - [重启方式矩阵](docs/reboot-matrix.md)：各启动目标下的模式切换与重启速查表。

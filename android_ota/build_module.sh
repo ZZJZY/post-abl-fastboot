@@ -719,12 +719,13 @@ with tempfile.TemporaryDirectory() as td:
                        capture_output=True, text=True, check=True)
     d = json.loads(r.stdout)
     assert d["config_exists"] is False
-    assert d["pinned_partitions"] == ["abl", "xbl"], d
+    assert d["pinned_partitions"] == ["abl"], d
     assert d["ksud_restore_init_boot"] is True, d
     assert d["ksud_patch_ota"] is True, d
     assert d["ksud_kmi"] == "auto", d
     assert d["manifest_url"] == "https://raw.githubusercontent.com/WASDDestroy/post-abl-fastboot/main/update.json", d
     assert "recovery_exists" in d and "recovery_pinned_present" in d and "recovery_stock_present" in d, d
+    assert "drain_shadows" in d and isinstance(d["drain_shadows"], list), d
 
     with open(cfg, "w", encoding="utf-8") as f:
         f.write("# user comment\n")
@@ -865,6 +866,7 @@ with tempfile.TemporaryDirectory() as td:
     assert isinstance(wi_json.get("status_text"), str) and "Device Profile" in wi_json["status_text"], wi_json
     assert "active_slot" in wi_json["state"] and "valid" in wi_json["state"], wi_json["state"]
     assert wi_json["config"]["pinned_partitions"] == [], wi_json["config"]
+    assert isinstance(wi_json["config"].get("drain_shadows"), list), wi_json["config"]
     assert wi_json["config"]["ksud_kmi"] == "auto", wi_json["config"]
 
     # Verify list-dir (single-dir scan, .img filter, hidden filter, sort order, --all, error cases)

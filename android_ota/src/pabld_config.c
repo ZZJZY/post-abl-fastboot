@@ -438,9 +438,7 @@ void pabld_set_default_config_values(void)
     memset(&g_cfg, 0, sizeof(g_cfg));
     snprintf(g_cfg.pinned[0].part_base, sizeof(g_cfg.pinned[0].part_base), "abl");
     snprintf(g_cfg.pinned[0].selinux_ctx, sizeof(g_cfg.pinned[0].selinux_ctx), "%s", SELINUX_CTX_VENDOR_AB_BLK);
-    snprintf(g_cfg.pinned[1].part_base, sizeof(g_cfg.pinned[1].part_base), "xbl");
-    snprintf(g_cfg.pinned[1].selinux_ctx, sizeof(g_cfg.pinned[1].selinux_ctx), "%s", SELINUX_CTX_XBL_BLK);
-    g_cfg.pinned_count = 2;
+    g_cfg.pinned_count = 1;
     g_cfg.check_oem_pubkey = 1;
     g_cfg.use_pinned_pabl_fb = 0;
     g_cfg.ksud_patch_ota = 1;

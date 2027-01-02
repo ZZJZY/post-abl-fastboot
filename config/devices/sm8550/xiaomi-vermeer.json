@@ -1,0 +1,361 @@
+{
+  "soc": "sm8550",
+  "silicon": "Sm8550",
+  "device": "xiaomi-vermeer",
+  "product_tag": "VERMEER",
+  "aliases": [
+    "vermeer",
+    "23113RKC6C",
+    "Redmi K70",
+    "xiaomi-vermeer"
+  ],
+  "package": "KailuaPkg",
+  "platform_build_script": "Platforms/KailuaPkg/PlatformBuildNoSb.py",
+  "fd_filename": "SM8550_EFI.fd",
+  "silicon_seed_from": "git_checkout",
+  "extra_submodules": [
+    "Platforms/SurfaceDuoACPI"
+  ],
+  "bootshim": {
+    "mode": "default",
+    "uefi_base": "0xC7CC0000",
+    "uefi_size": "0x00400000",
+    "custom_src": null
+  },
+  "bootimg": {
+    "header_version": 4,
+    "pagesize": 4096,
+    "os_version": "13.0.0",
+    "os_patch_level": "2026-02-01",
+    "payload_mode": "postbuild_bootpayload",
+    "append_dtb": null,
+    "output_image_name": "uefi_vermeer_nosb_v4.img",
+    "intermediate_fd_name": "SM8550_EFI_VERMEER_NOSB.fd",
+    "intermediate_dtb": {
+      "src": "Platforms/KailuaPkg/Device/xiaomi-vermeer/DeviceTreeBlob/Android/android-vermeer.dtb",
+      "dst": "vermeer_h3_kalama_v2.dtb"
+    }
+  },
+  "oem_profile": {
+    "library": "xiaomi",
+    "has_oemowninfo": false,
+    "has_rpmb_region": false,
+    "has_boardid_dxe": false,
+    "has_bl_unlock_sn": false,
+    "wifi_only_no_imei": false,
+    "has_xiaomi_miproduct_noavb_patch": true,
+    "fastboot_hotkey": "vol_up_down",
+    "boot_hw_wdog_guard": true,
+    "supports_no_avb": true
+  },
+  "no_avb_vbh": null,
+  "verify": {
+    "expected_resolution": [
+      1440,
+      3200
+    ],
+    "smbios_tokens": [
+      "Redmi",
+      "K70",
+      "vermeer"
+    ],
+    "abl_product": "Redmi K70",
+    "banner_model": "K70",
+    "local_extracted_dir": null,
+    "omitted_dxe_guids": [
+      "4138022f-06c7-4f79-9c94-7e33b511a4e7",
+      "1c04f529-0612-4319-9315-b2e75c16810a",
+      "7942a7eb-b7d5-4e2e-b908-831e4de55b58",
+      "5a50aa81-c3ae-4608-a0e3-41a2e69baf94",
+      "eee9c2b1-16ca-4f34-87ea-2e6d1e160cc4",
+      "ea888df7-d431-44af-844c-7b29390f2758",
+      "2d2e62cf-9ecf-43b7-8219-94e7fc713dfe",
+      "2b0ecdce-01ae-446e-9ffd-c4217de0340f"
+    ],
+    "required_dxe_guids": {
+      "FontDxe": "ed15ffd5-bc96-4107-9118-95366600188e",
+      "PmicDxe": "5776232e-082d-4b75-9a0e-fe1d13f7a5d9",
+      "QcomChargerDxeLA": "4bce7f36-428e-4393-99e3-7e0844404dba",
+      "ProjectInfoDxe": "0a8d6360-7ef3-11ea-b20f-b3a524584400"
+    },
+    "required_raw_files": [
+      "BDS_Menu.cfg",
+      "SecParti.cfg",
+      "logo1.bmp",
+      "Panel_truly_wqxga_dsc_cmd.xml",
+      "Panel_truly_wqxga_dsc_vid.xml",
+      "Panel_truly_wqxga_dual_cmd.xml",
+      "Panel_truly_wqxga_dual_vid.xml",
+      "Panel_sharp_4k_dsc_cmd.xml",
+      "Panel_sharp_4k_dsc_vid.xml",
+      "Panel_sharp_1080p_cmd.xml",
+      "Panel_truly_1080p_cmd.xml",
+      "Panel_truly_1080p_vid.xml",
+      "Panel_boe_amoled_wqhd_dsc_cmd.xml",
+      "Panel_boe_amoled_wqhd_dsc_vid.xml",
+      "Panel_boe_amoled_fhd_dsc_cmd.xml",
+      "Panel_nt36860_wqhd_dsc_cmd.xml",
+      "Panel_nt36860_wqhd_dsc_vid.xml",
+      "Panel_r66451_60hz_fhd_plus_dsc_cmd.xml",
+      "Panel_r66451_120hz_fhd_plus_dsc_cmd.xml",
+      "Panel_r66451_120hz_fhd_plus_dsc_cmd_hdk.xml",
+      "Panel_r66451_120hz_fhd_plus_dsc_vid.xml",
+      "Panel_secondary_truly_1080p_cmd.xml",
+      "Panel_secondary_truly_1080p_vid.xml",
+      "Panel_r66451_144hz_fhd_plus_dsc_cmd_cphy.xml",
+      "Panel_r66451_144hz_fhd_plus_dsc_vid_cphy.xml",
+      "Panel_r66451_60hz_fhd_plus_dsc_vid.xml",
+      "Panel_vtdr6130_144hz_fhd_plus_dsc_cmd.xml",
+      "Panel_vtdr6130_144hz_fhd_plus_dsc_vid.xml",
+      "Panel_vtdr6130_60hz_fhd_plus_dsc_cmd.xml",
+      "Panel_vtdr6130_60hz_fhd_plus_dsc_vid.xml",
+      "Panel_sharp_120hz_qhd_plus_dsc_cmd.xml",
+      "Panel_sharp_120hz_qhd_plus_dsc_vid.xml",
+      "Panel_secondary_vtdr6130_144hz_fhd_plus_dsc_cmd.xml",
+      "Panel_secondary_vtdr6130_144hz_fhd_plus_dsc_vid.xml",
+      "Panel_truly_wqxga_cmd_splitlink.xml",
+      "Panel_M2_38_0c_0a_dsc_cmd.xml",
+      "Panel_M3_38_0c_0a_dsc_cmd.xml",
+      "Panel_M3GL_38_0c_0a_dsc_cmd.xml",
+      "Panel_M2A_42_02_0b_ltpo_dsc_cmd.xml",
+      "Panel_M11_42_02_0a_dsc_cmd.xml",
+      "Panel_N11_42_02_0a_dsc_cmd.xml",
+      "Panel_M1_42_02_0a_ltpo_dsc_cmd.xml",
+      "Panel_M18_38_0c_0a_prim_dsc_cmd.xml",
+      "Panel_M18_38_0c_0a_sec_dsc_cmd.xml",
+      "Panel_N81A_36_02_0a_duldsi_dsc_vid.xml",
+      "Panel_N81A_36_02_0a_p0_duldsi_dsc_vid.xml",
+      "Panel_secondary_sim_vid.xml",
+      "Panel_r66451_120hz_fhd_plus_dsc_cmd_demura.xml",
+      "Panel_vtdr6130_144hz_fhd_plus_dsc_cmd_demura.xml",
+      "Panel_vtdr6130_144hz_fhd_plus_dsc_cmd_rfi.xml",
+      "PanelSimConfig.csv",
+      "uefipil.cfg",
+      "QcomChargerCfg.cfg"
+    ],
+    "apriori_order": [
+      [
+        "I2CDxe",
+        "04de8591-d2b3-4077-bbbe-b12070094eb6"
+      ],
+      [
+        "SPMIDxe",
+        "2a7b4bef-80cd-49e1-b473-374ba4d673fc"
+      ],
+      [
+        "PmicDxe",
+        "5776232e-082d-4b75-9a0e-fe1d13f7a5d9"
+      ],
+      [
+        "UsbPwrCtrlDxe",
+        "11faed4c-b21f-4d88-8e48-c4c28a1e50df"
+      ],
+      [
+        "QcomChargerDxeLA",
+        "4bce7f36-428e-4393-99e3-7e0844404dba"
+      ],
+      [
+        "ChargerExDxe",
+        "2e3042f3-2bb9-463f-8866-56d75b7c4ab0"
+      ],
+      [
+        "UsbfnDwc3Dxe",
+        "94f8a6a7-dc34-4101-88c1-99179cceae83"
+      ]
+    ],
+    "dxe_binary_patches": {
+      "ClockDxe": [
+        [
+          "0xC52C",
+          "1f2003d5"
+        ]
+      ],
+      "SPMIDxe": [
+        [
+          "0x2EAC",
+          "00008052c0035fd6"
+        ]
+      ],
+      "PmicDxe": [
+        [
+          "0x14744",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x1CAF4",
+          "00008052c0035fd6"
+        ]
+      ],
+      "UFSDxe": [
+        [
+          "0x9574",
+          "210080d225050094"
+        ],
+        [
+          "0x9E30",
+          "00008052c0035fd6"
+        ]
+      ],
+      "UsbConfigDxe": [
+        [
+          "0x17A4",
+          "21"
+        ],
+        [
+          "0x3F70",
+          "9600"
+        ],
+        [
+          "0x3F73",
+          "141f2003d5"
+        ],
+        [
+          "0x538C",
+          "0d00"
+        ],
+        [
+          "0x538F",
+          "141f2003d5"
+        ]
+      ],
+      "QcomChargerDxeLA": [
+        [
+          "0xDDBC",
+          "e0031faa"
+        ],
+        [
+          "0xDDC4",
+          "22038052"
+        ]
+      ],
+      "QcomWDogDxe": [
+        [
+          "0x2378",
+          "00008052c0035fd6"
+        ]
+      ]
+    },
+    "memory_map_checks": [
+      {
+        "name": "FD Reserved I",
+        "addr": "0xA7000000",
+        "length": "0x00400000"
+      },
+      {
+        "name": "FD Reserved II",
+        "addr": "0xA7400000",
+        "length": "0x00200000"
+      },
+      {
+        "name": "DBI Dump",
+        "addr": "0xA6100000",
+        "length": "0x00F00000"
+      },
+      {
+        "name": "DXE Heap",
+        "addr": "0xBAB00000",
+        "length": "0x0D1C0000"
+      },
+      {
+        "name": "UEFI FD",
+        "addr": "0xC7CC0000",
+        "length": "0x00400000"
+      },
+      {
+        "name": "MPSS DSM",
+        "addr": "0xD4D00000",
+        "length": "0x03300000"
+      },
+      {
+        "name": "TZ Reserved",
+        "addr": "0xD8000000",
+        "length": "0x00100000"
+      },
+      {
+        "name": "XBL SC",
+        "addr": "0xD8100000",
+        "length": "0x00040000"
+      },
+      {
+        "name": "CPUCP FW",
+        "addr": "0xD8140000",
+        "length": "0x001C0000"
+      },
+      {
+        "name": "QTEE",
+        "addr": "0xD8300000",
+        "length": "0x00500000"
+      },
+      {
+        "name": "Display Reserved",
+        "addr": "0xB8000000",
+        "length": "0x02B00000"
+      },
+      {
+        "name": "TZApps Reserved",
+        "addr": "0xD8800000",
+        "length": "0x08A00000"
+      },
+      {
+        "name": "HWFence Shmem",
+        "addr": "0xE6440000",
+        "length": "0x002DD000"
+      },
+      {
+        "name": "RSRV3",
+        "addr": "0xEEB00000",
+        "length": "0x04B00000"
+      },
+      {
+        "name": "Kernel Log",
+        "addr": "0xF3600000",
+        "length": "0x00200000"
+      },
+      {
+        "name": "Trust UI VM",
+        "addr": "0xF3800000",
+        "length": "0x04400000"
+      },
+      {
+        "name": "OEM VM",
+        "addr": "0xF7C00000",
+        "length": "0x04800000"
+      }
+    ],
+    "sec_finder_token": "KailuaSecFinder",
+    "dload_cookie_addr": "0x01FD9000",
+    "check_bds_linuxloader_only": true,
+    "check_sec_finder_unit": false,
+    "check_gpt4_templates": false
+  },
+  "release": {
+    "include_gpt_tool": false,
+    "generate_update_json": true
+  },
+  "firmware_extract": {
+    "dxe_guids": {
+      "QcomPkg/Drivers/VerifiedBootDxe/VerifiedBootDxe.inf": "fd975fb5-92c3-40b3-b05c-9c434326ab64",
+      "QcomPkg/Drivers/FontDxe/FontDxe.inf": "ed15ffd5-bc96-4107-9118-95366600188e",
+      "QcomPkg/Drivers/ProjectInfoDxe/ProjectInfoDxe.inf": "0a8d6360-7ef3-11ea-b20f-b3a524584400",
+      "QcomPkg/Drivers/TzDxe/ScmDxeCompat.inf": "d8f91ddc-87c8-42a2-963e-8dd24a9f1fb5",
+      "QcomPkg/Drivers/TzDxe/TzDxeLA.inf": "cf6dfc66-14ab-4e13-84db-9c02912d1404",
+      "QcomPkg/Drivers/ShmBridgeDxeLA/ShmBridgeDxeLA.inf": "41ebb6a6-2c19-4c02-841d-848ce004a282",
+      "QcomPkg/Drivers/FvUtilsDxe/FvUtilsDxe.inf": "e2534a24-1d9a-4a54-aaec-be8836d0f45d"
+    },
+    "baseline_version": "OS3.0.308.0.WNKCNXM",
+    "uefi_elf_sha256": "f806ec86d6ed77c0f0dcfb4a0586742df1c10584d50eb00007263466270b3ad8",
+    "vendor_boot_sha256": "88875325ae0d146c90a799261fb6ac84e6d203902504be06054bf260ce3c37d8",
+    "android_dtb_model": "Qualcomm Technologies, Inc. Kalama v2 SoC",
+    "android_dtb_sha256": "9a069ce411e3ceb51a386a43411719d40048af0f3361bb7b42bb51bd400fb707",
+    "expected_raw_files_count": 54,
+    "patched_dxe_sha256": {
+      "ClockDxe": "53b7c974e1921a4d594a1a6f0e2897fb28ac175e7438351d0972116d96a92f9f",
+      "PmicDxe": "e922bb92635523ca87301175b825e0fe3c86ea76f69b3c0f45d5a017702c6f63",
+      "QcomChargerDxeLA": "17e346cfefa0b0aa412ad378afc69ef98783c05439ffc5f0403c2de3af826912",
+      "QcomWDogDxe": "fdc1df65e4a809fb0f6e6dfda98c583ef1d0d4448a009064b7e125917db62d9f",
+      "SPMIDxe": "8b5af02356f51cf316be685d3ba55efa7a742e1a5854f307469b18c03e97fd81",
+      "UFSDxe": "dd3756b93517bb7bafa94b7d55890cba3b864f01e148036f07afec2553259f1e",
+      "UsbConfigDxe": "a655add6d4949244049dcb9659e4fd25f4ae7ff0988d2140ba37a96e1ed50455"
+    }
+  }
+}

@@ -65,3 +65,17 @@
 - 通用平台行为 FixedPCD 开关：
   - `PcdPablNoAvbSupported`（默认 `TRUE`）：对无法移除 `vbmeta_a` 且原厂 ABL 已封锁 TZ 的非 NO_AVB 机型设为 `FALSE`（参考实现为 `sm8475/xiaomi-mayfly`），编译期锁定开启 AVB2 透传并隐藏/禁用全部 RPMB 读写操作、菜单与变量（配套需在 DXE 侧补丁跳过 TA 自动加载调用）。
   - `PcdPablSuperRequiredPartitions`（默认 `"odm,product,system,system_ext,system_dlkm,vendor,vendor_dlkm"`）：按机型声明 `super` 健康检查的必检逻辑分区逗号分隔清单（如无 `system_dlkm` 的机型可按需覆写）。
+
+## 原厂 ABL 的 NO_AVB 支持快速判定
+
+在评估某个版本原厂 `abl.elf` / `abl.img` 是否仍保留 `NO_AVB`（缺失 `vbmeta_a` 时走无校验分支）路径时，无需逐行反汇编即可做快速初筛：
+
+- 判定方法：从 `abl.elf` / `abl.img` 中拆出内嵌的 `LinuxLoader.efi`（PE32），在其中检索 UTF-16LE 字符串 `L"vbmeta_a"` 或 `L"vbmeta"`；若两者均搜索不到，则说明原厂 ABL 已经移除了按 `vbmeta` 分区动态判定 AVB 版本与 `NO_AVB` 的分支（强制走 AVB2），可直接判定为不支持 `NO_AVB`。
+- 一键脚本：仓库提供零外部依赖的 `scripts/check_abl_noavb.py`，支持直接传入 `abl.elf` / `abl.img`、`LinuxLoader.efi`、已解压固件目录、`.tgz`/`.zip` 线刷包（跳过 `super.img`）或本地/远程 Android A/B OTA `payload.bin` / `ota_full-*.zip`（仅流式拉取 `abl` 分区），自动解包 `LinuxLoader.efi` 并执行上述检查（返回码 `0` 表示满足必要条件，`2` 表示不支持 `NO_AVB`，`1` 表示输入错误；支持 `--json` 与 `--dump-pe <out.efi>`）：
+
+```powershell
+python scripts\check_abl_noavb.py <abl.elf_or_rom.tgz_or_ota_url>
+python scripts\check_abl_noavb.py <abl.elf> --json --dump-pe LinuxLoader.efi
+```
+
+- 必要不充分条件说明：检索到 `L"vbmeta_a"` / `L"vbmeta"` 仅是支持 `NO_AVB` 的必要条件，并非充分条件。即使原厂 `LinuxLoader.efi` 中包含上述字符串，OnePlus 全系列（以及 OPPO / realme 机型）和 Lenovo TB710FU 的 `NO_AVB` 路径仍会受 [README](../README.md) 中所述的 `VBData` 空指针解引用问题影响，触发整机崩溃并由看门狗重启。

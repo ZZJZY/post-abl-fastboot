@@ -89,6 +89,7 @@
 #include <Library/FastbootMenu.h>
 #include <Library/MenuKeysDetection.h>
 #include <Library/OemPlatformLib.h>
+#include <Library/PablBoardPowerLib.h>
 #include <Library/PablHwWdog.h>
 #include <Library/TrailingBoot.h>
 #include <Library/UefiLib.h>
@@ -542,6 +543,7 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
   T0 = GetTimerCountms ();
 
   ConnectAllBlockDevices ();
+  PablBoardPowerInit ();
   TC = GetTimerCountms ();
 
   ConsumePostAblOneShotAndInitCfg (&OneShotAction);

@@ -63,6 +63,7 @@
   */
 
 
+#include <Library/PablBoardPowerLib.h>
 #include <Library/BaseLib.h>
 #include <Library/BootLinux.h>
 #include <Library/FastbootMenu.h>
@@ -277,54 +278,6 @@ TargetPauseForBatteryCharge (BOOLEAN *BatteryStatus)
   }
 }
 
-/**
-  Check battery status
-  @param[out] BatteryPresent  The pointer to battry's presence status.
-  @param[out] ChargerPresent  The pointer to battry's charger status.
-  @param[out] BatteryVoltage  The pointer to battry's voltage.
-  @retval     EFI_SUCCESS     Check battery status successfully.
-  @retval     other           Failed to check battery status.
-**/
-STATIC EFI_STATUS
-TargetCheckBatteryStatus (BOOLEAN *BatteryPresent,
-                          BOOLEAN *ChargerPresent,
-                          UINT32 *BatteryVoltage)
-{
-  EFI_STATUS Status = EFI_SUCCESS;
-  EFI_CHARGER_EX_PROTOCOL *ChgDetectProtocol;
-
-  Status = gBS->LocateProtocol (&gChargerExProtocolGuid, NULL,
-                                (void **)&ChgDetectProtocol);
-  if (Status == EFI_NOT_FOUND) {
-    DEBUG ((EFI_D_VERBOSE, "Charger Protocol is not available.\n"));
-    return EFI_SUCCESS;
-  } else if (EFI_ERROR (Status)) {
-    DEBUG ((EFI_D_ERROR, "Error locating charger detect protocol\n"));
-    return EFI_PROTOCOL_ERROR;
-  }
-
-  Status = ChgDetectProtocol->GetBatteryPresence (BatteryPresent);
-  if (EFI_ERROR (Status)) {
-    /* Not critical. Hence, loglevel priority is low*/
-    DEBUG ((EFI_D_VERBOSE, "Error getting battery presence: %r\n", Status));
-    return Status;
-  }
-
-  Status = ChgDetectProtocol->GetBatteryVoltage (BatteryVoltage);
-  if (EFI_ERROR (Status)) {
-    DEBUG ((EFI_D_ERROR, "Error getting battery voltage: %r\n", Status));
-    return Status;
-  }
-
-  Status = ChgDetectProtocol->GetChargerPresence (ChargerPresent);
-  if (EFI_ERROR (Status)) {
-    DEBUG ((EFI_D_ERROR, "Error getting charger presence: %r\n", Status));
-    return Status;
-  }
-
-  return Status;
-}
-
 VOID
 ParseVBCmdLine (CHAR8* VBCmdLine, UINT32 Len) {
   for (UINT32 Iter = 0 ; Iter < Len ; Iter++) {
@@ -344,62 +297,7 @@ ParseVBCmdLine (CHAR8* VBCmdLine, UINT32 Len) {
 BOOLEAN
 TargetBatterySocOk (UINT32 *BatteryVoltage)
 {
-  EFI_STATUS Status = EFI_SUCCESS;
-  EFI_CHARGER_EX_PROTOCOL *ChgDetectProtocol = NULL;
-  EFI_CHARGER_EX_FLASH_INFO FlashInfo = {0};
-  BOOLEAN BatteryPresent = FALSE;
-  BOOLEAN ChargerPresent = FALSE;
-
-  *BatteryVoltage = 0;
-  Status = gBS->LocateProtocol (&gChargerExProtocolGuid, NULL,
-                                (VOID **)&ChgDetectProtocol);
-  if (Status == EFI_NOT_FOUND) {
-    DEBUG ((EFI_D_VERBOSE, "Charger Protocol is not available.\n"));
-    return TRUE;
-  } else if (EFI_ERROR (Status)) {
-    DEBUG ((EFI_D_ERROR, "Error locating charger detect protocol\n"));
-    return FALSE;
-  }
-
-  /* The new protocol are supported on future chipsets */
-  if (ChgDetectProtocol->Revision >= CHARGER_EX_REVISION) {
-    Status = ChgDetectProtocol->IsPowerOk (
-        EFI_CHARGER_EX_POWER_FLASH_BATTERY_VOLTAGE_TYPE, &FlashInfo);
-    if (EFI_ERROR (Status)) {
-      /* But be bypassable where the device doesn't even have a battery */
-      if (Status == EFI_UNSUPPORTED)
-        return TRUE;
-
-      DEBUG ((EFI_D_WARN,
-              "Warning: unable to read charger flash status (%r), bypassing check\n",
-              Status));
-      return TRUE;
-    }
-
-    *BatteryVoltage = FlashInfo.BattCurrVoltage;
-    if (!(FlashInfo.bCanFlash) ||
-        (*BatteryVoltage < FlashInfo.BattRequiredVoltage))
-    {
-      DEBUG ((EFI_D_ERROR, "Error battery voltage: %d "
-        "Requireed voltage: %d, can flash: %d\n", *BatteryVoltage,
-        FlashInfo.BattRequiredVoltage, FlashInfo.bCanFlash));
-      return FALSE;
-    }
-    return TRUE;
-  } else {
-    Status = TargetCheckBatteryStatus (&BatteryPresent, &ChargerPresent,
-                                       BatteryVoltage);
-    if (((Status == EFI_SUCCESS) &&
-         (!BatteryPresent ||
-          (BatteryPresent && (*BatteryVoltage > BATT_MIN_VOLT)))) ||
-        (Status == EFI_UNSUPPORTED)) {
-      return TRUE;
-    }
-
-    DEBUG ((EFI_D_ERROR, "Error battery check status: %r voltage: %d\n",
-        Status, *BatteryVoltage));
-    return FALSE;
-  }
+  return BatteryVoltage != NULL && PablBoardCheckPower (BatteryVoltage);
 }
 
 STATIC VOID GetDisplayCmdline (VOID)

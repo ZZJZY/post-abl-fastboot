@@ -143,6 +143,7 @@ VOID ResumeFastbootMenu (VOID);
 VOID RefreshFastbootDeviceInfo (VOID);
 VOID RefreshFastbootTrailingBootInfo (VOID);
 VOID RefreshFastbootRegionInfo (VOID);
+VOID RefreshFastbootRpmbInfo (VOID);
 VOID RefreshFastbootSuperInfo (VOID);
 VOID RefreshFastbootMenuLanguage (VOID);
 VOID RefreshFastbootUiProfile (VOID);

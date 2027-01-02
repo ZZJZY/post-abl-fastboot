@@ -60,8 +60,8 @@
     },
     "inst.capturing_pinned": {
       "target": "shell",
-      "en-US": "- Capturing working NO_AVB abl/xbl from active slot into pinned/...",
-      "zh-CN": "- 正在从当前活动槽抓取可用的 NO_AVB abl/xbl 至 pinned/..."
+      "en-US": "- Capturing configured pinned partitions from active slot into pinned/...",
+      "zh-CN": "- 正在从当前活动槽抓取已配置的固定分区至 pinned/..."
     },
     "inst.full_ota_ready": {
       "target": "shell",
@@ -90,13 +90,13 @@
     },
     "inst.inc_ota_hint1": {
       "target": "shell",
-      "en-US": "- For immediate Incremental OTA on the current OS build, import genuine unmodified stock abl/xbl via:",
-      "zh-CN": "- 若需在当前系统版本立即使用增量 OTA，请通过以下命令导入纯净原厂 abl/xbl："
+      "en-US": "- For immediate Incremental OTA on the current OS build, import genuine unmodified stock images for your pinned partitions via:",
+      "zh-CN": "- 若需在当前系统版本立即使用增量 OTA，请通过以下命令导入固定分区的纯净原厂镜像："
     },
     "inst.inc_ota_hint2": {
       "target": "shell",
-      "en-US": "  pabld init-baseline --stock-abl <clean_abl.img> --stock-xbl <clean_xbl.img>",
-      "zh-CN": "  pabld init-baseline --stock-abl <clean_abl.img> --stock-xbl <clean_xbl.img>"
+      "en-US": "  pabld init-baseline --stock-abl <clean_abl.img> [--stock-xbl <clean_xbl.img>]",
+      "zh-CN": "  pabld init-baseline --stock-abl <clean_abl.img> [--stock-xbl <clean_xbl.img>]"
     },
     "inst.no_dirty_stock": {
       "target": "shell",

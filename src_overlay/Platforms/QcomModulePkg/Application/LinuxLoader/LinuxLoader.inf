@@ -108,6 +108,7 @@
 	AndromedaPkg/AndromedaPkg.dec
 
 [LibraryClasses]
+	PablBoardPowerLib
 	DxeServicesTableLib
 	UefiLib
 	UefiApplicationEntryPoint

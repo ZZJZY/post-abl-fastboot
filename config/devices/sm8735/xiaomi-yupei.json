@@ -1,0 +1,393 @@
+{
+  "soc": "sm8735",
+  "silicon": "Sm8750",
+  "device": "xiaomi-yupei",
+  "product_tag": "YUPEI",
+  "aliases": [
+    "yupei",
+    "25097RP43C",
+    "Xiaomi Pad 8",
+    "xiaomi-yupei"
+  ],
+  "package": "PakalaPkg",
+  "platform_build_script": "Platforms/PakalaPkg/PlatformBuildNoSb.py",
+  "fd_filename": "SM8750_EFI.fd",
+  "silicon_seed_from": "Silicon/QC/Sm8850/QcomPkg",
+  "extra_submodules": [],
+  "bootshim": {
+    "mode": "default",
+    "uefi_base": "0xFF300000",
+    "uefi_size": "0x00400000",
+    "custom_src": null
+  },
+  "bootimg": {
+    "header_version": 4,
+    "pagesize": 4096,
+    "os_version": "17.0.0",
+    "os_patch_level": "2026-09-01",
+    "payload_mode": "postbuild_bootpayload",
+    "append_dtb": null,
+    "output_image_name": "uefi_yupei_nosb_v4.img",
+    "intermediate_fd_name": "SM8750_EFI_YUPEI_NOSB.fd",
+    "intermediate_dtb": {
+      "src": "Platforms/PakalaPkg/Device/xiaomi-yupei/DeviceTreeBlob/Android/android-yupei.dtb",
+      "dst": "yupei_sm8735.dtb"
+    }
+  },
+  "oem_profile": {
+    "library": "xiaomi",
+    "has_oemowninfo": false,
+    "has_rpmb_region": false,
+    "has_boardid_dxe": false,
+    "has_bl_unlock_sn": false,
+    "wifi_only_no_imei": true,
+    "has_xiaomi_miproduct_noavb_patch": true,
+    "fastboot_hotkey": "vol_up_down",
+    "boot_hw_wdog_guard": true,
+    "supports_no_avb": true,
+    "has_dataext": false
+  },
+  "no_avb_vbh": {
+    "digest_sha256": "9fbc1b6e1f3f0a18b306b7a4ff2df16600e05e595f1c3f85a8843cea3723a41c",
+    "vbmeta_chain_size": 18432,
+    "os_version": 245760,
+    "security_patch": 2473,
+    "source": "First-install-only static fallback for OS4.0.12.0.XPZCNXM (2026-09 patch): stock yupei chain vbmeta(10224) + boot(2368) + recovery(2240) + vbmeta_system(3600). OTA migration captures the target stock chain into pabl_noavb_vbh (misc+0x3000); after a manual firmware change run 'pabld capture-vbh' with the new unmodified stock images."
+  },
+  "firmware_extract": {
+    "baseline_version": "OS4.0.12.0.XPZCNXM",
+    "uefi_elf_sha256": "e3af3b8c7897c666796d86927da6fe3dd5c15411b7d332ffdb2d67ca68de85f8",
+    "vendor_boot_sha256": "40f2db22ac2e6234ee76970e3be9129cf8e923dad90264fc016fe1a4c8f87765",
+    "android_dtb_model": "Qualcomm Technologies, Inc. TunaP SoC",
+    "android_dtb_sha256": "fc0dafa1a2dd7f0c8ef48307e97cbc9fe4e02641fbe8fee6ba460df738852937",
+    "expected_raw_files_count": 73,
+    "dxe_guids": {
+      "EXFG": "0a6063f5-8fea-4c48-9143-911c2a8e7eb6"
+    },
+    "patched_dxe_sha256": {
+      "SPMIDxe": "8bdb15a876a4bc77c1b69de5006c1ed65e997f8da4af9bc622b6c943f9aa7655",
+      "UFSDxe": "2646a595cc89e17b0908d3180eb494b4341c929ffebefb8d7997c3f99200e25d",
+      "UsbConfigDxe": "0d7f4cd3ee69bfcd4d4f0cebc5faaba583f8571c034d51906410118ed89507a9",
+      "ClockDxe": "0c7bf0ebb994b0f39a7d59178b8c96772ba68f663d3e9802f9bdeb0c5edfbe44",
+      "PmicDxe": "941c6b82e7dd5bb1d2866efd09a9f42bd3ecbbec8ce520b3e9b6992d59a90e3e",
+      "QcomWDogDxe": "a050df86d73994c3e1fae340f226aa67aa0d7f1a325d544bad5e3723e572e378",
+      "EXFG": "4830ca87f7abb3d2173079efd6f15500feaa5bbea70a2bf6fd6d7cc9779a1d28",
+      "ButtonsDxe": "cbd96b02b833d2eae682afe6d4b15cb4055025f0f6634c923b01a69808575441"
+    }
+  },
+  "verify": {
+    "check_default_charger": false,
+    "expected_resolution": [
+      3200,
+      2136
+    ],
+    "smbios_tokens": [
+      "Xiaomi",
+      "Xiaomi Pad 8",
+      "yupei"
+    ],
+    "abl_product": "yupei",
+    "banner_model": "Xiaomi Pad 8",
+    "local_extracted_dir": null,
+    "omitted_dxe_guids": [
+      "3cf7f36e-5a97-496a-bb4b-d4f9937fa311",
+      "7942a7eb-b7d5-4e2e-b908-831e4de55b58"
+    ],
+    "required_dxe_guids": {
+      "EXFG": "0a6063f5-8fea-4c48-9143-911c2a8e7eb6",
+      "FontDxe": "4f8b9c12-7a3e-4d56-9b21-6c4e8a10f3d5",
+      "PmicDxe": "5776232e-082d-4b75-9a0e-fe1d13f7a5d9",
+      "QcomChargerDxeLA": "4bce7f36-428e-4393-99e3-7e0844404dba"
+    },
+    "required_raw_files": [
+      "Panel_P82_42_02_0a_dualdsi_dsc_vid.xml",
+      "Panel_P82_35_02_0b_dualdsi_dsc_vid.xml"
+    ],
+    "apriori_order": [
+      [
+        "I2CDxe",
+        "04de8591-d2b3-4077-bbbe-b12070094eb6"
+      ],
+      [
+        "EXFG",
+        "0a6063f5-8fea-4c48-9143-911c2a8e7eb6"
+      ],
+      [
+        "SPMIDxe",
+        "2a7b4bef-80cd-49e1-b473-374ba4d673fc"
+      ],
+      [
+        "PmicDxe",
+        "5776232e-082d-4b75-9a0e-fe1d13f7a5d9"
+      ],
+      [
+        "UsbPwrCtrlDxe",
+        "11faed4c-b21f-4d88-8e48-c4c28a1e50df"
+      ],
+      [
+        "QcomChargerDxeLA",
+        "4bce7f36-428e-4393-99e3-7e0844404dba"
+      ],
+      [
+        "ChargerExDxe",
+        "2e3042f3-2bb9-463f-8866-56d75b7c4ab0"
+      ],
+      [
+        "UsbfnDwc3Dxe",
+        "94f8a6a7-dc34-4101-88c1-99179cceae83"
+      ]
+    ],
+    "dxe_binary_patches": {
+      "SPMIDxe": [
+        {
+          "offset": "0x0157C",
+          "orig": "400500b4",
+          "asm": "mov w0, #0; ret",
+          "note": "Skip the read-modify-write operation"
+        },
+        {
+          "offset": "0x02DC0",
+          "orig": "fd7bbda9",
+          "asm": "mov w0, #0; ret",
+          "note": "Return zero at the second SPMI entry point"
+        }
+      ],
+      "UFSDxe": [
+        {
+          "offset": "0x0AFA8",
+          "orig": "b4050094",
+          "asm": "mov x1, #1; bl ufs_init_helper",
+          "symbols": {
+            "ufs_init_helper": "0x0C7A4"
+          },
+          "note": "Pass x1=1 to the .12 routine at 0xc7a4"
+        },
+        {
+          "offset": "0x12050",
+          "orig": "c0000034",
+          "asm": [
+            "mov x0, x19",
+            "mov w1, #0",
+            "bl ufs_query_host",
+            "b ufs_host_resume"
+          ],
+          "symbols": {
+            "ufs_query_host": "0x111A8",
+            "ufs_host_resume": "0x12068"
+          },
+          "note": "Call 0x111a8 with the host context and resume at 0x12068"
+        },
+        {
+          "offset": "0x13DA8",
+          "orig": "20070034",
+          "asm": "b ufs_handoff_ctx24",
+          "note": "Check context fields at +8 and +24"
+        },
+        {
+          "offset": "0x14040",
+          "orig": "80fbff34",
+          "asm": "b ufs_handoff_ctx32",
+          "note": "Check context fields at +8 and +32"
+        },
+        {
+          "offset": "0x1BCCC",
+          "orig": "ff0301d1",
+          "asm": "mov w0, #0; ret",
+          "note": "Return zero at the .12 entry point"
+        },
+        {
+          "offset": "0x20F10",
+          "orig": "00000000",
+          "asm_file": "ufs_handoff.S",
+          "symbols": {
+            "ufs_ctx24_reject": "0x13E8C",
+            "ufs_ctx24_resume": "0x13DAC",
+            "ufs_ctx32_reject": "0x13FB0",
+            "ufs_ctx32_resume": "0x14044"
+          },
+          "note": "Check alignment and address ranges before resuming"
+        }
+      ],
+      "UsbConfigDxe": [
+        {
+          "offset": "0x03FE4",
+          "orig": "c80d00b5",
+          "asm": "b rva_0x419c",
+          "note": "Preserve ABL USB domain ownership"
+        },
+        {
+          "offset": "0x04BF8",
+          "orig": "28010034",
+          "asm": "b rva_0x4c1c",
+          "note": "Take the existing branch to 0x4c1c"
+        }
+      ],
+      "ClockDxe": [
+        {
+          "offset": "0x041F8",
+          "orig": "880200b0",
+          "asm": "b rva_0x424c",
+          "note": "Resume clock setup at the .12 continuation"
+        }
+      ],
+      "PmicDxe": [
+        {
+          "offset": "0x16B34",
+          "orig": "ffc300d1",
+          "asm": "mov w0, #0; ret",
+          "note": "Skip post-init writes"
+        },
+        {
+          "offset": "0x208D0",
+          "orig": "fd7bbfa9",
+          "asm": "mov w0, #0; ret",
+          "note": "Keep ordinary SPMI writes disabled"
+        },
+        {
+          "offset": "0x2ED6C",
+          "orig": "c970ff97",
+          "asm": "bl vadc_request",
+          "note": "VADC acknowledgement"
+        },
+        {
+          "offset": "0x2ED94",
+          "orig": "bf70ff97",
+          "asm": "bl vadc_request",
+          "note": "VADC acknowledgement"
+        },
+        {
+          "offset": "0x2EEC8",
+          "orig": "7270ff97",
+          "asm": "bl vadc_request",
+          "note": "VADC conversion"
+        },
+        {
+          "offset": "0x2F050",
+          "orig": "1070ff97",
+          "asm": "bl vadc_request",
+          "note": "VADC conversion"
+        },
+        {
+          "offset": "0x2F074",
+          "orig": "0770ff97",
+          "asm": "bl vadc_request",
+          "note": "VADC conversion"
+        },
+        {
+          "offset": "0x35D00",
+          "orig": "00000000",
+          "asm_file": "vadc_request.S",
+          "symbols": {
+            "spmi_protocol_dispatch": "0x208D8"
+          },
+          "note": "Allow only the reviewed ADC transactions"
+        }
+      ],
+      "QcomWDogDxe": [
+        {
+          "offset": "0x02450",
+          "orig": "fd7bbea9",
+          "asm": "mov w0, #0; ret",
+          "note": "Return without reprogramming the watchdog"
+        }
+      ],
+      "EXFG": [
+        {
+          "offset": "0x01828",
+          "orig": "60010054",
+          "asm": "b rva_0x186c",
+          "note": "Leave charge-pump setup to ABL, retain I2C open and reads"
+        },
+        {
+          "offset": "0x01C94",
+          "orig": "60020034",
+          "asm_file": "exfg_read.S",
+          "symbols": {
+            "exfg_read_ok": "0x01CE0"
+          },
+          "note": "Require two voltage bytes even when I2C reports success"
+        }
+      ],
+      "ButtonsDxe": [
+        {
+          "offset": "0x03FB8",
+          "orig": "a02300d1",
+          "asm": "b rva_0x3fd4",
+          "note": "Reuse ABL PMIC key inputs. Keep DT parsing, TLMM handling and polling"
+        },
+        {
+          "offset": "0x04024",
+          "orig": "28000090",
+          "asm": "b rva_0x4008",
+          "note": "Return GPIO error without formatting EFI_STATUS as a UTF-16 pointer"
+        },
+        {
+          "offset": "0x04060",
+          "orig": "025978f8",
+          "asm": "b rva_0x4008",
+          "note": "Return unsupported type without using an ASCII label as UTF-16"
+        }
+      ]
+    },
+    "memory_map_checks": [
+      {
+        "name": "Global SYNC",
+        "addr": "0x82600000",
+        "length": "0x00100000"
+      },
+      {
+        "name": "Qcom Ramoops",
+        "addr": "0xA3500000",
+        "length": "0x00400000"
+      },
+      {
+        "name": "FD Reserved I",
+        "addr": "0xA7000000",
+        "length": "0x00400000"
+      },
+      {
+        "name": "UEFI Stack",
+        "addr": "0xA760D000",
+        "length": "0x00040000"
+      },
+      {
+        "name": "Display Demura",
+        "addr": "0xB81C0000",
+        "length": "0x02C80000"
+      },
+      {
+        "name": "DXE Heap",
+        "addr": "0xBAE40000",
+        "length": "0x1D1C0000"
+      },
+      {
+        "name": "Kernel Log",
+        "addr": "0xF3000000",
+        "length": "0x00200000"
+      },
+      {
+        "name": "Display Reserved",
+        "addr": "0xFC800000",
+        "length": "0x02B00000"
+      },
+      {
+        "name": "UEFI FD",
+        "addr": "0xFF300000",
+        "length": "0x00400000"
+      }
+    ],
+    "sec_finder_token": "PakalaSecFinder",
+    "dload_cookie_addr": "0x01FD9000",
+    "check_bds_linuxloader_only": true,
+    "check_sec_finder_unit": false,
+    "check_gpt4_templates": false,
+    "stock_inputs_sha256": {
+      "dtbo.img": "c6599670297a8d02eb2b8164ad855cdc67c54f0ed855563718898a55a0c12417",
+      "xbl_config.elf": "c51f9b949c8fca7ff434ac722142778f72650c8c0efb1f7a1431e44a42daeafa"
+    }
+  },
+  "release": {
+    "include_gpt_tool": false,
+    "generate_update_json": true
+  }
+}

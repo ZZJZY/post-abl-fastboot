@@ -959,6 +959,14 @@ def verify_gpt_both(
             "Xiaomi/Qualcomm Fastboot PatchGpt stops at the first zero entry and corrupts the preceding entry."
         )
     warnings = list(dict.fromkeys(ver_main["warnings"] + ver_bak["warnings"]))
+    if ver_main["active_slot_source"] == "type_guid":
+        zero_attr_warn = (
+            "Factory zero-attribute gpt_both detected: flashing this without immediately running "
+            "`fastboot set_active <a|b>` will cause XBL/ABL to find no bootable slot and black-screen. "
+            "Run `gpt_tool.py patch --mode restore --slot <a|b> --fastboot-both` first to populate valid A/B attributes."
+        )
+        if zero_attr_warn not in warnings:
+            warnings.append(zero_attr_warn)
     return {
         "ok": len(errors) == 0,
         "kind": "both",
@@ -1339,10 +1347,24 @@ def _derive_backup_path(main_out: Path) -> Path:
     return main_out.with_name(f"{main_out.stem}_backup{main_out.suffix}")
 
 
-def _derive_fastboot_both_path(main_out: Path, slot_opt: str, out_dir: Path, input_path: Path) -> Path:
+def _derive_fastboot_both_path(
+    main_out: Path,
+    slot_opt: str,
+    out_dir: Path,
+    input_path: Path,
+    mode: str = "noavb-rename",
+) -> Path:
+    if mode == "restore":
+        if slot_opt == "keep":
+            return out_dir / f"{input_path.stem}.stock_fastboot_both.bin"
+        return out_dir / f"Stock_Fastboot_GPT_both4_{slot_opt.upper()}.bin"
+    if mode == "noavb-rename":
+        if slot_opt == "keep":
+            return out_dir / f"{input_path.stem}.fastboot_both.bin"
+        return out_dir / f"Fastboot_GPT_both4_{slot_opt.upper()}.bin"
     if slot_opt == "keep":
         return out_dir / f"{input_path.stem}.fastboot_both.bin"
-    return out_dir / f"Fastboot_GPT_both4_{slot_opt.upper()}.bin"
+    return out_dir / f"{input_path.stem}_{slot_opt.upper()}.fastboot_both.bin"
 
 
 def _write_edl_gpt_xmls(
@@ -1404,7 +1426,11 @@ def _write_edl_gpt_xmls(
 def cmd_patch(args: argparse.Namespace) -> int:
     input_path = Path(args.input)
     raw = input_path.read_bytes()
-    base_gpt = parse_gpt_bytes(raw)
+    both_pair = parse_gpt_both_bytes(raw)
+    if both_pair is not None:
+        base_gpt = both_pair[0]
+    else:
+        base_gpt = parse_gpt_bytes(raw)
 
     if args.mode in ("noavb-rename", "restore") and base_gpt.kind != "main":
         raise SystemExit(f"ERROR: --mode {args.mode} requires a gpt_main image input (pass --with-backup to emit gpt_backup).")
@@ -1504,6 +1530,24 @@ def cmd_patch(args: argparse.Namespace) -> int:
                 slot_opt,
                 mark_inactive_unbootable=args.mark_inactive_unbootable,
             )
+        elif slot_opt == "keep" and (args.fastboot_both or args.mode in ("noavb-rename", "restore")):
+            cur_slot, cur_src = detect_active_slot(work)
+            if cur_src == "type_guid":
+                if cur_slot in ("a", "b"):
+                    switch_active_slot(
+                        work,
+                        cur_slot,
+                        mark_inactive_unbootable=args.mark_inactive_unbootable,
+                    )
+                    print(
+                        f"INFO: Input GPT had zeroed A/B attribute bits (factory template); "
+                        f"initialized valid A/B attributes for slot {cur_slot}."
+                    )
+                else:
+                    raise SystemExit(
+                        "ERROR: Input GPT has zeroed/ambiguous A/B boot attributes and no identifiable "
+                        "active slot; pass --slot a|b or --both."
+                    )
 
         if args.mode == "noavb-rename":
             changed = apply_noavb_rename(work)
@@ -1603,7 +1647,7 @@ def cmd_patch(args: argparse.Namespace) -> int:
             )
             if not fb_ver["ok"]:
                 raise SystemExit(f"ERROR: Fastboot gpt_both verification failed: {fb_ver['errors']}")
-            fb_path = _derive_fastboot_both_path(out_path, slot_opt, out_dir, input_path)
+            fb_path = _derive_fastboot_both_path(out_path, slot_opt, out_dir, input_path, args.mode)
             _write_checked(fb_path, fb_bytes, force=args.force, input_path=input_path)
             generated.append(fb_path)
             print(

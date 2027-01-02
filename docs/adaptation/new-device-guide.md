@@ -4,6 +4,9 @@
 
 本文档面向需要在高通 SM8750（`PakalaPkg`）及其他高通平台上适配 PABL-FB（Post-ABL Fastboot）与 `android_ota` 桥接模块的新机型开发者，按真实移植顺序说明从原厂固件解包、内存映射对齐、Post-ABL DXE 二进制补丁逆向、厂商库接入、声明式档案创建、NO_AVB 分区表重命名布局到编译校验与安全试机的完整流程。
 
+> [!IMPORTANT]
+> 不支持 OPPO/OnePlus/realme 设备，它们的 NO_AVB 路径依旧引用 VBData 结构体，造成空指针解引用，整机会直接崩溃，然后由看门狗重启。
+
 > [!CAUTION]
 > **未经对目标版本原厂固件逆向验证前，严禁跨版本或跨机型直接套用 `SPMIDxe`、`PmicDxe`、`EXFG` 或 `QcomChargerDxeLA` 的二进制补丁偏移；错误的 PMIC / SPMI 寄存器写入或失控的充电/温控行为可能导致供电异常甚至永久损坏设备硬件。**
 >
@@ -17,6 +20,7 @@
 - `xbl_config.elf`（或 `xbl_config_a.img`）：内含 UEFI FDT 配置节点（`/soc/memorymap`、`/soc/registermap`、`/sw/uefi/int_param`、`/sw/uefi/str_param`）。
 - `boot.img`、`init_boot.img`、`vendor_boot.img`、`dtbo.img`：用于核对 Android Boot Image 版本（v3 或 v4）、`pagesize`、内核/ramdisk 分布、一阶段 `init` 挂载逻辑以及内核设备树 `/reserved-memory` 保留区。
 - `gpt_main4.bin` / `rawprogram4.xml`（以及 `rawprogram0.xml`~`rawprogram5.xml`）：用于核对 UFS 各 LUN 的分区表结构、`misc`/`logfs` 位置，以及 `vbmeta_a`/`pvmfw_a`/`pvmfw_b` 在 LUN4 上的精确 LBA 区间。
+- `abl.elf`（或 `abl.img`）：可使用一键脚本 `python scripts/check_abl_noavb.py <abl_or_rom>` 拆出 `LinuxLoader.efi` 并检索 UTF-16LE `L"vbmeta_a"` / `L"vbmeta"` 快速初筛是否保留 `NO_AVB`（搜不到即可直接判定不支持；搜到仅为必要不充分条件，OnePlus 全系列、OPPO / realme 及 Lenovo TB710FU 仍受 `VBData` 空指针问题影响，详见 [平台适配与底层补丁](../platform-adaptation.md)）。
 
 仓库提供 `scripts/unpack_and_extract.py` 作为 `parse_fvs()` 与 `parse_fdt_nodes()` 的参考实现，可从 `uefi.elf` 解包全部 outer/inner FV 中的 FFS 模块、PE32 驱动、DEPEX、RawFiles 与 `xbl_config.elf` 设备树参数。
 
@@ -133,7 +137,7 @@ python scripts\extract_dxe.py --device <soc>/<vendor>-<codename> --firmware http
 - 基本标识：`soc`、`silicon`、`device`、`product_tag`、`aliases`（填入 `ro.product.device`、各地区型号 SKU、市场机型名等，供 `update.json` 与 WebUI 防误刷匹配）。
 - 镜像与 BootShim：`bootshim.uefi_base` / `uefi_size`、`bootimg.header_version`（v3 或 v4）、`pagesize`、`output_image_name`、`intermediate_fd_name` 与 `intermediate_dtb`。
 - 厂商能力配置：`oem_profile`（`library`、各布尔开关、`fastboot_hotkey`、`boot_hw_wdog_guard`）。
-- 自动化校验断言：`verify` 下的 `expected_resolution`、可选 `top_safe_area_px`、`smbios_tokens`、`abl_product`、`banner_model`、`omitted_dxe_guids`、`required_dxe_guids`、`required_raw_files`、`apriori_order`、`dxe_binary_patches`（逐项校验所有补丁偏移与期望十六进制字节）、`memory_map_checks`、`sec_finder_token`、`dload_cookie_addr` 与 `check_bds_linuxloader_only`。
+- 自动化校验断言：`verify` 下的 `expected_resolution`、可选 `top_safe_area_px`、`smbios_tokens`、`abl_product`、`banner_model`、`omitted_dxe_guids`、`required_dxe_guids`、`required_raw_files`、`apriori_order`、`dxe_binary_patches`（推荐优先使用按真实 PE `RVA` 汇编链接的内联 `asm` 或 `scripts/devices/<device>/asm/` 下的 `asm_file`，可配合 `symbols`、`rva_0x<hex>` 自动符号、`orig` 原厂字节核对与 `note` 说明；同时兼容 `[offset, hex]` 或 `hex` 原始十六进制字节补丁）、`memory_map_checks`、`sec_finder_token`、`dload_cookie_addr` 与 `check_bds_linuxloader_only`。
 - 单一固件基线与本地提取缓存配置：在 `firmware_extract` 中锁定唯一原厂固件基线版本 `baseline_version`、`uefi_elf_sha256`、`android_dtb_sha256`（以及可选的 `vendor_boot_sha256`、`android_dtb_model`、`seed_asset`）、`expected_raw_files_count`、平台共享表 `config/devices/qcom_dxe_guids.json` 之外的新增厂商驱动 GUID 映射 `dxe_guids`，以及所有补丁后驱动的精确哈希 `patched_dxe_sha256`。统一提取脚本 `scripts/extract_dxe.py --device <soc>/<vendor>-<codename>` 会自动读取该机型的 `DXE.dsc.inc` 与 `DXE.inc` 清单，严格按固定偏移打补丁并执行 `.reloc` 与补丁后哈希强校验（不做跨版本启发式偏移探测，无需为新机型另写提取脚本）；提取产物默认写入本地未追踪的 `extracted/<soc>/<device>/` 目录，可配合 `--skip-if-cached` 作为编译中间件由 `scripts/build_device.sh` 自动叠加至编译工作区，亦可附加 `--export-seed <out.tar.xz>` 导出仅含未打补丁 `uefi.elf` 与 `stock_dtb.dtb` 的最小种子归档。
 
 ## 7. NO_AVB 分区表重命名布局与 `android_ota` 零配置适配
@@ -159,6 +163,7 @@ wsl -d Ubuntu-22.04 -e bash scripts/build.sh --target <soc>/<vendor>-<codename>,
 python scripts\verify_rebuilt_images.py --device-spec <soc>/<vendor>-<codename>
 ```
 
-4. 非破坏性真机试机流程：
+4. 真机试机与持久启动验收流程：
    - 试机前必须先通过 `adb`（root）或高通 9008 模式完整备份 `boot_a`/`boot_b`、`init_boot_a`/`init_boot_b`、`vendor_boot_a`/`vendor_boot_b`、`dtbo_a`/`dtbo_b`、`vbmeta_a`/`vbmeta_b`、`vbmeta_system_a`/`vbmeta_system_b`、`gpt_main4`、`persist`、`modemst1`、`modemst2`、`fsg`、`fsc` 与 `devinfo`。
-   - 在已解锁 Bootloader 的设备进入原厂 Fastboot 后，优先通过 `fastboot boot output/target/product/<soc>/<device>/nosb_debug/images/<output_image_name>` 从内存引导测试 PABL-FB 界面、面板显示（无灰屏/花屏）、按键检测、USB Fastboot 枚举、`EXFG`/电量读取以及热重启进入 Android/UEFI ESP，确认稳定后再考虑写入 `boot` 分区并部署 `pabl_ota_bridge.zip`。
+   - 早期开发调试阶段，可在已解锁 Bootloader 的原厂 Fastboot 下使用 `fastboot boot output/target/product/<soc>/<device>/nosb_debug/images/<output_image_name>` 做非破坏性点亮排查（界面、面板显示、按键、USB Fastboot 枚举、`EXFG`/电量读取等）。
+   - `fastboot boot` 仅用于开发阶段临时调试，正式固件不接受将其作为加载方式；确认基础功能无误后，必须将镜像刷入 `boot` 分区（如 `fastboot flash boot` 或 `fastboot flash pabl_fb`）完成持久启动、尾随内核往返引导及（如适用）`pabl_ota_bridge.zip` 验证，方可作为正式适配结果提交 PR（详见 [CONTRIBUTING.md](../../CONTRIBUTING.md)）。

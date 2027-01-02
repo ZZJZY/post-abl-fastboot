@@ -11,7 +11,7 @@
 
 - 设备档案基于 HyperOS 4 `OS4.0.4.0.XOLCNXM`（Android 17）单一固件基线构建，NO_AVB 所需的旧版 `abl` 取自 HyperOS 3 `OS3.0.11.0.WOLCNXM`（Android 16，bootloader `3.0.306.0`）；仅需刷入 `abl`，无需 `xbl`。
 - 已完成验证：`extract_dxe.py` 提取与严格哈希校验通过（64 个原厂 DXE、8 个补丁驱动、73 个 RawFiles 与 Android DTB），`verify_rebuilt_images.py --device-spec sm8735/xiaomi-onyx` 输出 `ALL VERIFICATION CHECKS PASSED.`；真机完成 PABL-FB 菜单启动、尾随内核刷写与尾随引导进入内核、`OS4.0.4.0` 官方系统与基于其底层的 `OS4.0.100.2` 移植包启动、清除数据后默认 GREEN 模式首次进系统（`/data` 解密、KeyMint、多次重启）、`noavb-orange` 模式免清数据解密原 `/data` 完整开机、安装配套 `pabl_ota_bridge` 模块后的全量 OTA（A→B 与 B→A 反向）以及该模块（别名映射、`update_engine` hook、VBH 同步、`ksud_init_boot`、`Full OTA Ready`）。
-- 已同步上游最新 `main`（`58086af`）并重新干净构建（`v3.1.0 #280`），静态校验通过（`ALL VERIFICATION CHECKS PASSED.`）；早前 `#263` 构建已在真机复测竖屏新版磁贴主菜单、设备信息页、系统「设备解锁状态」显示已锁定、Play Integrity `BASIC` / `DEVICE` / `STRONG` 三项通过。
+- 已同步上游最新 `main`（`e3be42b`）并重新干净构建（`v3.1.0 #280` 之后的构建），静态校验通过（`ALL VERIFICATION CHECKS PASSED.`）；早前 `#263` 构建已在真机复测竖屏新版磁贴主菜单、设备信息页、系统「设备解锁状态」显示已锁定、Play Integrity `BASIC` / `DEVICE` / `STRONG` 三项通过。
 - 待补测：增量 OTA。
 
 ## 硬件与固件基线

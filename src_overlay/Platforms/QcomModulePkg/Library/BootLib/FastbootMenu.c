@@ -25,7 +25,7 @@
 #include <Library/UefiBootServicesTableLib.h>
 #include <Uefi.h>
 
-#define FASTBOOT_BATTERY_REFRESH_INTERVAL_MS 30000ULL
+#include <Library/PablBoardPowerLib.h>
 
 STATIC OPTION_MENU_INFO gMenuInfo;
 
@@ -482,7 +482,7 @@ RefreshFastbootDeviceInfo (VOID)
   }
 
   if (PablUiCheckDynamicStateDirty (&gPablUiDirtyState, NowMs,
-                                    FASTBOOT_BATTERY_REFRESH_INTERVAL_MS)) {
+                                    PablBoardPowerRefreshMs ())) {
     NeedRedraw = TRUE;
   }
 
@@ -531,6 +531,18 @@ RefreshFastbootRegionInfo (VOID)
       (mActiveProfileId == PABL_UI_PROFILE_MINIMAL)) {
     RenderActiveFastbootPage (gMenuInfo.Info.OptionIndex, FALSE);
   }
+}
+
+VOID
+RefreshFastbootRpmbInfo (VOID)
+{
+  if (!IsEnableDisplayMenuFlagSupported () ||
+      !mFastbootMenuVisible ||
+      (gMenuInfo.Info.MenuType != DISPLAY_MENU_FASTBOOT)) {
+    return;
+  }
+
+  RefreshFastbootRpmbSubmenu (&gMenuInfo);
 }
 
 VOID

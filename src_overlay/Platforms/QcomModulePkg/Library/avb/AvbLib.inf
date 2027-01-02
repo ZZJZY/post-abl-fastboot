@@ -88,6 +88,7 @@
 	DebugPrintErrorLevelLib
 	FdtLib
 	MemoryAllocationLib
+	OemPlatformLib
 	PcdLib
 
 
@@ -99,6 +100,7 @@
 
 [Protocols]
 	gEfiBlockIoProtocolGuid
+	gEfiLoadedImageProtocolGuid
 	gQcomQseecomProtocolGuid
 	gEfiSPSSProtocolGuid
 	gEfiPartitionRecordGuid
