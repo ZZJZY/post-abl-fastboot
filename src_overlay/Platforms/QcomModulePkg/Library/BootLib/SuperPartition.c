@@ -36,7 +36,9 @@
 #define SUPER_SQUASHFS_MAGIC_OFF    0x0U
 #define SUPER_SQUASHFS_MAGIC        0x73717368U /* "hsqs" LE */
 #define SUPER_COW_MAGIC_OFF         0x0U
-#define SUPER_COW_MAGIC             0x436F7743U /* "CowC" LE */
+#define SUPER_COW_VABC_MAGIC_LO     0x4F572121U /* AOSP libsnapshot kCowMagicNumber low32 */
+#define SUPER_COW_VABC_MAGIC_HI     0x436F7763U /* AOSP libsnapshot kCowMagicNumber high32 (0x436f77634f572121ULL) */
+#define SUPER_COW_DMSNAP_MAGIC      0x70416E53U /* Linux dm-snapshot SNAP_MAGIC "SnAp" LE */
 
 #pragma pack(1)
 typedef struct {
@@ -706,8 +708,11 @@ EvaluateSuperHealth (
     }
 
     if (Part->IsCow) {
-      if (((ProbeLen >= 4U) &&
-           (ReadLe32 (ProbeBuf + SUPER_COW_MAGIC_OFF) == SUPER_COW_MAGIC)) ||
+      if (((ProbeLen >= (SUPER_COW_MAGIC_OFF + 8U)) &&
+           (ReadLe32 (ProbeBuf + SUPER_COW_MAGIC_OFF) == SUPER_COW_VABC_MAGIC_LO) &&
+           (ReadLe32 (ProbeBuf + SUPER_COW_MAGIC_OFF + 4U) == SUPER_COW_VABC_MAGIC_HI)) ||
+          ((ProbeLen >= (SUPER_COW_MAGIC_OFF + 4U)) &&
+           (ReadLe32 (ProbeBuf + SUPER_COW_MAGIC_OFF) == SUPER_COW_DMSNAP_MAGIC)) ||
           IsBufferAllZero (ProbeBuf, ProbeLen)) {
         Part->FsType = SuperFsCow;
         Part->Health = SuperPartHealthy;
