@@ -185,7 +185,10 @@ LocateMiscPartitionBlkIo (
     return Status;
   }
   if (MaxHandles > 1) {
-    return EFI_COMPROMISED_DATA;
+    DEBUG ((EFI_D_ERROR,
+            "LocateMiscPartitionBlkIo: multiple misc partitions found (%u)\n",
+            MaxHandles));
+    return EFI_LOAD_ERROR;
   }
   if (MaxHandles == 0 || HandleInfoList[0].BlkIo == NULL ||
       HandleInfoList[0].BlkIo->Media == NULL ||
@@ -322,6 +325,9 @@ WriteMiscCfgAtOffset (
   Status = BlkIo->ReadBlocks (BlkIo, BlkIo->Media->MediaId, Lba, BlockSize, Buf);
   if (EFI_ERROR (Status)) {
     // Never replace unrelated bytes in this sector after a failed read.
+    DEBUG ((EFI_D_ERROR,
+            "WriteMiscCfgAtOffset: ReadBlocks at 0x%x failed: %r\n",
+            Offset, Status));
     FreePool (VerifyBuf);
     FreePool (Buf);
     return Status;
@@ -1595,13 +1601,17 @@ RecordPostAblBootVersionStamp (
   }
 
   Status = BlkIo->ReadBlocks (BlkIo, BlkIo->Media->MediaId, Lba, BlockSize, Buf);
-  if (!EFI_ERROR (Status) &&
-      CompareMem (Buf + OffsetInBlock, &Stamp, sizeof (Stamp)) == 0) {
+  if (EFI_ERROR (Status)) {
+    // Never wipe sibling records (PABU/PABR) in this sector after a failed read.
+    DEBUG ((EFI_D_ERROR,
+            "RecordPostAblBootVersionStamp: ReadBlocks at 0x%x failed: %r\n",
+            PABL_VER_MISC_OFFSET, Status));
+    FreePool (Buf);
+    return Status;
+  }
+  if (CompareMem (Buf + OffsetInBlock, &Stamp, sizeof (Stamp)) == 0) {
     FreePool (Buf);
     return EFI_SUCCESS;
-  }
-  if (EFI_ERROR (Status)) {
-    ZeroMem (Buf, BlockSize);
   }
 
   VerifyBuf = AllocateZeroPool (BlockSize);

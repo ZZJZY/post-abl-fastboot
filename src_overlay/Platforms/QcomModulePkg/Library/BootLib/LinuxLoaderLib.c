@@ -703,7 +703,7 @@ WriteToPartition (EFI_GUID *Ptype, VOID *Msg, UINT32 MsgSize)
   EFI_STATUS Status;
   EFI_BLOCK_IO_PROTOCOL *BlkIo = NULL;
   PartiSelectFilter HandleFilter;
-  HandleInfo HandleInfoList[1];
+  HandleInfo HandleInfoList[2];
   UINT32 MaxHandles;
   UINT32 BlkIOAttrib = 0;
   EFI_HANDLE *Handle = NULL;
@@ -729,7 +729,8 @@ WriteToPartition (EFI_GUID *Ptype, VOID *Msg, UINT32 MsgSize)
 
     if (MaxHandles != 1) {
       // Unable to deterministically load from single partition
-      DEBUG ((EFI_D_INFO, "%s: multiple partitions found.\r\n", __func__));
+      DEBUG ((EFI_D_ERROR, "%a: multiple partitions found (%u).\r\n",
+              __func__, MaxHandles));
       return EFI_LOAD_ERROR;
     }
   } else {
