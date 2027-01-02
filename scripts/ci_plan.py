@@ -236,6 +236,21 @@ def classify_changed_paths(
                 reasons["ignored"].append(f"{path} (deleted device)")
             continue
 
+        # 4b. Per-device scripts and ASM patch payloads: scripts/devices/<device>/...
+        if len(parts) >= 3 and parts[0] == "scripts" and parts[1] == "devices":
+            dev_name = parts[2]
+            hits = [
+                spec
+                for spec, cfg in all_devices.items()
+                if cfg.get("device") == dev_name
+            ]
+            if hits:
+                matched_devices.update(hits)
+                reasons["device_specific"].append(f"{path} -> {', '.join(sorted(hits))}")
+            else:
+                reasons["ignored"].append(f"{path} (no matching active device)")
+            continue
+
         # 5. src_overlay/Platforms/...
         if len(parts) >= 3 and parts[0] == "src_overlay" and parts[1] == "Platforms":
             pkg = parts[2]
@@ -349,6 +364,44 @@ def resolve_git_commit(repo_root: Path, ref: str) -> str:
     if res.returncode != 0:
         return ""
     return res.stdout.strip()
+
+
+def resolve_latest_nightly_baseline(repo_root: Path, tag_prefix: str) -> tuple[str, str]:
+    """Resolve the latest immutable '<prefix>-*' tag commit, falling back to legacy '<prefix>'."""
+    prefix = tag_prefix.strip().rstrip("-") or "nightly"
+    res = run_git(
+        repo_root,
+        [
+            "for-each-ref",
+            "--format=%(creatordate:unix)\t%(refname:short)",
+            f"refs/tags/{prefix}-*",
+        ],
+    )
+    candidates: list[tuple[int, str]] = []
+    if res.returncode == 0:
+        for raw_line in res.stdout.splitlines():
+            line = raw_line.strip()
+            if not line or "\t" not in line:
+                continue
+            ts_str, tag_name = line.split("\t", 1)
+            try:
+                ts = int(ts_str.strip())
+            except ValueError:
+                ts = 0
+            tag_name = tag_name.strip()
+            if tag_name:
+                candidates.append((ts, tag_name))
+
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    for _, tag_name in candidates:
+        sha = resolve_git_commit(repo_root, f"refs/tags/{tag_name}")
+        if sha:
+            return sha, tag_name
+
+    legacy_sha = resolve_git_commit(repo_root, f"refs/tags/{prefix}")
+    if legacy_sha:
+        return legacy_sha, prefix
+    return "", ""
 
 
 def is_ancestor(repo_root: Path, ancestor_sha: str, descendant_sha: str) -> bool:
@@ -494,9 +547,12 @@ def cmd_nightly(args: argparse.Namespace) -> int:
         raise SystemExit(f"ERROR: Could not resolve head commit '{args.head_sha}'")
 
     explicit_base = args.base_sha.strip()
-    nightly_tag = args.nightly_tag.strip() or "nightly"
-    raw_base_ref = explicit_base if explicit_base else f"refs/tags/{nightly_tag}"
-    resolved_base_sha = resolve_git_commit(repo_root, raw_base_ref)
+    nightly_tag_prefix = (args.nightly_tag_prefix.strip() or args.nightly_tag.strip() or "nightly").rstrip("-")
+    if explicit_base:
+        resolved_base_sha = resolve_git_commit(repo_root, explicit_base)
+        resolved_base_tag = ""
+    else:
+        resolved_base_sha, resolved_base_tag = resolve_latest_nightly_baseline(repo_root, nightly_tag_prefix)
 
     changed_paths: list[str] = []
     classification: dict[str, Any] | None = None
@@ -550,12 +606,18 @@ def cmd_nightly(args: argparse.Namespace) -> int:
     effective_ota = False if dry_run else planned_ota
     should_publish = (not dry_run) and (bool(effective_devices) or effective_ota)
 
+    baseline_summary = (
+        f"- Baseline commit: `{resolved_base_sha[:7]}`"
+        + (f" (tag `{resolved_base_tag}`)" if resolved_base_tag else "")
+        if resolved_base_sha
+        else "- Baseline commit: *(none — bootstrap full build)*"
+    )
     summary_lines = [
         "### Nightly Build Plan",
         "",
         f"- Reason: `{reason}`" + (" *(dry-run: execution skipped)*" if dry_run else ""),
         f"- Head commit: `{head_sha[:7]}` (`{head_sha}`)",
-        f"- Baseline commit: `{resolved_base_sha[:7]}`" if resolved_base_sha else "- Baseline commit: *(none — bootstrap full build)*",
+        baseline_summary,
         f"- `NIGHTLY_ALWAYS_BUILD_ALL`: `{str(always_build_all).lower()}`",
         f"- Nightly date (UTC+8): `{build_date}`",
         f"- Planned firmware devices ({len(matrix)}): "
@@ -610,6 +672,7 @@ def cmd_nightly(args: argparse.Namespace) -> int:
         "dry_run": "true" if dry_run else "false",
         "reason": reason,
         "base_sha": resolved_base_sha,
+        "base_tag": resolved_base_tag,
         "head_sha": head_sha,
         "seed_repo": seed_repo,
         "seed_tag": seed_tag,
@@ -657,7 +720,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_nightly.add_argument("--repo-root", default=str(ROOT))
     p_nightly.add_argument("--head-sha", default="HEAD")
     p_nightly.add_argument("--base-sha", default="")
-    p_nightly.add_argument("--nightly-tag", default="nightly")
+    p_nightly.add_argument("--nightly-tag-prefix", default="nightly")
+    p_nightly.add_argument("--nightly-tag", default="")
     p_nightly.add_argument("--always-build-all", default="false")
     p_nightly.add_argument("--force-build-all", default="false")
     p_nightly.add_argument("--dry-run", default="false")

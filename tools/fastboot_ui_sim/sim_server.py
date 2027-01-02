@@ -57,6 +57,7 @@ C_SOURCES = [
     SRC_OVERLAY / "Platforms" / "QcomModulePkg" / "Library" / "BootLib" / "PablCanvas.c",
     SRC_OVERLAY / "Platforms" / "QcomModulePkg" / "Library" / "BootLib" / "PostAblMiscCfg.c",
     SRC_OVERLAY / "Platforms" / "QcomModulePkg" / "Library" / "BootLib" / "PablLogReader.c",
+    SRC_OVERLAY / "Platforms" / "QcomModulePkg" / "Library" / "PablBoardPowerLibNull" / "PablBoardPowerLibNull.c",
     SRC_OVERLAY / "Platforms" / "QcomModulePkg" / "Library" / "BootLib" / "PablUiModel.c",
     SRC_OVERLAY / "Platforms" / "QcomModulePkg" / "Library" / "BootLib" / "PablUiConsole.c",
     SRC_OVERLAY / "Platforms" / "QcomModulePkg" / "Library" / "BootLib" / "PablUiMinimal.c",

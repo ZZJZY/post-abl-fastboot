@@ -91,6 +91,7 @@ found at
 #include <Library/DevicePathLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/MenuKeysDetection.h>
+#include <Library/PablBoardPowerLib.h>
 #include <Library/PablHwWdog.h>
 #include <Library/PablI18n.h>
 #include <Library/PartitionTableUpdate.h>
@@ -4290,7 +4291,7 @@ STATIC VOID UpdateGetVarVariable (VOID)
   BOOLEAN BatterySocOk = FALSE;
   UINT32 BatteryVoltage = 0;
 
-  BatterySocOk = TargetBatterySocOk (&BatteryVoltage);
+  BatterySocOk = PablBoardQueryPower (&BatteryVoltage);
   AsciiSPrint (StrBatteryVoltage, sizeof (StrBatteryVoltage), "%d",
                BatteryVoltage);
   AsciiSPrint (StrBatterySocOk, sizeof (StrBatterySocOk), "%a",
@@ -7155,6 +7156,7 @@ AcceptCmd (IN UINT64 Size, IN CHAR8 *Data)
   FASTBOOT_CMD *cmd;
   UINT32 BatteryVoltage = 0;
   STATIC BOOLEAN IsFirstEraseFlash;
+  STATIC BOOLEAN PowerPolicyInitialized;
   CHAR8 FlashResultStr[MAX_RSP_SIZE] = "\0";
 
   if (!Data) {
@@ -7215,13 +7217,17 @@ AcceptCmd (IN UINT64 Size, IN CHAR8 *Data)
      * no need to check the battery voltage at every time, it's risky
      * to stop the update when the image is half-flashed.
      */
+    if (!PowerPolicyInitialized) {
+      IsFirstEraseFlash = PablBoardCheckFirstWrite ();
+      PowerPolicyInitialized = TRUE;
+    }
     if (IsFirstEraseFlash) {
       if (!AsciiStrnCmp (Data, "erase", AsciiStrLen ("erase")) ||
           !AsciiStrnCmp (Data, "flash", AsciiStrLen ("flash"))) {
         if (!TargetBatterySocOk (&BatteryVoltage)) {
           DEBUG ((EFI_D_VERBOSE, "fastboot: battery voltage: %d\n",
                   BatteryVoltage));
-          FastbootFail ("Warning: battery's capacity is very low\n");
+          FastbootFail (PablBoardPowerFailure ());
           return;
         }
         IsFirstEraseFlash = FALSE;
@@ -7892,12 +7898,13 @@ FastbootCommandSetup (IN VOID *Base, IN UINT64 Size)
   FastbootPublishVar ("pabl-fb-version", PABL_FB_VERSION_NAME);
   FastbootPublishVar ("pabl-fb-version-code", PABL_FB_VERSION_CODE_STR);
   FastbootPublishVar ("pabl-fb-device", PABL_FB_DEVICE_SPEC);
-  BatterySocOk = TargetBatterySocOk (&BatteryVoltage);
+  BatterySocOk = PablBoardQueryPower (&BatteryVoltage);
   AsciiSPrint (StrBatteryVoltage, sizeof (StrBatteryVoltage), "%d",
                BatteryVoltage);
   FastbootPublishVar ("battery-voltage", StrBatteryVoltage);
   AsciiSPrint (StrBatterySocOk, sizeof (StrBatterySocOk), "%a",
                BatterySocOk ? "yes" : "no");
+  PablBoardPublishPower (FastbootPublishVar);
   FastbootPublishVar ("battery-soc-ok", StrBatterySocOk);
   AsciiSPrint (ChargeScreenEnable, sizeof (ChargeScreenEnable), "%d",
                IsChargingScreenEnable ());

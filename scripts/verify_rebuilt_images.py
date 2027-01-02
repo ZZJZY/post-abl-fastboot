@@ -409,10 +409,19 @@ def verify_universal_core(
 
     overlay_dir, _ = resolve_device_dirs(cfg)
     pcd_inc = overlay_dir / "PcdsFixedAtBuild.dsc.inc"
+    skip_spss_keymint_share = False
     if pcd_inc.is_file():
+        pcd_text = pcd_inc.read_text(encoding="utf-8", errors="ignore")
+        skip_spss_keymint_share = bool(
+            re.search(
+                r"PcdOemXiaomiSkipSpssShare\s*\|\s*(TRUE|1)\b",
+                pcd_text,
+                re.IGNORECASE,
+            )
+        )
         m_ar = re.search(
             r"PcdMipiAutoRefreshRegOffset\s*\|\s*([0-9A-Fa-fxX]+)",
-            pcd_inc.read_text(encoding="utf-8", errors="ignore"),
+            pcd_text,
         )
         if m_ar and int(m_ar.group(1), 0) != 0:
             assert b"SimpleFbDxe: MDSS AutoRefresh" in fb_pe, (
@@ -616,7 +625,6 @@ def verify_universal_core(
         b"Battery Voltage - %u mV (Critical: %u mV, %a)\x00",
         b"LOW, use EDL or leave Stock Fastboot/PABL-FB mode immediately\x00",
         b"Battery Voltage - unavailable\x00",
-        b"Warning: unable to read charger flash status (%r), bypassing check\n",
         b"Trailing Boot - present (%a), OEM Key: match (%a)\x00",
         b"Trailing Boot - present (%a), OEM Key: mismatch (%a)\x00",
         b"Trailing Boot - present (%a), OEM Key: no-avb (%a)\x00",
@@ -880,7 +888,6 @@ def verify_universal_core(
             b"NoAVB KeyMint: RotSha256=%a\n\x00",
             b"NoAVB KeyMint: KeyMasterGetFRSAndUDS -> %r\n",
             b"NoAVB KeyMint: VBSendMilestone -> %r\n",
-            b"ShareKeyMintInfoWithSPU: ignoring stale SPSS protocol %p (not backed by loaded image)\n",
             b"KeyMasterGetFRSAndUDS: Get FRSAndUDS err",
             b"AVB2 boot blocked: AVB2 Passthrough is OFF",
             b"androidboot.verifiedbootstate=green\x00",
@@ -899,6 +906,15 @@ def verify_universal_core(
             "vbmeta_system_a".encode("utf-16le"),
             b"ShouldStripFirstStageAvb: %s exists but vbmeta_a absent (StockABL NO_AVB)",
         ])
+        if skip_spss_keymint_share:
+            core_ll_strings.append(
+                b"OemXiaomi: skipping unusable SPSS KeyMint share\n"
+            )
+        else:
+            core_ll_strings.append(
+                b"ShareKeyMintInfoWithSPU: ignoring stale SPSS protocol %p "
+                b"(not backed by loaded image)\n"
+            )
         if b"InjectMiProductMountEntries" in ll_pe:
             core_ll_strings.append(b"s1-only(oem-init)\x00")
     else:
@@ -964,6 +980,8 @@ def verify_universal_core(
         assert safe_ok, (
             f"{img_path.name}: LinuxLoader does not encode PcdPablTopSafeAreaPx={expected_top_safe_area}"
         )
+    if vcfg.get("check_default_charger", True):
+        core_ll_strings.append(b"Warning: unable to read charger flash status (%r), bypassing check\n")
     if banner_model:
         core_ll_strings.append(banner_model.encode("ascii") + b"\x00")
     if abl_product:
@@ -1317,7 +1335,6 @@ def inspect_target_image(img_path: Path, cfg: dict) -> dict:
         img_path, cfg, pei_pe, fb_pe, ram_pe, smbios_pe, ll_pe, cpudxe_pe, dxe_pe
     )
     verify_oem_capabilities(img_path, cfg, ll_pe)
-
     vcfg = cfg["verify"]
     overlay_dir, dxe_ref_dir = resolve_device_dirs(cfg)
     dxe_catalog = extract_dxe.load_qcom_guid_catalog()
@@ -1400,13 +1417,17 @@ def inspect_target_image(img_path: Path, cfg: dict) -> dict:
             resolved_guid = disk_guid
         assert resolved_guid is not None, f"Cannot resolve {drv_name} FILE_GUID"
         drv_pe = get_pe_by_guid(resolved_guid)
-        for off_val, patch_hex in patches:
-            off = device_config.parse_int(off_val)
-            exp = bytes.fromhex(patch_hex)
+        pe_secs = extract_dxe.parse_pe_sections(drv_pe)
+        resolved_patches = extract_dxe.resolve_driver_patches(
+            cfg, drv_name, patches, pe_secs=pe_secs
+        )
+        for rp in resolved_patches:
+            off = rp.offset
+            exp = rp.patch_bytes
             got = drv_pe[off : off + len(exp)]
             assert got == exp, (
-                f"{img_path.name}: {drv_name}.efi patch mismatch @ 0x{off:x}: "
-                f"got {got.hex()}, expected {patch_hex}"
+                f"{img_path.name}: {drv_name}.efi patch mismatch @ 0x{off:x} ({rp.source_label}): "
+                f"got {got.hex()}, expected {exp.hex()}"
             )
         if drv_name in patched_sha_map:
             exp_pe_sha = patched_sha_map[drv_name].lower()
@@ -2089,6 +2110,7 @@ def verify_declarative_extract_profile(cfg: dict, product_out: Path) -> dict:
         f"{cfg['_config_path']}: dxe_binary_patches keys ({sorted(patch_keys)}) != "
         f"patched_dxe_sha256 keys ({sorted(sha_keys)})"
     )
+    extract_dxe.validate_device_patch_table(cfg)
 
     overlay_dev_dir = ROOT / "src_overlay" / "Platforms" / cfg["package"] / "Device" / cfg["device"]
     assert not (overlay_dev_dir / "Binaries").exists(), (

@@ -1,0 +1,118 @@
+name: 缺陷反馈 (Bug Report)
+description: 提交 PABL-FB 固件、Android OTA Bridge 或构建脚本中遇到的 Bug 反馈 / Submit bug reports for PABL-FB firmware, Android OTA Bridge, or build scripts
+title: "[BUG] <简短描述您遇到的问题 / Short description of the issue>"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        注意：本项目不支持 OPPO / OnePlus / realme 设备（其 NO_AVB 路径引用 `VBData` 会导致空指针崩溃重启），亦不接受来源不明的第三方魔改固件、官改移植包，或仅通过 `fastboot boot` 临时内存引导复现的固件缺陷反馈（正式固件仅支持刷入 `boot` 分区后的持久启动，`fastboot boot` 仅作开发调试用途）。
+        Note: OPPO / OnePlus / realme devices are not supported (their NO_AVB path triggers a null-pointer dereference in `VBData`). Reports from unofficial modified builds, ported ROMs, or firmware bugs reproduced only via temporary `fastboot boot` are not accepted (formal firmware requires persistent installation to the `boot` partition).
+
+        隐私与合规提醒：请勿在本 Issue 或附件中泄露个人设备隐私标识（真实 `GSN`、`PSN`、`IMEI`、序列号、MAC 地址），亦严禁上传任何原厂闭源二进制文件（如 `.efi`、`uefi.elf` 等）。
+        Privacy & Compliance: Never include personal device identifiers (`GSN`, `PSN`, `IMEI`, serial numbers, MAC addresses) or upload proprietary stock binaries (`.efi`, `uefi.elf`, etc.).
+
+        日志收集提示 / Log Collection Tips:
+        - 固件 / 启动 / Fastboot 问题：热重启进入 PABL-FB 后执行 `fastboot fetch logfs logfs.img`，并使用 `scripts/extract_logfs.py` 提取 `\FASTBOOT\` 与 `\KERNEL\` 日志（详见 [日志持久化与排障](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/logging-and-troubleshooting.md)）。
+        - Android OTA Bridge / `pabld` / WebUI / 插件问题：请提供 `pabld status` 输出、`/data/adb/pabl_ota/last_error.txt` 及相关守护进程日志。
+        - 提交前请确认您使用的是 [Releases](https://github.com/WASDDestroy/post-abl-fastboot/releases) 最新版本或 [GitHub Actions](https://github.com/WASDDestroy/post-abl-fastboot/actions) 最新构建。
+  - type: checkboxes
+    id: check
+    attributes:
+      label: 须知 / Notice
+      description: |
+        请确认已经遵守所有必选项，否则 Issue 可能被直接关闭。
+        Make sure all required items are satisfied; otherwise, the issue may be closed directly.
+      options:
+        - label: |
+            I confirm that this issue still exists in the latest Release or CI/Nightly build |
+            我确认最新版 Release 或最新 [Actions 构建](https://github.com/WASDDestroy/post-abl-fastboot/actions) 依然存在此问题
+          required: true
+        - label: |
+            I confirm my device is listed in Adaptation Status and is NOT an unsupported vendor (OPPO / OnePlus / realme) |
+            我确认设备位于 [支持设备列表](https://github.com/WASDDestroy/post-abl-fastboot/blob/main/docs/adaptation/adaptation-status.md) 中，且非 OPPO / OnePlus / realme 等不支持厂商
+          required: true
+        - label: |
+            For UEFI/firmware issues, PABL-FB is persistently flashed to the `boot` partition (NOT temporarily loaded via `fastboot boot`; check directly if this issue only affects Android OTA Bridge or host scripts) |
+            若涉及 UEFI 固件问题，我已将 PABL-FB 刷入 `boot` 分区持久启动，而非仅通过 `fastboot boot` 临时引导（仅涉及 Android OTA Bridge 或宿主机脚本可直接勾选）
+          required: true
+        - label: |
+            I confirmed that no personal device identifiers (GSN/PSN/IMEI/serial/MAC) or proprietary stock binaries are included |
+            我已脱敏确认不含个人设备标识（GSN/PSN/IMEI/序列号/MAC）及原厂闭源二进制文件
+          required: true
+        - label: |
+            I searched the Issue Tracker and couldn't find an existing issue for the same problem |
+            我已经搜索过 [Issue 列表](https://github.com/WASDDestroy/post-abl-fastboot/issues)，未找到相同问题的重复提交
+          required: true
+  - type: input
+    id: device_and_os
+    attributes:
+      label: 设备型号、代号与系统版本 / Device Model, Codename & OS Version
+      description: |
+        例如：`sm8750/lenovo-tb522 (TB522FU), ZUXOS x.x.xx.xxx` 或 `sm8550/xiaomi-fuxi (Xiaomi 13), HyperOS 3.0.310.0.WMCCNXM`。若 `abl`/`xbl` 对应系统版本与基线不同，请一并注明。
+        Example: `sm8550/xiaomi-fuxi (Xiaomi 13), HyperOS 3.0.310.0.WMCCNXM`. Also specify the `abl`/`xbl` OS version if different from the locked baseline.
+    validations:
+      required: true
+  - type: input
+    id: pabl_version
+    attributes:
+      label: PABL-FB 固件与/或 OTA 模块版本 / PABL-FB Firmware & OTA Module Version
+      description: |
+        请填写 PABL-FB 设备信息页显示的版本号 / Commit、Releases 标签或 Actions 构建标识；若涉及 Android OTA Bridge，请同时填写模块版本与 Root 方案（如 KernelSU / Magisk / APatch）。
+        Provide the version/commit shown on the PABL-FB Device Info page, Release tag, or Actions build ID. For OTA Bridge issues, also include the module version and Root solution (KernelSU / Magisk / APatch).
+    validations:
+      required: true
+  - type: dropdown
+    id: bug_aspect
+    attributes:
+      label: 问题所属模块 / Which component does the bug relate to?
+      options:
+        - UEFI 启动与硬件驱动（显示、按键、USB、UFS、电池电压/充电、看门狗） / UEFI Boot & Hardware Drivers
+        - Fastboot 菜单 UI、多语言与重启矩阵 / Fastboot UI, i18n & Reboot Matrix
+        - USB Fastboot 命令与安全门控（flash / fetch / oem / RPMB） / Fastboot Commands & Gating
+        - NO_AVB、GPT4 布局与 Android / UEFI ESP 引导 / NO_AVB, GPT4 & OS Boot
+        - Android OTA Bridge（pabld / WebUI / AK3 刷写 / 插件 / ARB 扫描） / Android OTA Bridge
+        - 日志持久化与转储（logfs / ramoops / 900E） / Logging & Diagnostics
+        - 源码构建、DXE 提取与校验脚本（build.sh / extract_dxe.py / verify） / Build & Scripts
+        - 其他 (Other)
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题详细描述 / Detailed Description of the Issue
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤 / Steps to Reproduce
+      description: |
+        请写明触发路径、相关命令或菜单选项，以及问题是否稳定复现。
+        State the exact steps, commands or menu options, and whether the issue reproduces reliably.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为 / Expected Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志（请先脱敏）/ Logs (Redacted)
+      description: |
+        请附上从 `logfs` 提取的 `\FASTBOOT\` / `\KERNEL\` 日志、`pabld status` 与 `/data/adb/pabl_ota/` 日志，或构建/校验终端输出。可拖拽上传文本/压缩包，或粘贴脱敏后的日志内容。
+        Attach extracted `logfs` (`\FASTBOOT\` / `\KERNEL\`) logs, `pabld status` & `/data/adb/pabl_ota/` logs, or build/verify console output. Drag & drop files or paste redacted logs here.
+      placeholder: 拖拽上传脱敏日志，或直接粘贴日志内容 (Drag & drop redacted log files, or paste logs here)
+    validations:
+      required: true
+  - type: textarea
+    id: screenshots
+    attributes:
+      label: 截图 / 实拍图 / 录屏 / Screenshots / Photos / Recordings
+      description: |
+        如有界面异常、报错画面或实机照片，请拖入此处上传。
+        If applicable, drag & drop screenshots, device photos, or recordings here.
+      placeholder: 拖拽上传图片或附件 (Drag & drop images or attachments here)

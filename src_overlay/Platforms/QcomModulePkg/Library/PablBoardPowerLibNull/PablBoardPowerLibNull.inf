@@ -1,0 +1,21 @@
+[Defines]
+  INF_VERSION   = 0x00010005
+  BASE_NAME     = PablBoardPowerLibNull
+  FILE_GUID     = d271123f-3dea-47c4-9b22-b252b51a2936
+  MODULE_TYPE   = BASE
+  LIBRARY_CLASS = PablBoardPowerLib
+
+[Sources]
+  PablBoardPowerLibNull.c
+  ChargerEx.c
+
+[Packages]
+  MdePkg/MdePkg.dec
+  QcomModulePkg/QcomModulePkg.dec
+
+[LibraryClasses]
+  DebugLib
+  UefiBootServicesTableLib
+
+[Protocols]
+  gChargerExProtocolGuid
