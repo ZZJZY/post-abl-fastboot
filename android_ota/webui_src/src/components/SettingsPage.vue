@@ -85,14 +85,32 @@ function onColorModePick(idx) {
 }
 
 const bootSplashItems = computed(() => [
-  t("splash.optExecuting"),
-  t("splash.optStateWarn")
+  { text: t("splash.optExecuting") },
+  {
+    text: t("splash.optStateWarn"),
+    summary: props.snap.bootSplashSupported
+      ? t("splash.warn5s")
+      : t("splash.unsupportedPassthrough"),
+    disabled: !props.snap.bootSplashSupported
+  },
+  {
+    text: t("splash.optNone"),
+    summary: t("splash.warnNone")
+  }
 ]);
-const bootSplashIdx = computed(() =>
-  props.snap.bootSplashSupported && props.snap.bootSplashMode === 1 ? 1 : 0
-);
+const bootSplashIdx = computed(() => {
+  const mode = Number(props.snap.bootSplashMode);
+  if (mode === 2) return 2;
+  if (mode === 1 && props.snap.bootSplashSupported) return 1;
+  return 0;
+});
+const bootSplashSummary = computed(() => {
+  if (bootSplashIdx.value === 1) return t("splash.warn5s");
+  if (bootSplashIdx.value === 2) return t("splash.warnNone");
+  return undefined;
+});
 function onBootSplashPick(idx) {
-  const target = idx === 1 ? 1 : 0;
+  const target = idx === 1 ? 1 : (idx === 2 ? 2 : 0);
   if (!props.snap.bootSplashSupported && target === 1) return;
   if (target !== props.snap.bootSplashMode) {
     props.bridge.setBootSplashMode(target);
@@ -303,20 +321,12 @@ function toneSummaryColor(cls) {
     <MiuixCard class="pabl-card-gap">
       <MiuixDropdownPreference
         :title="t('splash.modeLabel')"
+        :summary="bootSplashSummary"
         :model-value="bootSplashIdx"
         :items="bootSplashItems"
-        :disabled="snap.bootSplashBusy || !snap.bootSplashSupported"
+        :disabled="snap.bootSplashBusy"
         @update:model-value="onBootSplashPick"
       />
-      <MiuixDivider />
-      <div class="pabl-card-pad" style="display:flex;flex-direction:column;gap:6px;">
-        <MiuixText type="footnote1" color="#d47600">
-          {{ t("splash.warn5s") }}
-        </MiuixText>
-        <MiuixText v-if="!snap.bootSplashSupported" type="footnote1" color="var(--m-color-error)">
-          {{ t("splash.unsupportedPassthrough") }}
-        </MiuixText>
-      </div>
     </MiuixCard>
 
     <MiuixSmallTitle class="pabl-small-title" :text="cleanTitle(t('sec4.title'))" />

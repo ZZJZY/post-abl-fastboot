@@ -528,17 +528,16 @@
   <h2 data-i18n="splash.title">Boot Prompt (PABL-FB)</h2>
   <div class="row">
     <label for="cfg_boot_splash" data-i18n="splash.modeLabel">Boot Prompt Style</label>:
-    <select id="cfg_boot_splash">
+    <select id="cfg_boot_splash" onchange="renderBootSplashHint()">
       <option value="0" data-i18n="splash.optExecuting">PABL-FB Executing (Banner)</option>
-      <option value="1" data-i18n="splash.optStateWarn">GREEN / ORANGE STATE (5s Blocking)</option>
+      <option value="1" data-i18n="splash.optStateWarn">GREEN / ORANGE STATE</option>
+      <option value="2" data-i18n="splash.optNone">None</option>
     </select>
     <button id="btn_save_boot_splash" type="button" onclick="saveBootSplashMode()" data-i18n="splash.applyBtn">Apply Boot Prompt</button>
   </div>
-  <div class="row warn" style="font-size:12px;margin-top:4px;" data-i18n="splash.warn5s">
-    Warning: ORANGE STATE series prompts (including the GREEN STATE tribute) will block the boot process for 5 seconds (press Power once to continue immediately). Locked or Spoof GREEN devices show GREEN STATE; unlocked ORANGE compat devices show ORANGE STATE.
-  </div>
+  <div id="cfg_boot_splash_hint" class="row warn" style="display:none;font-size:12px;margin-top:4px;"></div>
   <div id="cfg_boot_splash_unsupported" class="row err" style="display:none;font-size:12px;margin-top:4px;" data-i18n="splash.unsupportedPassthrough">
-    Unavailable on AVB2 Passthrough devices (only PABL-FB Executing banner is supported).
+    Unavailable on AVB2 Passthrough devices.
   </div>
 </div>
 
@@ -1666,42 +1665,83 @@ function renderState() {
   emitPablSnapshot();
 }
 
+function normalizeBootSplashMode(val, supported) {
+  var n = Number(val);
+  if (n === 2) return 2;
+  if (n === 1 && supported !== false) return 1;
+  return 0;
+}
+
+function bootSplashModeName(mode) {
+  if (mode === 1) return "state-warn";
+  if (mode === 2) return "none";
+  return "executing";
+}
+
+function bootSplashModeLabel(mode) {
+  if (mode === 1) return t("splash.optStateWarn");
+  if (mode === 2) return t("splash.optNone");
+  return t("splash.optExecuting");
+}
+
+function renderBootSplashHint() {
+  var sel = document.getElementById("cfg_boot_splash");
+  var hint = document.getElementById("cfg_boot_splash_hint");
+  if (!hint) return;
+  var supported = !(gState && gState.boot_splash_supported === false);
+  var mode = sel ? normalizeBootSplashMode(sel.value, supported) : 0;
+  if (mode === 1) {
+    hint.textContent = t("splash.warn5s");
+    hint.style.display = "block";
+  } else if (mode === 2) {
+    hint.textContent = t("splash.warnNone");
+    hint.style.display = "block";
+  } else {
+    hint.textContent = "";
+    hint.style.display = "none";
+  }
+}
+
 function renderBootSplashUi() {
   var sel = document.getElementById("cfg_boot_splash");
   var btn = document.getElementById("btn_save_boot_splash");
   var unsup = document.getElementById("cfg_boot_splash_unsupported");
   var supported = !(gState && gState.boot_splash_supported === false);
   var mode = (gState && typeof gState.boot_splash_mode === "number")
-    ? (gState.boot_splash_mode === 1 ? 1 : 0)
+    ? normalizeBootSplashMode(gState.boot_splash_mode, supported)
     : 0;
   if (sel) {
-    sel.value = String(supported ? mode : 0);
-    sel.disabled = gBootSplashBusy || !supported;
+    var optStateWarn = sel.querySelector('option[value="1"]');
+    if (optStateWarn) optStateWarn.disabled = !supported;
+    sel.value = String(mode);
+    sel.disabled = gBootSplashBusy;
   }
   if (btn) {
-    btn.disabled = gBootSplashBusy || !supported;
+    btn.disabled = gBootSplashBusy;
   }
   if (unsup) {
     unsup.style.display = supported ? "none" : "block";
   }
+  renderBootSplashHint();
 }
 
 async function saveBootSplashMode(explicitMode) {
   if (gBootSplashBusy) return;
   var supported = !(gState && gState.boot_splash_supported === false);
-  var mode;
+  var rawMode;
   if (explicitMode !== undefined && explicitMode !== null) {
-    mode = Number(explicitMode) === 1 ? 1 : 0;
+    rawMode = Number(explicitMode);
   } else {
     var sel = document.getElementById("cfg_boot_splash");
-    mode = (sel && Number(sel.value) === 1) ? 1 : 0;
+    rawMode = sel ? Number(sel.value) : 0;
   }
-  if (!supported && mode === 1) {
+  if (!supported && rawMode === 1) {
     setMsgKey("splash.unsupportedPassthrough", null, "warn");
     renderBootSplashUi();
     emitPablSnapshot();
     return;
   }
+  var mode = normalizeBootSplashMode(rawMode, supported);
   gBootSplashBusy = true;
   renderBootSplashUi();
   emitPablSnapshot();
@@ -1710,9 +1750,9 @@ async function saveBootSplashMode(explicitMode) {
     await runPabld("boot-splash-set " + shQuote(String(mode)));
     if (!gState) gState = {};
     gState.boot_splash_mode = mode;
-    gState.boot_splash_name = mode === 1 ? "state-warn" : "executing";
+    gState.boot_splash_name = bootSplashModeName(mode);
     setMsgKey("splash.msgSaved", {
-      mode: mode === 1 ? t("splash.optStateWarn") : t("splash.optExecuting")
+      mode: bootSplashModeLabel(mode)
     }, "ok");
   } catch (e) {
     setMsgKey("splash.msgFailed", { error: e.message }, "err");
@@ -1987,6 +2027,7 @@ function renderDynamicUi() {
   renderMsgBar();
   renderTargetPolicy();
   renderState();
+  renderBootSplashHint();
   renderConfigStatus();
   renderRemoteUpdates();
   updateFlashOptionsUi();
@@ -4222,7 +4263,9 @@ function getPablSnapshot() {
     rebooting: gRebooting,
     policyBusy: gPolicyBusy,
     bootSplashBusy: gBootSplashBusy,
-    bootSplashMode: (gState && typeof gState.boot_splash_mode === "number") ? (gState.boot_splash_mode === 1 ? 1 : 0) : 0,
+    bootSplashMode: (gState && typeof gState.boot_splash_mode === "number")
+      ? normalizeBootSplashMode(gState.boot_splash_mode, !(gState.boot_splash_supported === false))
+      : 0,
     bootSplashSupported: !(gState && gState.boot_splash_supported === false),
     pluginInstallBusy: gPluginInstallBusy,
     pluginToggleBusy: hasAnyPluginTogglePending(),

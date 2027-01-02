@@ -431,8 +431,12 @@
     "zh": "开机提示"
   },
   "STR_GUI_DESC_SET_BOOT_SPLASH_FMT": {
-    "en": "Toggle boot prompt: Executing banner / AOSP 5s State Warn (Current: %a; 5s state blocks boot)",
-    "zh": "切换开机提示：运行横幅 / AOSP 5 秒状态提示（当前: %a；状态提示会阻塞启动 5 秒）"
+    "en": "Cycle boot prompt: Executing / 5s State / None (Current: %a)",
+    "zh": "切换开机提示：运行横幅 / 5秒状态 / 不显示（当前: %a）"
+  },
+  "STR_GUI_DESC_SET_BOOT_SPLASH_PT_FMT": {
+    "en": "Toggle boot prompt: Executing / None (Current: %a; 5s state N/A on AVB2)",
+    "zh": "切换开机提示：运行横幅 / 不显示（当前: %a；AVB2 不支持状态提示）"
   },
   "STR_BOOT_SPLASH_EXECUTING": {
     "en": "Executing",
@@ -441,6 +445,10 @@
   "STR_BOOT_SPLASH_STATE_WARN": {
     "en": "5s State",
     "zh": "5秒状态"
+  },
+  "STR_BOOT_SPLASH_NONE": {
+    "en": "None",
+    "zh": "不显示"
   },
   "STR_UNLOCK_P1": {
     "en": "\n\nBy unlocking the bootloader, you will be able to install custom operating system on this phone. A custom OS is not subject to the same level of testing as the original OS, and can cause your phone and installed applications to stop working properly.\n",

@@ -163,16 +163,14 @@ ToggleBootSplashMode (VOID)
   UINT8      CurrentMode;
   UINT8      NewMode;
 
-  if (!IsBootSplashStateWarnSupported ()) {
-    DEBUG ((EFI_D_WARN,
-            "[Fastboot] Boot splash toggle ignored on AVB2 Passthrough device\n"));
-    return;
+  CurrentMode = GetEffectiveBootSplashMode ();
+  if (IsBootSplashStateWarnSupported ()) {
+    NewMode = (UINT8)((CurrentMode + 1U) % PABL_BOOT_SPLASH_MAX);
+  } else {
+    NewMode = (CurrentMode == PABL_BOOT_SPLASH_NONE)
+                  ? PABL_BOOT_SPLASH_EXECUTING
+                  : PABL_BOOT_SPLASH_NONE;
   }
-
-  CurrentMode = GetBootSplashModeConfig ();
-  NewMode = (CurrentMode == PABL_BOOT_SPLASH_STATE_WARN)
-                ? PABL_BOOT_SPLASH_EXECUTING
-                : PABL_BOOT_SPLASH_STATE_WARN;
 
   Status = SetBootSplashModeConfig (NewMode);
   if (EFI_ERROR (Status)) {

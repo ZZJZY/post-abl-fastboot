@@ -260,9 +260,8 @@
     {
       "category": "cfg",
       "registered_cmds": ["oem set-boot-splash"],
-      "usage": "oem set-boot-splash [executing|state-warn|0|1]",
-      "desc": "Query/set boot prompt (5s GREEN/ORANGE warn; NO_AVB only)",
-      "require_no_avb": true
+      "usage": "oem set-boot-splash [executing|state-warn|none|0|1|2]",
+      "desc": "Query/set boot prompt (executing / 5s state-warn / none)"
     },
     {
       "category": "cfg",

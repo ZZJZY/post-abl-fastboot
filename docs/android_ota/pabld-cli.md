@@ -69,7 +69,7 @@
 | `pabld update-hint-dismiss [--pabl-code <u32>] [--misc-file <path>]` | 记录已忽略版本号，抑制 PABL-FB 重复提示直到出现更高版本。 |
 | `pabld update-hint-clear [--misc-file <path>]` | 清零 `misc+0x2000` 更新提示结构体并回读验证。 |
 | `pabld sync-rtc-anchor [--force] [--misc-file <path>]` | 将硬件 RTC 原始计数、系统 UTC 与本地时区偏移写入 `misc+0x2100`（`PABL_RTC_ANCHOR`）；开机完成与关机退出前自动执行，偏差 <= 60 秒且时区未变时默认跳过以减少擦写。 |
-| `pabld boot-splash-set <executing\|state-warn\|0\|1> [--force] [--misc-file <path>]` | 以 4 KiB RMW 与 CRC32 回读校验更新 `misc+0x1000` 中的开机提示枚举（`0`/`executing` 为运行横幅，`1`/`state-warn` 为 5 秒阻塞 `GREEN STATE` / `ORANGE STATE` 提示；检测到 AVB2 Passthrough 时默认拒绝设为 `1`，始终允许重置为 `0`）。 |
+| `pabld boot-splash-set <executing\|state-warn\|none\|0\|1\|2> [--force] [--misc-file <path>]` | 以 4 KiB RMW 与 CRC32 回读校验更新 `misc+0x1000` 中的开机提示枚举（`0`/`executing` 为运行横幅，`1`/`state-warn` 为 5 秒阻塞 `GREEN STATE` / `ORANGE STATE` 提示，`2`/`none`/`off` 为不显示；检测到 AVB2 Passthrough 时仅拒绝设为 `1`，仍支持在 `0` 与 `2` 之间切换）。 |
 
 ## 插件与块设备原语
 

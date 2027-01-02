@@ -3712,11 +3712,8 @@ RefreshColorModeVar (VOID)
 STATIC VOID
 RefreshBootSplashVar (VOID)
 {
-  UINT8 Effective = IsBootSplashStateWarnActive ()
-                        ? PABL_BOOT_SPLASH_STATE_WARN
-                        : PABL_BOOT_SPLASH_EXECUTING;
   AsciiStrCpyS (BootSplashVarStr, sizeof (BootSplashVarStr),
-                GetBootSplashModeName (Effective));
+                GetBootSplashModeName (GetEffectiveBootSplashMode ()));
 }
 
 STATIC VOID
@@ -6499,10 +6496,11 @@ CmdOemSetBootSplash (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
   if ((Arg == NULL) || (Arg[0] == '\0')) {
     if (!IsBootSplashStateWarnSupported ()) {
       AsciiSPrint (RspBuf, sizeof (RspBuf),
-                   "boot-splash: executing (passthrough; state-warn unsupported)");
+                   "boot-splash: %a (passthrough; state-warn unsupported)",
+                   GetBootSplashModeName (GetEffectiveBootSplashMode ()));
     } else {
       AsciiSPrint (RspBuf, sizeof (RspBuf), "boot-splash: %a",
-                   GetBootSplashModeName (GetBootSplashModeConfig ()));
+                   GetBootSplashModeName (GetEffectiveBootSplashMode ()));
     }
     FastbootOkay (RspBuf);
     return;
@@ -6512,10 +6510,11 @@ CmdOemSetBootSplash (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
   if (*Ptr == '\0') {
     if (!IsBootSplashStateWarnSupported ()) {
       AsciiSPrint (RspBuf, sizeof (RspBuf),
-                   "boot-splash: executing (passthrough; state-warn unsupported)");
+                   "boot-splash: %a (passthrough; state-warn unsupported)",
+                   GetBootSplashModeName (GetEffectiveBootSplashMode ()));
     } else {
       AsciiSPrint (RspBuf, sizeof (RspBuf), "boot-splash: %a",
-                   GetBootSplashModeName (GetBootSplashModeConfig ()));
+                   GetBootSplashModeName (GetEffectiveBootSplashMode ()));
     }
     FastbootOkay (RspBuf);
     return;
@@ -6528,8 +6527,12 @@ CmdOemSetBootSplash (CONST CHAR8 *Arg, VOID *Data, UINT32 Size)
              (AsciiStriCmp (Ptr, "state-warn") == 0) ||
              (AsciiStriCmp (Ptr, "state") == 0)) {
     NewMode = PABL_BOOT_SPLASH_STATE_WARN;
+  } else if ((AsciiStriCmp (Ptr, "2") == 0) ||
+             (AsciiStriCmp (Ptr, "none") == 0) ||
+             (AsciiStriCmp (Ptr, "off") == 0)) {
+    NewMode = PABL_BOOT_SPLASH_NONE;
   } else {
-    FastbootFail ("Usage: fastboot oem set-boot-splash <executing|state-warn|0|1>");
+    FastbootFail ("Usage: fastboot oem set-boot-splash <executing|state-warn|none|0|1|2>");
     return;
   }
 

@@ -1824,18 +1824,23 @@ int pabld_cmd_boot_splash_set(int argc, char **argv)
                        strcasecmp(v, "state") == 0) {
                 mode = PABL_BOOT_SPLASH_STATE_WARN;
                 has_mode = 1;
+            } else if (strcmp(v, "2") == 0 ||
+                       strcasecmp(v, "none") == 0 ||
+                       strcasecmp(v, "off") == 0) {
+                mode = PABL_BOOT_SPLASH_NONE;
+                has_mode = 1;
             } else {
-                fprintf(stderr, "Usage: %s boot-splash-set <executing|state-warn|0|1> [--force] [--misc-file <path>]\n", argv[0]);
+                fprintf(stderr, "Usage: %s boot-splash-set <executing|state-warn|none|0|1|2> [--force] [--misc-file <path>]\n", argv[0]);
                 return 1;
             }
         } else {
-            fprintf(stderr, "Usage: %s boot-splash-set <executing|state-warn|0|1> [--force] [--misc-file <path>]\n", argv[0]);
+            fprintf(stderr, "Usage: %s boot-splash-set <executing|state-warn|none|0|1|2> [--force] [--misc-file <path>]\n", argv[0]);
             return 1;
         }
     }
 
     if (!has_mode) {
-        fprintf(stderr, "Usage: %s boot-splash-set <executing|state-warn|0|1> [--force] [--misc-file <path>]\n", argv[0]);
+        fprintf(stderr, "Usage: %s boot-splash-set <executing|state-warn|none|0|1|2> [--force] [--misc-file <path>]\n", argv[0]);
         return 1;
     }
 

@@ -62,7 +62,8 @@ typedef enum {
 
 #define PABL_BOOT_SPLASH_EXECUTING      0U
 #define PABL_BOOT_SPLASH_STATE_WARN     1U
-#define PABL_BOOT_SPLASH_MAX            2U
+#define PABL_BOOT_SPLASH_NONE           2U
+#define PABL_BOOT_SPLASH_MAX            3U
 
 #define PABL_BOOT_STATE_WARN_TIMEOUT_MS 5000ULL
 
@@ -186,6 +187,7 @@ UINT8 GetColorModeConfig (VOID);
 EFI_STATUS SetColorModeConfig (IN UINT8 ColorMode);
 CONST CHAR8 *GetColorModeName (IN UINT8 ColorMode);
 UINT8 GetBootSplashModeConfig (VOID);
+UINT8 GetEffectiveBootSplashMode (VOID);
 EFI_STATUS SetBootSplashModeConfig (IN UINT8 Mode);
 CONST CHAR8 *GetBootSplashModeName (IN UINT8 Mode);
 CONST CHAR8 *GetBootSplashModeDisplayName (IN UINT8 Mode);

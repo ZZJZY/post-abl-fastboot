@@ -1011,20 +1011,23 @@ PablUiInitSettingsPage (IN OUT FASTBOOT_MENU_PAGE *Page)
                VIEW_LICENSE_TERMS,
                FALSE);
 
-  /* 6. Boot Prompt (NO_AVB only; hidden on AVB2 Passthrough) */
-  if (IsBootSplashStateWarnSupported ()) {
-    UINT8        SplashMode = GetBootSplashModeConfig ();
+  /* 6. Boot Prompt (Executing -> 5s State [NO_AVB only] -> None) */
+  {
+    BOOLEAN      StateWarnOk = IsBootSplashStateWarnSupported ();
+    UINT8        SplashMode = GetEffectiveBootSplashMode ();
     CONST CHAR8 *SplashBadge = GetBootSplashModeDisplayName (SplashMode);
 
     AsciiSPrint (DescBuf, sizeof (DescBuf),
-                 PablStr (STR_GUI_DESC_SET_BOOT_SPLASH_FMT), SplashBadge);
+                 PablStr (StateWarnOk ? STR_GUI_DESC_SET_BOOT_SPLASH_FMT
+                                      : STR_GUI_DESC_SET_BOOT_SPLASH_PT_FMT),
+                 SplashBadge);
     AddPageTile (Page, &Count,
                  PablStr (STR_GUI_SET_BOOT_SPLASH),
                  SplashBadge,
                  DescBuf,
                  PABL_ICON_SHIELD,
-                 (SplashMode == PABL_BOOT_SPLASH_STATE_WARN) ? PABL_ACCENT_WARN
-                                                             : PABL_ACCENT_INFO,
+                 (SplashMode == PABL_BOOT_SPLASH_EXECUTING) ? PABL_ACCENT_INFO
+                                                            : PABL_ACCENT_WARN,
                  TOGGLE_BOOT_SPLASH,
                  FALSE);
   }

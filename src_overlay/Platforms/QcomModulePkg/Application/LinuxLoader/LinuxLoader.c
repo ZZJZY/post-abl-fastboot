@@ -564,8 +564,7 @@ LinuxLoaderEntry (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
     DEBUG ((EFI_D_WARN,
             "LinuxLoader: HW WDOG guard disarmed (misc override off)\n"));
   }
-  if (!FixedPcdGetBool (PcdPablNoAvbSupported) ||
-      (GetBootSplashModeConfig () == PABL_BOOT_SPLASH_EXECUTING)) {
+  if (GetBootSplashModeConfig () == PABL_BOOT_SPLASH_EXECUTING) {
     DisplayBootExecutingOverlay ();
   }
   TBan = GetTimerCountms ();
@@ -829,7 +828,7 @@ fastboot:
     }
     if (IsBootToAndroidRequested ()) {
       ClearBootToAndroidRequest ();
-      if (!IsBootSplashStateWarnActive ()) {
+      if (GetEffectiveBootSplashMode () == PABL_BOOT_SPLASH_EXECUTING) {
         DisplayBootExecutingOverlay ();
       }
       Status = BootFromTrailingKernel (FALSE, SilentBootMode, BootReasonAlarm);
@@ -841,7 +840,7 @@ fastboot:
     }
     if (IsBootToRecoveryRequested ()) {
       ClearBootToRecoveryRequest ();
-      if (!IsBootSplashStateWarnActive ()) {
+      if (GetEffectiveBootSplashMode () == PABL_BOOT_SPLASH_EXECUTING) {
         DisplayBootExecutingOverlay ();
       }
       Status = BootFromTrailingKernel (TRUE, SilentBootMode, BootReasonAlarm);

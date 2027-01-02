@@ -568,6 +568,8 @@ const char *pabl_boot_splash_name(uint8_t mode)
     switch (mode) {
     case PABL_BOOT_SPLASH_STATE_WARN:
         return "state-warn";
+    case PABL_BOOT_SPLASH_NONE:
+        return "none";
     case PABL_BOOT_SPLASH_EXECUTING:
     default:
         return "executing";

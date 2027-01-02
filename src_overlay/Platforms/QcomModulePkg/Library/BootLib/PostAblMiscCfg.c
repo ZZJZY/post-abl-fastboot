@@ -510,11 +510,14 @@ ReadPostAblMiscCfg (
                         : PABL_COLOR_MODE_AUTO;
   }
   if (OutBootSplashMode != NULL) {
-    *OutBootSplashMode = !FixedPcdGetBool (PcdPablNoAvbSupported)
-                             ? PABL_BOOT_SPLASH_EXECUTING
-                             : ((Cfg.BootSplashMode < PABL_BOOT_SPLASH_MAX)
-                                    ? Cfg.BootSplashMode
-                                    : PABL_BOOT_SPLASH_EXECUTING);
+    UINT8 Mode = (Cfg.BootSplashMode < PABL_BOOT_SPLASH_MAX)
+                     ? Cfg.BootSplashMode
+                     : PABL_BOOT_SPLASH_EXECUTING;
+    if (!FixedPcdGetBool (PcdPablNoAvbSupported) &&
+        (Mode == PABL_BOOT_SPLASH_STATE_WARN)) {
+      Mode = PABL_BOOT_SPLASH_EXECUTING;
+    }
+    *OutBootSplashMode = Mode;
   }
   return EFI_SUCCESS;
 }
@@ -912,11 +915,22 @@ CONST CHAR8 *GetColorModeName (IN UINT8 ColorMode)
 
 UINT8 GetBootSplashModeConfig (VOID)
 {
-  if (!FixedPcdGetBool (PcdPablNoAvbSupported)) {
+  EnsurePostAblMiscCfgLoaded ();
+  if (!FixedPcdGetBool (PcdPablNoAvbSupported) &&
+      (mBootSplashModeCached == PABL_BOOT_SPLASH_STATE_WARN)) {
     return PABL_BOOT_SPLASH_EXECUTING;
   }
-  EnsurePostAblMiscCfgLoaded ();
   return mBootSplashModeCached;
+}
+
+UINT8 GetEffectiveBootSplashMode (VOID)
+{
+  UINT8 Mode = GetBootSplashModeConfig ();
+  if ((Mode == PABL_BOOT_SPLASH_STATE_WARN) &&
+      !IsBootSplashStateWarnSupported ()) {
+    return PABL_BOOT_SPLASH_EXECUTING;
+  }
+  return Mode;
 }
 
 CONST CHAR8 *GetBootSplashModeName (IN UINT8 Mode)
@@ -924,6 +938,8 @@ CONST CHAR8 *GetBootSplashModeName (IN UINT8 Mode)
   switch (Mode) {
   case PABL_BOOT_SPLASH_STATE_WARN:
     return "state-warn";
+  case PABL_BOOT_SPLASH_NONE:
+    return "none";
   case PABL_BOOT_SPLASH_EXECUTING:
   default:
     return "executing";
@@ -935,6 +951,8 @@ CONST CHAR8 *GetBootSplashModeDisplayName (IN UINT8 Mode)
   switch (Mode) {
   case PABL_BOOT_SPLASH_STATE_WARN:
     return PablStr (STR_BOOT_SPLASH_STATE_WARN);
+  case PABL_BOOT_SPLASH_NONE:
+    return PablStr (STR_BOOT_SPLASH_NONE);
   case PABL_BOOT_SPLASH_EXECUTING:
   default:
     return PablStr (STR_BOOT_SPLASH_EXECUTING);
@@ -1224,8 +1242,8 @@ SetBootSplashModeConfig (
   if (Mode >= PABL_BOOT_SPLASH_MAX) {
     return EFI_INVALID_PARAMETER;
   }
-  if (!FixedPcdGetBool (PcdPablNoAvbSupported) &&
-      (Mode != PABL_BOOT_SPLASH_EXECUTING)) {
+  if ((Mode == PABL_BOOT_SPLASH_STATE_WARN) &&
+      !IsBootSplashStateWarnSupported ()) {
     return EFI_UNSUPPORTED;
   }
 

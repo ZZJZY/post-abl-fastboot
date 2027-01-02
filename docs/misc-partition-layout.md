@@ -71,7 +71,7 @@ PABL-FB 遵循 AOSP 契约，将持久化数据限定在 `VENDOR_SPACE`（`0x080
 | `+14` | `1 B` | `LicenseTermsAccepted` | `license_terms_accepted` | 非商业许可条款已同意标志：`0=未同意`，`1=已同意` |
 | `+15` | `1 B` | `UiProfile` | `ui_profile` | Fastboot UI 模式：`0=Auto`，`1=Minimal`，`2=Console`，`3=Fancy`（预留） |
 | `+16` | `1 B` | `ColorMode` | `color_mode` | 控制台色彩模式：`0=Auto (RTC)`，`1=Dark`，`2=Light` |
-| `+17` | `1 B` | `BootSplashMode` | `boot_splash_mode` | 开机提示枚举：`0=PABL-FB Executing` 横幅，`1=AOSP 风格 5 秒阻塞状态提示`（`GREEN STATE` / `ORANGE STATE`，仅 `NO_AVB` 生效，AVB2 Passthrough 回退 `0`） |
+| `+17` | `1 B` | `BootSplashMode` | `boot_splash_mode` | 开机提示枚举：`0=PABL-FB Executing` 横幅，`1=AOSP 风格 5 秒阻塞状态提示`（`GREEN STATE` / `ORANGE STATE`，仅 `NO_AVB` 生效，AVB2 Passthrough 回退 `0`），`2=不显示`（跳过开机运行横幅与状态提示） |
 | `+18 .. +27` | `10 B` | `Reserved[10]` | `reserved[10]` | 结构体内部空闲保留字节（新增 1 字节开关/枚举首选此处） |
 | `+28 .. +31` | `4 B` | `Crc32` | `crc32` | 对 `+0 .. +27` 计算的 IEEE CRC32 |
 

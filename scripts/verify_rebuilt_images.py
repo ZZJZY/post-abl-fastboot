@@ -801,6 +801,7 @@ def verify_universal_core(
         b"BootExecutingBanner:",
         b"oem set-boot-splash\x00",
         b"boot-splash\x00",
+        b"Usage: fastboot oem set-boot-splash <executing|state-warn|none|0|1|2>\x00",
         b"Avoid flashing between 00:00 and 06:00!",
         b"LinuxLoader: first-boot license terms not yet accepted; showing prompt\n",
         b"LinuxLoader: license terms declined; entering stock-restore-only Fastboot\n",

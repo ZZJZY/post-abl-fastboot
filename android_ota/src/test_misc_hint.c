@@ -231,6 +231,13 @@ int main(void)
     assert(cfg_out.record_early_klog == 1U);
     assert(cfg_out.color_mode == PABL_COLOR_MODE_LIGHT);
     assert(memcmp(cfg_out.reserved, cfg_custom.reserved, sizeof(cfg_custom.reserved)) == 0);
+    assert(pabl_set_boot_splash_fd(fd, PABL_BOOT_SPLASH_NONE, &cfg_out, err, sizeof(err)) == 0);
+    assert(cfg_out.boot_splash_mode == PABL_BOOT_SPLASH_NONE);
+    assert(strcmp(pabl_boot_splash_name(cfg_out.boot_splash_mode), "none") == 0);
+    assert(cfg_out.primary_boot_esp == PABL_PRIMARY_BOOT_ANDROID);
+    assert(cfg_out.one_shot_action == PABL_ONESHOT_FASTBOOT_MENU);
+    assert(cfg_out.color_mode == PABL_COLOR_MODE_LIGHT);
+    assert(memcmp(cfg_out.reserved, cfg_custom.reserved, sizeof(cfg_custom.reserved)) == 0);
     assert(pabl_set_boot_splash_fd(fd, PABL_BOOT_SPLASH_MAX, &cfg_out, err, sizeof(err)) != 0);
     assert(pabl_set_boot_splash_fd(fd, PABL_BOOT_SPLASH_EXECUTING, &cfg_out, err, sizeof(err)) == 0);
     assert(cfg_out.boot_splash_mode == PABL_BOOT_SPLASH_EXECUTING);
