@@ -1,0 +1,266 @@
+{
+  "soc": "sm8750",
+  "silicon": "Sm8750",
+  "device": "nubia-z70su",
+  "product_tag": "Z70SU",
+  "aliases": [
+    "NX737J",
+    "PQ84A02",
+    "CN_PQ84A02",
+    "Nubia Z70S Ultra",
+    "nubia-z70su"
+  ],
+  "package": "PakalaPkg",
+  "platform_build_script": "Platforms/PakalaPkg/PlatformBuildNoSb.py",
+  "fd_filename": "SM8750_EFI.fd",
+  "silicon_seed_from": "Silicon/QC/Sm8850/QcomPkg",
+  "extra_submodules": [],
+  "bootshim": {
+    "mode": "default",
+    "uefi_base": "0xFF300000",
+    "uefi_size": "0x00400000",
+    "custom_src": null
+  },
+  "bootimg": {
+    "header_version": 4,
+    "pagesize": 4096,
+    "os_version": "15.0.0",
+    "os_patch_level": "2026-05-01",
+    "payload_mode": "postbuild_bootpayload",
+    "append_dtb": null,
+    "output_image_name": "uefi_z70su_nosb_v4.img",
+    "intermediate_fd_name": "SM8750_EFI_Z70SU_NOSB.fd",
+    "intermediate_dtb": {
+      "src": "Platforms/PakalaPkg/Device/nubia-z70su/DeviceTreeBlob/Android/android-z70su.dtb",
+      "dst": "z70su_sm8750.dtb"
+    }
+  },
+  "oem_profile": {
+    "library": "null",
+    "has_oemowninfo": false,
+    "has_rpmb_region": false,
+    "has_boardid_dxe": false,
+    "has_bl_unlock_sn": false,
+    "wifi_only_no_imei": false,
+    "fastboot_hotkey": "vol_down",
+    "boot_hw_wdog_guard": true,
+    "supports_no_avb": true
+  },
+  "no_avb_vbh": {
+    "digest_sha256": "e87738251aca64158d8558bac0e83f7b5c79226a28699cc80ea9e08bb2aca111",
+    "vbmeta_chain_size": 16000,
+    "os_version": 245760,
+    "security_patch": 2469,
+    "source": "First-install-only static fallback for Nubia Z70S Ultra 2.0.8.MR2 (2026-05 patch): stock chain vbmeta(8064) + boot(2432) + recovery(2240) + vbmeta_system(3264). OTA migration captures the target stock chain into pabl_noavb_vbh (misc+0x3000); after a manual firmware change run 'pabld capture-vbh' with the new unmodified stock images."
+  },
+  "firmware_extract": {
+    "baseline_version": "2.0.8.MR2_2026.7.31-1",
+    "seed_asset": "sm8750-nubia-z70su.tar.xz",
+    "uefi_elf_sha256": "f50941dd2a58e4ac905f616d53202f0393ea3121ddf22a4f47dddc8b26d1367f",
+    "vendor_boot_sha256": "a3a621685cad59fd0909a34c1061205dd06f591924927f7558bb62cb60420f00",
+    "android_dtb_model": "Qualcomm Technologies, Inc. Kera SoC",
+    "android_dtb_sha256": "5d6284491b93f408d6ccc4580e5f9cf69820f11d79792da2fa7c4f3b0572d814",
+    "expected_raw_files_count": 75,
+    "dxe_guids": {},
+    "patched_dxe_sha256": {
+      "SPMIDxe": "0c4a665cad6ad58c316460be4892bde16a3d0d907aa8dffedd32035b1b814701",
+      "QcomWDogDxe": "2924c052f33a664b90e8e4e3d4af2728ee6b76d875469905809e297856a3214e",
+      "ClockDxe": "61b682c0fbb4d7e02f0ca5478168e72f98bd6ef3a6dacb2fc6214c7d6289409c",
+      "UFSDxe": "e8642fb0002faa4e51ea82c5ae19ba3de9be3a9e259cd1092d99550e2b683231",
+      "UsbConfigDxe": "6adbae0c33f5bc95ed297187bba6df256a40d1c1197cf3216371d7bcacc2ed15",
+      "PmicDxe": "2acb49f71f5945f9fb6777055b8e39f33ec67efca72ed13f9805ab74c3e91782",
+      "QcomChargerDxeLA": "1eaad6dd485144a86335a179aecffcc695762caf4e9d1a42a501fd6924e0d1cd"
+    }
+  },
+  "verify": {
+    "expected_resolution": [
+      1216,
+      2688
+    ],
+    "top_safe_area_px": 120,
+    "smbios_tokens": [
+      "Nubia",
+      "Nubia Z70S Ultra",
+      "PQ84A02"
+    ],
+    "abl_product": "z70su",
+    "banner_model": "Nubia Z70S Ultra",
+    "local_extracted_dir": null,
+    "omitted_dxe_guids": [
+      "7942a7eb-b7d5-4e2e-b908-831e4de55b58",
+      "3cf7f36e-5a97-496a-bb4b-d4f9937fa311"
+    ],
+    "required_dxe_guids": {
+      "FontDxe": "4f8b9c12-7a3e-4d56-9b21-6c4e8a10f3d5",
+      "PmicDxe": "5776232e-082d-4b75-9a0e-fe1d13f7a5d9",
+      "QcomChargerDxeLA": "4bce7f36-428e-4393-99e3-7e0844404dba"
+    },
+    "required_raw_files": [
+      "Panel_zte_bf237_rm692h5_6p8_dev0_dsc_cmd.xml",
+      "Panel_zte_bf237_rm692h5_6p8_dev1_dsc_cmd.xml"
+    ],
+    "apriori_order": [
+      [
+        "I2CDxe",
+        "04de8591-d2b3-4077-bbbe-b12070094eb6"
+      ],
+      [
+        "SPMIDxe",
+        "2a7b4bef-80cd-49e1-b473-374ba4d673fc"
+      ],
+      [
+        "PmicDxe",
+        "5776232e-082d-4b75-9a0e-fe1d13f7a5d9"
+      ],
+      [
+        "UsbPwrCtrlDxe",
+        "11faed4c-b21f-4d88-8e48-c4c28a1e50df"
+      ],
+      [
+        "QcomChargerDxeLA",
+        "4bce7f36-428e-4393-99e3-7e0844404dba"
+      ],
+      [
+        "ChargerExDxe",
+        "2e3042f3-2bb9-463f-8866-56d75b7c4ab0"
+      ],
+      [
+        "UsbfnDwc3Dxe",
+        "94f8a6a7-dc34-4101-88c1-99179cceae83"
+      ]
+    ],
+    "dxe_binary_patches": {
+      "SPMIDxe": [
+        [
+          "0x0157C",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x02DA8",
+          "00008052c0035fd6"
+        ]
+      ],
+      "QcomWDogDxe": [
+        [
+          "0x022EC",
+          "00008052c0035fd6"
+        ]
+      ],
+      "ClockDxe": [
+        [
+          "0x040C4",
+          "13000014"
+        ]
+      ],
+      "UFSDxe": [
+        [
+          "0x0A998",
+          "210080d2cd050094"
+        ],
+        [
+          "0x114C4",
+          "e00313aa0100805281fcff9303000014"
+        ],
+        [
+          "0x1AC38",
+          "00008052c0035fd6"
+        ]
+      ],
+      "UsbConfigDxe": [
+        [
+          "0x03F9C",
+          "6e000014"
+        ],
+        [
+          "0x04BB0",
+          "09000014"
+        ]
+      ],
+      "PmicDxe": [
+        [
+          "0x13294",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x1C774",
+          "00008052c0035fd6"
+        ],
+        [
+          "0x14744",
+          "e00301aa94feff17"
+        ]
+      ],
+      "QcomChargerDxeLA": [
+        [
+          "0x0A8C0",
+          "e0031faa"
+        ],
+        [
+          "0x0A8C8",
+          "22038052"
+        ]
+      ]
+    },
+    "memory_map_checks": [
+      {
+        "name": "Global SYNC",
+        "addr": "0x82600000",
+        "length": "0x00100000"
+      },
+      {
+        "name": "FD Reserved I",
+        "addr": "0xA7000000",
+        "length": "0x00400000"
+      },
+      {
+        "name": "DBI Dump",
+        "addr": "0xB81C0000",
+        "length": "0x00F00000"
+      },
+      {
+        "name": "DXE Heap",
+        "addr": "0xB90C0000",
+        "length": "0x1BD40000"
+      },
+      {
+        "name": "HWFence Shmem",
+        "addr": "0xD4E00000",
+        "length": "0x00300000"
+      },
+      {
+        "name": "DXE Heap High",
+        "addr": "0xD5100000",
+        "length": "0x014C0000"
+      },
+      {
+        "name": "Qcom Ramoops",
+        "addr": "0xE4A00000",
+        "length": "0x00200000"
+      },
+      {
+        "name": "Kernel Log",
+        "addr": "0xF3000000",
+        "length": "0x00200000"
+      },
+      {
+        "name": "Display Reserved",
+        "addr": "0xFC800000",
+        "length": "0x02B00000"
+      },
+      {
+        "name": "UEFI FD",
+        "addr": "0xFF300000",
+        "length": "0x00400000"
+      }
+    ],
+    "sec_finder_token": "PakalaSecFinder",
+    "dload_cookie_addr": "0x01FD9000",
+    "check_bds_linuxloader_only": true,
+    "check_sec_finder_unit": false,
+    "check_gpt4_templates": false
+  },
+  "release": {
+    "include_gpt_tool": false,
+    "generate_update_json": true
+  }
+}
