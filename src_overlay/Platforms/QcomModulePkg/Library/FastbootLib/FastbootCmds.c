@@ -158,7 +158,7 @@ STATIC CONST CHAR16 *CriticalPartitions[] = {
     L"cmnlib64", L"keymaster",  L"mdtp",     L"aop",       L"multiimgoem",
     L"secdata", L"imagefv",     L"qupfw",    L"uefisecapp", L"shrm",
     L"cpucp",   L"storsec",     L"pvmfw",    L"qvmfw",     L"persist",
-    L"modemst", L"fsg",         L"mibib"};
+    L"modemst", L"fsg",         L"fsc",      L"mibib"};
 
 STATIC BOOLEAN
 IsCriticalPartition (CHAR16 *PartitionName);

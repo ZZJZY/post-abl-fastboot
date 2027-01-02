@@ -21,7 +21,7 @@ fastboot oem help wdog     # 按关键字不区分大小写检索
 - 常规命令默认放行：`fetch:`、非关键分区 `flash:` / `erase:`、`set_active`、`boot`、`snapshot-update cancel` 以及 `fastboot -w` 在锁定或解锁状态下均可直接执行。
 - 关键分区保护：以下分区（含 `flash:`、`erase:` 及单端 GPT 刷入）必须先执行 `fastboot flashing unlock_critical` 才能写入或擦除：
   - 引导固件与分区表：`abl`、`rpm`、`tz`、`sdi`、`xbl`、`hyp`、`pmic`、`bootloader`、`devinfo`、`partition`（含 `partition:<LUN>` 与 `partition-erase:<LUN>`）、`mibib`、`devcfg`、`ddr`、`frp`、`cdt`、`cmnlib`、`cmnlib64`、`keymaster`、`mdtp`、`aop`、`multiimgoem`、`secdata`、`imagefv`、`qupfw`、`uefisecapp`、`shrm`、`cpucp`、`storsec`、`pvmfw`、`qvmfw`
-  - 底层持久化与出厂校准分区：`persist`、`oemowninfo`、`modemst`（含 `modemst1` / `modemst2`）、`fsg`
+  - 底层持久化与出厂校准分区：`persist`、`oemowninfo`、`modemst`（含 `modemst1` / `modemst2`）、`fsg`、`fsc`
 
 > [!WARNING]
 > 解锁 `unlock_critical` 后可改写底层引导固件、GPT 分区表与出厂校准分区，**误刷或擦除关键分区及校准数据可能导致设备永久变砖或永久丢失射频与设备唯一校准信息**。

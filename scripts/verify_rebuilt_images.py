@@ -650,6 +650,7 @@ def verify_universal_core(
         "persist".encode("utf-16le") + b"\x00\x00",
         "modemst".encode("utf-16le") + b"\x00\x00",
         "fsg".encode("utf-16le") + b"\x00\x00",
+        "fsc".encode("utf-16le") + b"\x00\x00",
         "mibib".encode("utf-16le") + b"\x00\x00",
         b"oem allow-rpmb-operations\x00",
         b"oem toggle-oem-unlock\x00",
