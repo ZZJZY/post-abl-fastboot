@@ -74,10 +74,15 @@ fastboot erase kernel_boot[_a|_b|_ab]
 fastboot flash raw_boot <stock_boot.img>
 fastboot erase raw_boot[_a|_b|_ab]
 fastboot fetch raw_boot[_a|_b] out.img
+
+# abl 保护：flash/erase abl* 默认跳过（返回 OKAY），raw_abl* 强制真实写入/擦除
+fastboot flash raw_abl[_a|_b|_ab] <stock_abl.img>
+fastboot erase raw_abl[_a|_b|_ab]
 ```
 
 使用限制：
 
+- PABL-FB 依赖特定旧版原厂 ABL，`fastboot flash abl` / `abl_a` / `abl_b` / `abl_ab` 与对应 `erase`（大小写不敏感）默认跳过，返回 `OKAY` 并输出 `INFO: abl flash/erase skipped (protected)`，以便原厂线刷脚本无需修改即可跑完；真实写入/擦除请改用 `raw_abl[_a|_b|_ab]`（同样受 `unlock_critical` 关键分区门控约束）。
 - `fastboot erase pabl_fb[_a|_b|_ab]` 会被拒绝，如需清空整个物理分区请改用 `erase raw_boot`。
 - `fastboot flash pabl_fb[_a|_b|_ab]` 强制校验镜像 BootImg v4 头命令行中的 `pabl_fb.device=` 与当前设备（可通过 `fastboot getvar pabl-fb-device` 查看）一致，且为有效 PABL-FB UEFI 镜像；缺少设备标识或机型不匹配时直接拒绝刷入，不提供强制跳过开关。
 - 刷入 `boot` / `kernel_boot` 时仅接受未稀疏化的原始 Android Boot Image（v0–v4），并会拒绝将 PABL-FB 镜像误刷入尾随区。

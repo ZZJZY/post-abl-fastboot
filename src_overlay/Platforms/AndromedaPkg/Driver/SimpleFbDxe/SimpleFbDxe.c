@@ -8,6 +8,7 @@
 #include <Library/DebugLib.h>
 #include <Library/DxeServicesTableLib.h>
 #include <Library/FrameBufferBltLib.h>
+#include <Library/IoLib.h>
 #include <Library/MemoryAllocationLib.h>
 #include <Library/MemoryMapHelperLib.h>
 #include <Library/PcdLib.h>
@@ -178,6 +179,88 @@ DisplayBlt(
   return RETURN_ERROR(Status) ? EFI_INVALID_PARAMETER : EFI_SUCCESS;
 }
 
+typedef struct _SIMPLEFB_HWIO_PROTOCOL SIMPLEFB_HWIO_PROTOCOL;
+
+typedef
+EFI_STATUS
+(EFIAPI *SIMPLEFB_HWIO_MAP_REGION)(
+    IN SIMPLEFB_HWIO_PROTOCOL *This,
+    IN CONST CHAR8            *Base,
+    OUT UINT8                 **Address);
+
+struct _SIMPLEFB_HWIO_PROTOCOL {
+  UINT64                   Version;
+  SIMPLEFB_HWIO_MAP_REGION MapRegion;
+  VOID                     *MapRegionByAddress;
+  VOID                     *UnMapRegion;
+};
+
+STATIC EFI_GUID mEfiHwioProtocolGuid = {
+    0x9e61de7c, 0x9927, 0x4f28,
+    {0x9f, 0x3d, 0x32, 0x07, 0x05, 0xd8, 0x18, 0x01}};
+
+STATIC
+VOID
+BoostCmdModeAutoRefresh(VOID)
+{
+  UINT32                 RegOffset = FixedPcdGet32(PcdMipiAutoRefreshRegOffset);
+  SIMPLEFB_HWIO_PROTOCOL *Hwio     = NULL;
+  UINT8                  *MdssBase = NULL;
+  EFI_STATUS             Status;
+  UINTN                  RegAddr;
+  UINT32                 Val;
+  UINT32                 FrameDiv;
+
+  if (RegOffset == 0 || (RegOffset & 3U) != 0) {
+    return;
+  }
+
+  Status = gBS->LocateProtocol(&mEfiHwioProtocolGuid, NULL, (VOID **)&Hwio);
+  if (EFI_ERROR(Status) || Hwio == NULL || Hwio->MapRegion == NULL) {
+    DEBUG((
+        EFI_D_ERROR,
+        "SimpleFbDxe: HWIODxe unavailable for MDSS AutoRefresh (%r)\n",
+        Status));
+    return;
+  }
+
+  Status = Hwio->MapRegion(Hwio, "MDSS", &MdssBase);
+  if (EFI_ERROR(Status) || MdssBase == NULL) {
+    DEBUG((
+        EFI_D_ERROR,
+        "SimpleFbDxe: HWIODxe MapRegion(\"MDSS\") failed (%r)\n",
+        Status));
+    return;
+  }
+
+  RegAddr  = (UINTN)MdssBase + (UINTN)RegOffset;
+  Val      = MmioRead32(RegAddr);
+  FrameDiv = Val & 0xFFFFU;
+  if ((Val & BIT31) != 0 && FrameDiv > 1U) {
+    UINT32 NewVal = (Val & 0xFFFF0000U) | 1U;
+    UINT32 ReadBack;
+
+    /* Clear BIT31 briefly so the TE frame divider counter resets from 0
+     * instead of missing equality when lowering FRAME_COUNT (e.g. 60 -> 1).
+     */
+    MmioWrite32(RegAddr, 0U);
+    (VOID)MmioRead32(RegAddr);
+    gBS->Stall(10);
+    MmioWrite32(RegAddr, NewVal);
+    ReadBack = MmioRead32(RegAddr);
+
+    DEBUG((
+        EFI_D_ERROR,
+        "SimpleFbDxe: MDSS AutoRefresh @0x%lx: 0x%08x (div=%u) -> 0x%08x (rb=0x%08x)\n",
+        (UINT64)RegAddr, Val, FrameDiv, NewVal, ReadBack));
+  } else {
+    DEBUG((
+        EFI_D_ERROR,
+        "SimpleFbDxe: MDSS AutoRefresh @0x%lx unchanged (0x%08x)\n",
+        (UINT64)RegAddr, Val));
+  }
+}
+
 EFI_STATUS
 EFIAPI
 SimpleFbDxeInitialize(
@@ -264,6 +347,8 @@ SimpleFbDxeInitialize(
 
   ASSERT_EFI_ERROR(Status);
   /* Preserve early PrePi/DXE screen logs rendered prior to SimpleFbDxe init. */
+
+  BoostCmdModeAutoRefresh();
 
   /* Register handle */
   Status = gBS->InstallMultipleProtocolInterfaces(

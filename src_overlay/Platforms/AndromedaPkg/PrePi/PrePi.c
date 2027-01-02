@@ -182,6 +182,13 @@ PrePiMain (
   InitializeDebugAgent (DEBUG_AGENT_INIT_POSTMEM_SEC, NULL, NULL);
   SaveAndSetDebugTimerInterrupt (TRUE);
 
+  // Invalidate any residual stock-ABL cache lines in the initial HOB region
+  // before HobConstructor writes to DRAM with MMU/D-Cache off.
+  InvalidateDataCacheRange (
+    (VOID *)UefiMemoryBase,
+    UefiMemorySize < 0x100000U ? UefiMemorySize : 0x100000U
+    );
+
   // Declare the PI/UEFI memory region
   HobList = HobConstructor (
               (VOID *)UefiMemoryBase,

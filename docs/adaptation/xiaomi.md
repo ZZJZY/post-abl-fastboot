@@ -14,6 +14,7 @@
 - Xiaomi MIX Flip 2（`sm8750/xiaomi-bixi`）
 - Xiaomi 12S（`sm8475/xiaomi-mayfly`）
 - Redmi K70（`sm8550/xiaomi-vermeer`）
+- Xiaomi 13 Pro（`sm8550/xiaomi-nuwa`）
 
 的硬件规格、内存窗口、Post-ABL DXE 兼容性补丁细节、OTA 映射与验证清单。
 
@@ -21,6 +22,25 @@
 
 除平板设备 Xiaomi Pad 8 Pro（`sm8750/xiaomi-piano`，保持默认 `0`）外，以下全部小米手机机型均已启用 `PcdPablTopSafeAreaPx = 120` 顶部安全区（`verify.top_safe_area_px: 120`）以规避居中挖孔摄像头。
 
+- `sm8550/xiaomi-nuwa`（Xiaomi 13 Pro / `nuwa` / 内部代号 `M2` / 型号 `2210132C`、`2210132G`，SM8550 / `KailuaPkg`）：
+  - 锁定 HyperOS `OS3.0.3.0.WMBCNXM`（Android 16 / bootimage SDK 33）单一原厂固件基线；`uefi.elf`（`dfb74e8e...`）、`vendor_boot.img`（`f624763c...`）与 Android DTB（`Qualcomm Technologies, Inc. Kalama v2 SoC`，`2a1b58d9...`）的 SHA-256 均锁定在 `config/devices/sm8550/xiaomi-nuwa.json`。
+  - 已实现：
+    - 复用 `KailuaPkg` SM8550 公共平台包、`KailuaSecFinder`（已实机验证正常解析 `SchedIntf` 与 `SecDtb`）及经 `nuwa` 原厂 `xbl_config.elf` 与 `vendor_boot.img` 核对一致的内存映射与平台配置覆盖层
+    - `1440x3200` LTPO CMD 模式屏幕适配（原厂 `Panel_M2_38_0c_0a_dsc_cmd.xml` 与 `Panel_M2A_42_02_0b_ltpo_dsc_cmd.xml`，启用 `PcdPablTopSafeAreaPx = 120` 顶部居中挖孔安全区与 `PcdPablEarlyVerboseScreenLog = FALSE`）
+    - 36 字节开源 `ACPI/DSDT.aml` 头部桩与 72 字节空 Linux FDT 占位桩
+    - 省略 `QRKSDxe`、`SPSSDxe` 与 `GlinkDxe`（共 64 个原厂 DXE；本机无 StrongBox/SPU，原厂 `SPSSDxe` 在 `ProcessPilImageExt` 失败返回 `EFI_LOAD_ERROR` 后未反注册 `gEfiSPSSProtocolGuid` 会导致 UAF 异常，且其 `SPSSDxe_ShareKeyMintInfo` 本身为空桩），7 个 Post-ABL DXE 补丁：
+      - `ClockDxe`、`QcomWDogDxe`、`UFSDxe`、`UsbConfigDxe` 沿用与 `vermeer` 一致的原厂偏移
+      - `SPMIDxe`（`@0x1554` 拦截 `ReadModifyWriteLongByte`、`@0x2EAC` 跳过二次初始化）
+      - `PmicDxe`（独立构建批次，偏移前移 `0x24`：`@0x14720` 跳过 `pm_post_pmic_initialization`、`@0x19294 -> a7000014` 将依赖 ADC/SPMI 写的 `pm_chg_get_vbatt` 重定向至纯只读 SPMI QBG 的 `pm_chg_get_ocv` `@0x19530`、`@0x1CAD0` 写保护 SPMI 长写包装，全部无 `.reloc` 重定位碰撞）
+      - `QcomChargerDxeLA`（`@0x7EB8` 固定 `ProjectType = 1` / `M2`、`@0xD968` 固定 `BATT_ID_2 = 100000` Ω、`@0xDD4C` / `@0xDD54` 跳过 `BATT_THERM` ADC 并固定 `25` °C、`@0xDDE4` 强制 `UsePmicGlink = 0` 以直走 `PmicFgProtocol` 只读 SPMI QBG 采样）
+    - `OemPlatformLibXiaomi` 厂商扩展（`Vol Up + Vol Down` 快捷键、`supports_no_avb: true`）与 BootImg v4 输出（`uefi_nuwa_nosb_v4.img`）。
+    - `SimpleFbDxe` CMD 自动刷新提速：通过 `HWIODxe::MapRegion("MDSS")` 动态定位 `INTF_1_TEAR_AUTOREFRESH_CONFIG`（`PcdMipiAutoRefreshRegOffset = 0x362B4`），将原厂 `Panel_M2_38_0c_0a_dsc_cmd.xml` 的 `DSIAutoRefreshFrameNumDiv=60`（60Hz / 60 = 1 FPS）复位并降至 `1`（60 FPS），避免在 `PlatformMemoryMapLib.c` 中预映射 `MDSS` 与原厂 `HWIODxe` 2 MiB 区间（含 `DISP_CC` `0x0AF00000`）产生 GCD 重叠冲突。
+  - 运行环境与注意事项：
+    - `OS3.0.3.0.WMBCNXM` 自带 `abl.elf`（SHA-256 `a3e7407c...`，233,272 字节，经 `scripts/check_abl_noavb.py` 确认原生保留 `LoadImageNoAuth` / `L"vbmeta_a"`）即可直接用于 `NO_AVB` 引导；同版本官方线刷包或卡刷包（`https://cdnorg.d.miui.com/OS3.0.3.0.WMBCNXM/nuwa-ota_full-OS3.0.3.0.WMBCNXM-user-16.0-625b531b0d.zip`）均可作为基线提取来源。若系统升级至更高版本（如 `OS3.0.309.0.WMBCNXM`），其自带 `abl.elf` 已移除 `NO_AVB` 路径并硬编码走 AVB2，需继续配对 `OS3.0.3.0` 官方签名 `abl`（如 `abl.elf` 或对应的 `abl.img`），配合零空洞更名 LUN4 GPT4（`vbmeta_a -> xbmeta_a`，本机无 `pvmfw`）。若刷入新槽位后 UFS Boot LUN 与目标活动槽位不一致（原厂 `UefiLog` 报 `Boot lun: 1 and BootableSlot: _b do not match`），需先执行一次 `fastboot set_active <slot>` 同步 UFS Boot LUN。
+  - 验证状态：
+    - 已通过 `scripts/extract_dxe.py` 严格基线提取（64 个原厂 DXE、7 个补丁严格校验、54 个 RawFiles 与 `vendor_boot` Kalama v2 SoC DTB 校验通过）、`bash scripts/build.sh --target sm8550/xiaomi-nuwa --clean` 干净构建，以及 `scripts/verify_rebuilt_images.py --device-spec sm8550/xiaomi-nuwa` 全部静态校验（`ALL VERIFICATION CHECKS PASSED.`）。
+    - 实机已在 `OS3.0.309.0.WMBCNXM` + `OS3.0.3.0` `abl` 环境下刷入 `OS3.0.3.0.WMBCNXM` 基线 `uefi_nuwa_nosb_v4.img` 完成验证：PABL-FB 正常进入、`battery-voltage: 4295 mV`、`battery-soc-ok: yes`、`logfs` 确认 `SimpleFbDxe: MDSS AutoRefresh @0xAE362B4: 0x8000003C (div=60) -> 0x80000001 (rb=0x80000001)`（60 FPS）；跨版本冷启动完整进入 HyperOS `OS3.0.309.0.WMBCNXM`（`sys.boot_completed=1`、`ro.boot.verifiedbootstate=orange`、`ro.boot.vbmeta.device_state=unlocked`、`ro.boot.vbmeta.size=11136`、FBE `/data` 正常解密）。此前在 `OS3.0.309.0.WMBCNXM` 基线上完成的 `PrePi` 早期栈/HOB 缓存一致性修复（连续 12 次冷/热重启 `6.46–6.59s` 稳定进入 PABL-FB）、`devinfo-source: rpmb`、`oem-rot-vbh-source: avb2-live-chain` 及宿主机 `fastboot` 96 MiB `boot.img` 零填充兼容亦已沿用；最小种子包 `sm8550-xiaomi-nuwa.tar.xz`（SHA-256 `9983f04b1c9cb0ac7f903a1864c44186d9013529b1aa0bee41409df03938c755`）已上传至 `WASDDestroy/post-abl-fastboot-seeds@seeds-v1`。
+    - 待实机验证：Recovery / FastbootD 引导、NO_AVB 回锁态（`GREEN / Locked`）冷启，以及 `pabl_ota_bridge` 在线 OTA 流程。
 - `sm8550/xiaomi-vermeer`（Redmi K70 / `vermeer` / 型号 `23113RKC6C`，SM8550 / `KailuaPkg`）：
   - 详细构建记录见 [Redmi K70 适配说明](xiaomi-vermeer.md)。
   - 锁定 HyperOS `OS3.0.308.0.WNKCNXM`（Android 16）单一原厂固件基线；`uefi.elf`、`vendor_boot.img` 与 Android DTB 的 SHA-256 均锁定在 `config/devices/sm8550/xiaomi-vermeer.json`。
@@ -395,7 +415,7 @@ Redmi K90 Ultra（`warsaw` / `OS4.0.8.0.XHPCNXM`）实机运行记录：
 
 ## 构建与校验命令
 
-构建 `xiaomi-haotian`（锁定基线 `OS3.0.3.0.WOBCNXM`）、`xiaomi-dada`（锁定基线 `OS4.0.5.0.XOCCNXM`）、`xiaomi-warsaw`（锁定基线 `OS4.0.8.0.XHPCNXM`）、`xiaomi-bixi`（锁定基线 `OS4.0.4.0.XOHCNXM`）、`xiaomi-mayfly`（锁定基线 `FACTORY-MAYFLY-22.06.22_12.0`）与 `xiaomi-vermeer`（锁定基线 `OS3.0.308.0.WNKCNXM`）前，需使用统一提取脚本 `scripts/extract_dxe.py` 从对应版本的本地原厂 `.tgz` 压缩线刷包、已解压目录或最小种子包严格按配置文件固定偏移提取并修补所需 DXE、`RawFiles` 及 Android 设备树产物（36 字节开源 `ACPI/DSDT.aml` 桩与 72 字节空 Linux FDT 桩已在 `src_overlay/` 中直接提供）。脚本会自动通过 `tar` 流式提前截断读取 `uefi.elf` 与 `vendor_boot.img`（无需解压 10+ GiB 的 `super.img` 与整包文件夹），并将产物保留在本地未追踪的 `extracted/<soc>/<device>/` 目录作为加速编译中间件（传入非基线版本固件包会立即因输入/补丁后 SHA-256 不匹配报错退出）：
+构建 `xiaomi-haotian`（锁定基线 `OS3.0.3.0.WOBCNXM`）、`xiaomi-dada`（锁定基线 `OS4.0.5.0.XOCCNXM`）、`xiaomi-warsaw`（锁定基线 `OS4.0.8.0.XHPCNXM`）、`xiaomi-bixi`（锁定基线 `OS4.0.4.0.XOHCNXM`）、`xiaomi-mayfly`（锁定基线 `FACTORY-MAYFLY-22.06.22_12.0`）、`xiaomi-vermeer`（锁定基线 `OS3.0.308.0.WNKCNXM`）与 `xiaomi-nuwa`（锁定基线 `OS3.0.3.0.WMBCNXM`）前，需使用统一提取脚本 `scripts/extract_dxe.py` 从对应版本的本地原厂 `.tgz` 压缩线刷包、已解压目录或最小种子包严格按配置文件固定偏移提取并修补所需 DXE、`RawFiles` 及 Android 设备树产物（36 字节开源 `ACPI/DSDT.aml` 桩与 72 字节空 Linux FDT 桩已在 `src_overlay/` 中直接提供）。脚本会自动通过 `tar` 流式提前截断读取 `uefi.elf` 与 `vendor_boot.img`（无需解压 10+ GiB 的 `super.img` 与整包文件夹），并将产物保留在本地未追踪的 `extracted/<soc>/<device>/` 目录作为加速编译中间件（传入非基线版本固件包会立即因输入/补丁后 SHA-256 不匹配报错退出）：
 
 ```powershell
 # 直接传入未解压的原厂 .tgz 线刷包（也兼容传入已解压目录、最小种子包或 --firmware-dir）
@@ -405,6 +425,7 @@ python scripts\extract_dxe.py --device sm8750/xiaomi-warsaw --firmware <path_to_
 python scripts\extract_dxe.py --device sm8750/xiaomi-bixi --firmware <path_to_bixi_images_OS4.0.4.0.XOHCNXM.tgz> --skip-if-cached
 python scripts\extract_dxe.py --device sm8475/xiaomi-mayfly --firmware <path_to_FACTORY-MAYFLY-22.06.22_12.0> --skip-if-cached
 python scripts\extract_dxe.py --device sm8550/xiaomi-vermeer --firmware <path_to_vermeer_images_OS3.0.308.0.WNKCNXM.tgz> --skip-if-cached
+python scripts\extract_dxe.py --device sm8550/xiaomi-nuwa --firmware <path_to_nuwa_images_OS3.0.3.0.WMBCNXM.tgz> --skip-if-cached
 
 # 或使用通用归档提取工具单独从 .tgz 中秒级提取所需原始镜像（--print-cmd 可打印原生 tar -xzf 命令）
 python scripts\firmware_archive.py --archive <path_to_xiaomi_fastboot_rom.tgz> --out-dir extracted_rom_min --preset dxe
@@ -433,6 +454,9 @@ bash scripts/build.sh --target sm8475/xiaomi-mayfly
 
 # Redmi K70 (vermeer)
 bash scripts/build.sh --target sm8550/xiaomi-vermeer
+
+# Xiaomi 13 Pro (nuwa)
+bash scripts/build.sh --target sm8550/xiaomi-nuwa
 ```
 
 ```powershell
@@ -442,6 +466,7 @@ python scripts\verify_rebuilt_images.py --device-spec sm8750/xiaomi-warsaw
 python scripts\verify_rebuilt_images.py --device-spec sm8750/xiaomi-bixi
 python scripts\verify_rebuilt_images.py --device-spec sm8475/xiaomi-mayfly
 python scripts\verify_rebuilt_images.py --device-spec sm8550/xiaomi-vermeer
+python scripts\verify_rebuilt_images.py --device-spec sm8550/xiaomi-nuwa
 ```
 
 ## Redmi Turbo 4 Pro（`sm8735/xiaomi-onyx`）专项说明

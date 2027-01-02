@@ -718,10 +718,74 @@ KeyMasterFbeSetSeed (VOID)
 }
 
 #ifndef AUTO_VIRT_ABL
+STATIC BOOLEAN
+IsSpssProtocolBackedByLoadedImage (
+  IN CONST SpssProtocol *Proto
+  )
+{
+  EFI_HANDLE *Handles = NULL;
+  UINTN HandleCount = 0;
+  UINTN Index;
+  UINTN ProtoAddr;
+  UINTN FnAddr;
+  BOOLEAN Valid = FALSE;
+
+  if (Proto == NULL) {
+    return FALSE;
+  }
+
+  ProtoAddr = (UINTN)Proto;
+  if ((ProtoAddr & (sizeof (VOID *) - 1)) != 0) {
+    return FALSE;
+  }
+
+  if (EFI_ERROR (gBS->LocateHandleBuffer (ByProtocol,
+                                          &gEfiLoadedImageProtocolGuid,
+                                          NULL,
+                                          &HandleCount,
+                                          &Handles))) {
+    return FALSE;
+  }
+
+  for (Index = 0; Index < HandleCount; Index++) {
+    EFI_LOADED_IMAGE_PROTOCOL *Loaded = NULL;
+    UINTN Base;
+    UINTN End;
+
+    if (EFI_ERROR (gBS->HandleProtocol (Handles[Index],
+                                        &gEfiLoadedImageProtocolGuid,
+                                        (VOID **)&Loaded)) ||
+        (Loaded == NULL) || (Loaded->ImageBase == NULL) ||
+        (Loaded->ImageSize == 0)) {
+      continue;
+    }
+
+    Base = (UINTN)Loaded->ImageBase;
+    End = Base + (UINTN)Loaded->ImageSize;
+    if ((End < Base) || (ProtoAddr < Base) ||
+        (ProtoAddr + sizeof (SpssProtocol) > End)) {
+      continue;
+    }
+
+    FnAddr = (UINTN)Proto->SPSSDxe_ShareKeyMintInfo;
+    if ((FnAddr != 0) && ((FnAddr & 3U) == 0) &&
+        (FnAddr >= Base) && (FnAddr < End)) {
+      Valid = TRUE;
+    }
+    break;
+  }
+
+  if (Handles != NULL) {
+    FreePool (Handles);
+  }
+
+  return Valid;
+}
+
 STATIC EFI_STATUS
 ShareKeyMintInfoWithSPU (VOID)
 {
-  SpssProtocol *SPSSProtocol;
+  SpssProtocol *SPSSProtocol = NULL;
   EFI_STATUS Status = gBS->LocateProtocol (&gEfiSPSSProtocolGuid, NULL,
                                            (VOID **)&(SPSSProtocol));
 
@@ -732,6 +796,19 @@ ShareKeyMintInfoWithSPU (VOID)
   } else if (Status != EFI_SUCCESS) {
     DEBUG ((EFI_D_ERROR, "Unable to locate SPSS protocol: %r\n", Status));
     return Status;
+  }
+
+  /* Stock SPSSDxe on some platforms (e.g., SM8550) installs gEfiSPSSProtocolGuid
+   * before ProcessPilImageExt() and returns EFI_LOAD_ERROR without uninstalling
+   * it when SPSS PIL fails, causing DxeCore to unload and free SPSSDxe while
+   * leaving a dangling protocol pointer in the UEFI protocol database.
+   */
+  if (!IsSpssProtocolBackedByLoadedImage (SPSSProtocol)) {
+    DEBUG ((EFI_D_ERROR,
+            "ShareKeyMintInfoWithSPU: ignoring stale SPSS protocol %p (not backed by loaded image)\n",
+            SPSSProtocol));
+    SetMem ((VOID *)(&SPUKeymintSharedInfo), sizeof (SPUKeymintSharedInfo), 0);
+    return EFI_SUCCESS;
   }
 
   Status = SPSSProtocol->SPSSDxe_ShareKeyMintInfo (&SPUKeymintSharedInfo);

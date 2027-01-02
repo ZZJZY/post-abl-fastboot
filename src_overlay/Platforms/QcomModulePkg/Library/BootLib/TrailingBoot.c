@@ -893,6 +893,7 @@ ValidateAndPlanTrailingBootImage (
     UINT64      VbmetaOff;
     UINT64      VbmetaSz;
     UINT64      FooterStart = ImageSize - AVB_FOOTER_SIZE;
+    UINT64      EffectivePartitionSize = ImageSize;
     UINT64      VbmetaEnd = 0;
     UINT64      CompactSize = 0;
     UINT64      NewOrigSizeBe = 0;
@@ -945,9 +946,32 @@ ValidateAndPlanTrailingBootImage (
     }
 
     if (FindFirstNonZeroByte (Data + VbmetaEnd, FooterStart - VbmetaEnd, &BadOffset)) {
-      SetErrMsg (ErrMsg, ErrMsgSize,
-                 "Non-zero padding after vbmeta at 0x%lx", VbmetaEnd + BadOffset);
-      return EFI_COMPROMISED_DATA;
+      UINT64 DupOff = VbmetaEnd + BadOffset;
+      UINT64 DupEnd = DupOff + AVB_FOOTER_SIZE;
+      UINT64 TailBadOffset = 0;
+
+      /* Host fastboot pads smaller AVB-signed boot images (e.g. 96 MiB) up to
+       * partition-size (e.g. 192 MiB) by copying the 64-byte AVBf footer to
+       * EOF-64 without zeroing the original footer at the prior page-aligned
+       * image end. Accept only when the sole non-zero bytes in
+       * [VbmetaEnd .. FooterStart) are an exact 64-byte duplicate of Footer,
+       * and record the unpadded image size so lossless reconstruction matches
+       * the original stock boot.img byte-for-byte. */
+      if ((DupEnd > FooterStart) ||
+          ((DupEnd & 0xFFFULL) != 0) ||
+          (CompareMem (Data + DupOff, Footer, AVB_FOOTER_SIZE) != 0)) {
+        SetErrMsg (ErrMsg, ErrMsgSize,
+                   "Non-zero padding after vbmeta at 0x%lx", DupOff);
+        return EFI_COMPROMISED_DATA;
+      }
+      if (FindFirstNonZeroByte (Data + DupEnd, FooterStart - DupEnd,
+                                &TailBadOffset)) {
+        SetErrMsg (ErrMsg, ErrMsgSize,
+                   "Non-zero padding after vbmeta at 0x%lx",
+                   DupEnd + TailBadOffset);
+        return EFI_COMPROMISED_DATA;
+      }
+      EffectivePartitionSize = DupEnd;
     }
 
     if (!SafeAddU64 (OrigSize, VbmetaSz, &CompactSize) ||
@@ -966,7 +990,7 @@ ValidateAndPlanTrailingBootImage (
     OutPlan->HasCompactedAvb = TRUE;
     OutPlan->OrigImageSize = OrigSize;
     OutPlan->OrigVbmetaOffset = VbmetaOff;
-    OutPlan->OrigPartitionSize = ImageSize;
+    OutPlan->OrigPartitionSize = EffectivePartitionSize;
     OutPlan->VbmetaSize = VbmetaSz;
     CopyMem (OutPlan->RewrittenFooter, Footer, AVB_FOOTER_SIZE);
     NewOrigSizeBe = SwapBytes64 (OrigSize);

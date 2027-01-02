@@ -254,12 +254,15 @@ Android FBE 用户数据加密密钥由硬件 KeyMint 结合启动阶段传入�
 > [!CAUTION]
 > **恢复顺序至关重要（尤其是已锁定设备）：必须先刷回原厂 `partition:4`（恢复 `vbmeta_a`）以及曾替换过的原厂 `abl` / `xbl`，最后再刷入原厂 `raw_boot` 并重启。切勿先刷入 `raw_boot` 并重启，否则设备会在 `vbmeta_a` 尚未恢复的情况下失去 PABL-FB，导致无法启动。**
 
-如果此前通过 `dump_lun4_gpt.py` 或 EDL 备份的是原厂单端 `gpt_main4.bin`，可直接先用 `gpt_tool.py` 生成标准双端镜像（PABL-FB 也支持在解锁 `unlock_critical` 后直接刷入单端 `gpt_main4.bin`）：
+如果此前通过 `dump_lun4_gpt.py` 或 EDL 备份的是原厂单端 `gpt_main4.bin`，或手头只有线刷包内的原始双端 `gpt_both4.bin`，请先用 `gpt_tool.py` 生成带合法 A/B 属性位的标准双端恢复镜像（PABL-FB 也支持在解锁 `unlock_critical` 后直接刷入单端 `gpt_main4.bin`）：
 
 ```shell
-# 可选：将备份的原厂 gpt_main4.bin 打包为双端 Fastboot 镜像
-python scripts/gpt_tool.py patch <backup_gpt_main4.bin> --mode restore --fastboot-both --out-dir restore_gpt
+# 将原厂 gpt_main4.bin 或 gpt_both4.bin 转换为带合法 A/B 属性位的恢复镜像（输出 Stock_Fastboot_GPT_both4_A.bin / B.bin）
+python scripts/gpt_tool.py patch <backup_gpt_main4_or_both4.bin> --mode restore --both --fastboot-both --out-dir restore_gpt
 ```
+
+> [!CAUTION]
+> **严禁直接刷入线刷包内 `boot_a`/`boot_b` 属性位全零的原始 `gpt_both4.bin` 后直接重启，否则 XBL/ABL 会判定无任何可启动槽位并黑屏。PABL-FB 现已在 `flash partition:<LUN>` 写入前自动拦截零属性或无有效可启动槽位的 GPT，并在写入成功后按新 GPT 的活动槽位自动同步 UFS Boot LUN。**
 
 连接电脑并确认目标槽位无误后，在 PABL-FB 中按顺序刷回原厂分区（注意恢复完整物理 `boot` 分区时必须使用 `raw_boot`，不要使用重定向至尾随区的 `boot`）：
 

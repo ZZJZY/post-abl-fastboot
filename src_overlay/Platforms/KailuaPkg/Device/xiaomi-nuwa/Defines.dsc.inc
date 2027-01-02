@@ -1,0 +1,2 @@
+DEFINE OEM_PLATFORM_LIB_INF = QcomModulePkg/Library/OemPlatformLib/OemPlatformLibXiaomi.inf
+CUST_LOGO = 0
